@@ -38,6 +38,13 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 27 | 2026-12-24 | S1-05 | Service workers (a site's own offline copy) are blocked | They can hide a page that is broken on the server | Easy | |
 | 28 | 2026-12-24 | S1-05 | A refused cookie, a wrong `CHROME_PATH`, a browser profile that is open, and Chrome's own default profile each stop the run with an error | Carrying on would give wrong results, or risk the profile | Easy | |
 | 29 | 2026-12-24 | S1-05 | Form addresses aren't reported, as before; links inside open web components now are | Sending a form to test it could change the site | Easy | |
+| 30 | 2026-12-24 | S1-06 | The sitemap leaves out pages marked "noindex" and pages that name another address as the real one | Search engines ask for that | Easy | |
+| 31 | 2026-12-24 | S1-06 | One sitemap per host name; `sitemap.xml` is the one for the first start address | The sitemap standard requires it | Easy | |
+| 32 | 2026-12-24 | S1-06 | `urls.csv` starts with an invisible mark that tells Excel how to read accents | Without it Excel garbles them. A script may see the mark in the first column's name | Easy | |
+| 33 | 2026-12-24 | S1-06 | If one report file can't be written, the others still are, and the error names the one that failed | Better than losing the whole report. Old and new files can then be mixed in one folder | Easy | |
+| 34 | 2026-12-24 | S1-06 | Invalid addresses now show in the HTML report and `broken.txt`, and broken mail links are listed under "Broken links" | They were easy to miss | Easy | |
+| 35 | 2026-12-24 | S1-06 | `report.json` drops the fields `key`, `baseUrl`, `pending` and `frame`, and adds the results `blocked` and `unchecked` | Nothing needs the old ones; the new ones keep "blocked" and "not reached" apart from "broken" | Moderate once S1-07 uses it | |
+| 36 | 2026-12-24 | S1-06 | A page that opened but whose links couldn't be read is listed separately, not as broken | The page itself works | Easy | |
 
 ## Planned, unless the owner objects first
 
@@ -45,6 +52,7 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 |---|---|---|---|
 | P1 | S1-05 | Add the tool's name to its Chrome-like user agent; `--user-agent` still overrides it | Site owners can recognise it and let it through |
 | P2 | S1-07 | Links just past `--depth` are checked, but not crawled | Otherwise they are left out of the report without a word |
+| P3 | S1-08 | `--fail-on-broken` also counts pages whose links couldn't be read, but not links a site blocked | A page that couldn't be read hides broken links; a blocked link may well work |
 
 ## Review alarms cleared
 
