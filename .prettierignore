@@ -1,0 +1,17 @@
+# Keep this list in sync with the ignores in eslint.config.js.
+.claude/worktrees/
+.run/
+node_modules/
+/coverage/
+/bin/
+/gui/app.js
+/electron/main.mjs
+/electron/preload.cjs
+/webspider-out/
+# Review scripts: PowerShell and bash, with their own tests.
+/tools/
+
+# Prettier only (ESLint doesn't read these). Markdown stays hand-formatted: Prettier pads every table to its widest cell,
+# so changing one cell would rewrite the whole table.
+*.md
+package-lock.json

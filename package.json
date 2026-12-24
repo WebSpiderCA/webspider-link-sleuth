@@ -1,0 +1,57 @@
+{
+	"name": "webspider-link-sleuth",
+	"productName": "WebSpider Link Sleuth",
+	"version": "0.2.0",
+	"private": true,
+	"description": "Chromium-backed website link checker, offline site mirror and desktop app",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/WebSpiderCA/webspider-link-sleuth.git"
+	},
+	"type": "module",
+	"bin": {
+		"webspider": "bin/webspider.js"
+	},
+	"engines": {
+		"node": "^22.22.1 || ^24.0.0 || ^26.0.0"
+	},
+	"scripts": {
+		"format": "prettier --write .",
+		"format:check": "prettier --check .",
+		"lint": "eslint . --max-warnings 0",
+		"lint:fix": "eslint . --fix --max-warnings 0",
+		"typecheck": "tsc --noEmit",
+		"test:unit": "vitest run --project unit",
+		"test:e2e": "vitest run --project e2e",
+		"test": "npm run lint && npm run typecheck && npm run build --if-present && npm run test:unit && npm run test:e2e",
+		"prepare": "husky"
+	},
+	"lint-staged": {
+		"*.ts": [
+			"prettier --write",
+			"eslint --fix --max-warnings 0 --no-warn-ignored"
+		],
+		"*.{js,mjs,cjs,json,css,html,yml,yaml}": "prettier --write"
+	},
+	"dependencies": {
+		"parse5": "^8.1.1",
+		"playwright-core": "^1.66.1"
+	},
+	"devDependencies": {
+		"@types/node": "^22.20.8",
+		"@typescript-eslint/eslint-plugin": "^8.77.0",
+		"@typescript-eslint/parser": "^8.77.0",
+		"electron": "^45.8.2",
+		"esbuild": "^0.28.2",
+		"eslint": "^10.17.0",
+		"eslint-config-prettier": "^10.2.0",
+		"eslint-plugin-prettier": "^5.5.7",
+		"husky": "^9.1.7",
+		"lint-staged": "^17.7.1",
+		"prettier": "^3.10.3",
+		"tsx": "^4.23.16",
+		"typescript": "~6.0.3",
+		"vitest": "^5.1.2"
+	}
+}
