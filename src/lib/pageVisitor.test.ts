@@ -97,6 +97,19 @@ describe("PageVisitor.visit", () => {
 		expect(waits).toEqual([1000]);
 	});
 
+	it("shows each page before it opens anything", async () => {
+		load.mockRejectedValueOnce(new Error("page.goto: net::ERR_CONNECTION_RESET"));
+		load.mockResolvedValue(makeLoad());
+		const callCounts: number[] = [];
+
+		await makeVisitor().visit(
+			URL_A,
+			async () => "read",
+			() => callCounts.push(load.mock.calls.length),
+		);
+		expect(callCounts).toEqual([0, 1]);
+	});
+
 	it.each([
 		["a connection dropped twice", "net::ERR_EMPTY_RESPONSE", 2],
 		["a host that refuses", "net::ERR_CONNECTION_REFUSED", 1],
