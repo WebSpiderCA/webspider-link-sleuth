@@ -27,8 +27,8 @@ in, and by S1-08, S1-11 and S1-12, which read it. Nothing here opens a connectio
 | `src/lib/safeFile.ts` | `writeFiles(files)` and `checkFileWritable(path)`: never a half-written file. S1-10 can use both |
 | `src/lib/reportWriter.ts` | `checkReportFolder(dir)` and `writeCheckReport(dir, report)` |
 
-`S1-07 → CheckFindings → buildCheckReport → CheckReport → writeCheckReport`. The counts and the lists come from the
-records alone, so they can't disagree with each other.
+`S1-07 → CheckFindings → buildCheckReport → CheckReport → writeCheckReport`. The counts and the lists come from the same
+records, so they can't disagree.
 
 **Everything is made in pieces.** JavaScript can't hold a text over about 500 million characters: the prototype lost
 the whole report of a large crawl to that.
@@ -135,7 +135,8 @@ Header and cookie values, the user agent (some sites use it as a password) and t
   requests, no other scripts, no forms, no `innerHTML`.
 - **Clickable:** what `getSafeHref` allows (`http`, `https`, `mailto`). Links open in a new tab, and don't tell the site
   where they came from.
-- **CSV:** `escapeCsvField`, and at most 32,767 characters in a cell, Excel's limit: it moves the rest to other cells.
+- **CSV:** `escapeCsvField`, and at most 32,000 characters in a cell. Excel holds 32,767, and moves the rest to other
+  cells.
 
 ## The HTML report
 
@@ -147,7 +148,10 @@ Header and cookie values, the user agent (some sites use it as a password) and t
   never the only sign.
 - Without JavaScript, the counts show, and a note names the other files.
 - **The script** is written in TypeScript as functions that use nothing outside themselves, and sent as text. So it is
-  checked and tested like other code, and needs no build step of its own.
+  checked like other code, and needs no build step of its own. `reportScript.ts` and `reportTree.ts` have no unit tests:
+  `test/e2e/report.test.ts` runs them in Chrome. Tried by hand from an esbuild bundle too, plain and minified.
+- **Measured** with 50,000 links: about 3,000 elements, a quarter of a second to open, and under 0.2 seconds for a
+  search or a sort. A check whose `report.json` was 600 MB was written in 3 seconds.
 
 ## The sitemap
 
@@ -165,7 +169,7 @@ A page is in it when it is on this site, answered 200 at that very address, is H
 
 - Each file is written under a temporary name beside its own, then renamed. Renaming starts when every file is written.
 - **A failure stops only its own file:** hours of crawling shouldn't be lost because `urls.csv` is open in Excel. The
-  others are saved, the old one stays as it was, and then `writeCheckReport` throws an error that names each failed file.
+  others are saved, the old one stays as it was, and then `writeCheckReport` throws an error naming each failed file.
 - On Windows a virus scanner can hold a new file for a moment, so a refused rename is tried again for about a second.
 - `checkReportFolder` finds most problems before the crawl: no folder, no permission, a file open in another program.
 - `sitemap-*.xml` files of an earlier check stay; nothing in the user's folder is deleted.
@@ -178,14 +182,15 @@ A page is in it when it is on this site, answered 200 at that very address, is H
 - **S1-07:** `error`, `crawlError` and `stopError` come from `getErrorMessage`, or are short texts of our own such as
   `HTTP 404`. `browser` in the settings is a name, never a program's path.
 - **S1-07:** keep the first 25 or so `referrers` of an address, and count all in `referrerCount`.
-- **S1-07:** `noindex` is a `noindex` or `none` in the `X-Robots-Tag` header or in `<meta name="robots">`; `canonicalUrl`
-  comes from `<link rel="canonical">`, resolved, as `getUrlKey` gives it. **S1-05's `extractPage` returns neither yet.**
-  Without them, use `false` and `null`: the page is then in the sitemap.
+- **S1-07:** `noindex` is a `noindex` or `none` in the `X-Robots-Tag` header or in `<meta name="robots">`.
+  `canonicalUrl` comes from `<link rel="canonical">`, resolved, as `getUrlKey` gives it. **S1-05's `extractPage` returns
+  neither yet.** Without them, use `false` and `null`: the page is then in the sitemap.
 - **S1-08:** `--fail-on-broken` should count `broken`, `brokenAnchors`, `invalidLinks` and `pagesUnread`, not `blocked`.
   Show `getPartialReasons`. An error from `writeCheckReport` means a file is missing: exit with 1.
 - **S1-08:** the bundle mustn't use `keepNames`, and needs a test that opens the report it writes in Chrome.
-- **S1-11, S1-12:** check a `report.json` with `isCheckReport`; one of version 0.2.0 doesn't pass. It can be over 100 MB.
-  Use `describeUrl` for a record's problem, and `getSafeHref` for links.
+- **S1-11, S1-12:** check a `report.json` with `isCheckReport`; one of version 0.2.0 doesn't pass. It can be over 100
+  MB, and past about 500 MB `JSON.parse` can't take it: show `report.html` then. Use `describeUrl` for a record's
+  problem, and `getSafeHref` for links.
 - **S1-11:** serve `report.html` as it is. It needs no request but its own.
 
 ## Defects in the prototype
