@@ -1,9 +1,13 @@
 #!/usr/bin/env node
-import type { CommandLine, RunConfig, RunSummary } from "./types/commandLine";
+import type { AppConfig, CommandLine, CrawlConfig, RunConfig, RunSummary } from "./types/commandLine";
 import type { CrawlListener } from "./types/crawl";
 import type { Logger } from "./types/logger";
 
-import { VERSION } from "./lib/appInfo";
+import { join } from "node:path";
+
+import { APP_NAME, VERSION } from "./lib/appInfo";
+import { startAppServer } from "./lib/appServer";
+import { AppTerminal } from "./lib/appTerminal";
 import { NoBrowserError } from "./lib/browserFinder";
 import { CancelledError, CancelSignals } from "./lib/cancelSignals";
 import { CheckProcessor } from "./lib/checkProcessor";
@@ -22,6 +26,8 @@ import { getCheckSummary, getMirrorSummary, renderSummaryJson } from "./lib/runS
 const FIRST_ARG_INDEX = 2;
 /** The longest the program stays once its work is done. Only a browser that doesn't close would keep it longer. */
 const MAX_LINGER_MS = 5000;
+/** The app's page, beside the built program (`scripts/bundles.ts`). */
+const PAGE_DIR = join(import.meta.dirname, "app");
 
 /** What a processor needs besides its settings. */
 type RunTools = { logger: Logger; signal: AbortSignal; onEvent: CrawlListener };
@@ -47,7 +53,7 @@ async function main(args: readonly string[]): Promise<number> {
 		errorLogger.error(`ERROR: ${err instanceof Error ? err.message : String(err)}`);
 		return err instanceof NoBrowserError ? EXIT_CODES.failed : EXIT_CODES.wrongUsage;
 	}
-	return runCommand(config);
+	return config.command === "gui" ? runApp(config) : runCrawl(config);
 }
 
 /** Get what `--help` and `--version` print. */
@@ -56,11 +62,53 @@ function getInfo(commandLine: Exclude<CommandLine, { kind: "run" }>): string {
 }
 
 /**
- * Run a command until its result is written.
+ * Run the app until the user ends it.
+ * @param config Its settings
+ * @return A promise that resolves to the exit code
+ */
+async function runApp({ port, isOpened }: AppConfig): Promise<number> {
+	// To stderr, as every command's messages: only an address that was asked for goes to stdout.
+	const logger: Logger = { ...createLogger({ verbose: false, quiet: false }), info: (text) => console.error(text) };
+	// The page shows how the jobs go.
+	const serverLogger: Logger = { ...logger, info: logger.debug };
+	const signals = new CancelSignals({
+		onCancel: () => logger.info("Ending the app. To end it at once, without results, press Ctrl+C again."),
+		onStopNow: () => process.exit(EXIT_CODES.cancelled),
+	});
+	signals.listen();
+	try {
+		const app = await startAppServer({ logger: serverLogger, pageDir: PAGE_DIR, port });
+		logger.info(`${APP_NAME} ${VERSION} is running.`);
+		const printAddress = (address: string): void => console.log(address);
+		const terminal = new AppTerminal(app, { logger, printAddress, input: process.stdin });
+		try {
+			await terminal.start(isOpened);
+			await waitForAbort(signals.getSignal());
+		} finally {
+			terminal.stop();
+			await app.stop();
+		}
+		return EXIT_CODES.ok;
+	} catch (err) {
+		errorLogger.error(`ERROR: ${getErrorMessage(err)}`);
+		return EXIT_CODES.failed;
+	} finally {
+		signals.finish();
+	}
+}
+
+/** Wait until something is cancelled. */
+async function waitForAbort(signal: AbortSignal): Promise<void> {
+	if (signal.aborted) return;
+	await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));
+}
+
+/**
+ * Check or mirror a site until its result is written.
  * @param config The command and its settings
  * @return A promise that resolves to the exit code
  */
-async function runCommand(config: RunConfig): Promise<number> {
+async function runCrawl(config: CrawlConfig): Promise<number> {
 	const { isJson, isQuiet, isVerbose } = config.output;
 	const hasNoMessages = isQuiet || isJson;
 	const mode = getProgressMode(process.stderr, hasNoMessages, process.env);
@@ -101,7 +149,7 @@ async function runCommand(config: RunConfig): Promise<number> {
  * @param tools What the run needs besides
  * @return A promise that resolves to how it ended. It rejects when there is no result
  */
-async function runProcessor(config: RunConfig, { logger, signal, onEvent }: RunTools): Promise<RunSummary> {
+async function runProcessor(config: CrawlConfig, { logger, signal, onEvent }: RunTools): Promise<RunSummary> {
 	if (config.command === "mirror") {
 		const processor = new MirrorProcessor(logger, config.options, { signal, onEvent });
 		return getMirrorSummary(await processor.runMirrorAction());

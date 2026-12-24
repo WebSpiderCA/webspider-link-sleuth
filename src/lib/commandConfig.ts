@@ -1,4 +1,4 @@
-import type { CommandLine, CommandName, FlagValues, RunConfig } from "../types/commandLine";
+import type { AppConfig, CommandLine, CrawlCommand, FlagValues, RunConfig } from "../types/commandLine";
 import type { RawOptions, RunPlaces } from "../types/options";
 
 import { join, parse, resolve } from "node:path";
@@ -6,7 +6,7 @@ import { join, parse, resolve } from "node:path";
 import { findBrowsers, getBrowserPath } from "./browserFinder";
 import { checkProfileDir } from "./browserProfile";
 import { getCommandFlags } from "./commandFlags";
-import { OptionError } from "./optionError";
+import { OptionError, quoteValue } from "./optionError";
 import { getRunFolderName, removeDrive } from "./paths";
 import { parseCheckOptions, parseMirrorOptions } from "./runOptions";
 import { readSettingsFile } from "./settingsFile";
@@ -27,6 +27,9 @@ const PATH_FLAGS: ReadonlySet<string> = new Set([
 	"cookie-file",
 	"url-file",
 ]);
+/** What `--port` can be. 0 is any free one. */
+const PORT_PATTERN = /^\d{1,5}$/;
+const MAX_PORT = 65_535;
 /** The scheme an address starts with. A single letter is a drive. */
 const SCHEME_PATTERN = /^[a-z][a-z\d+.-]+:\/\//i;
 
@@ -49,6 +52,7 @@ export function getRunCfg(
 	{ command, flags, addresses }: Extract<CommandLine, { kind: "run" }>,
 	surroundings: RunSurroundings = { cwd: process.cwd(), now: new Date(), getBrowser },
 ): RunConfig {
+	if (command === "gui") return getAppCfg(flags, addresses);
 	checkPathFlags(command, flags);
 	const startUrls = [...addresses, ...readFiles(flags, "url-file")];
 	if (startUrls.length === 0) {
@@ -74,12 +78,28 @@ export function getRunCfg(
 }
 
 /**
+ * Get the settings of the app.
+ * @param flags The options
+ * @param addresses What was typed besides them
+ * @return The settings. It throws with one sentence when one is wrong
+ */
+function getAppCfg(flags: FlagValues, addresses: readonly string[]): AppConfig {
+	// Not repeated: an address can hold a login.
+	if (addresses.length) throw new Error('"webspider gui" takes no address: start checks and mirrors in the app.');
+	const port = flags.get("port")?.[0].trim() ?? "0";
+	if (!PORT_PATTERN.test(port) || Number(port) > MAX_PORT) {
+		throw new Error(`--port must be a whole number from 0 to ${MAX_PORT}, not ${quoteValue(port)}. 0 is any free one.`);
+	}
+	return { command: "gui", port: Number(port), isOpened: !flags.has("no-open") };
+}
+
+/**
  * Check that no option that needs a path got an address. Messages about files, and the names of the folders we make,
  * would repeat the login in it.
  * @param command The command
  * @param flags The options. It throws at the first one that has an address
  */
-function checkPathFlags(command: CommandName, flags: FlagValues): void {
+function checkPathFlags(command: CrawlCommand, flags: FlagValues): void {
 	for (const { name, value } of getCommandFlags(command)) {
 		if (!PATH_FLAGS.has(name) || !flags.get(name)?.some(isAddressLike)) continue;
 		throw new Error(`--${name} needs a value: ${value}. What it got looks like an address.`);
@@ -99,7 +119,7 @@ function isAddressLike(path: string): boolean {
 }
 
 /** Get the values of the options that are settings of a check or a mirror, by the setting's name. */
-function getRawOptions(command: CommandName, flags: FlagValues): RawOptions {
+function getRawOptions(command: CrawlCommand, flags: FlagValues): RawOptions {
 	const raw: Record<string, unknown> = {
 		headers: readFiles(flags, "header-file"),
 		cookies: readFiles(flags, "cookie-file"),
@@ -137,7 +157,7 @@ function readFiles(flags: FlagValues, name: string): string[] {
  * @param error What is wrong
  * @return The option that gave it, or both when it can come from the command line and from a file
  */
-function getLabel(command: CommandName, flags: FlagValues, error: OptionError): string {
+function getLabel(command: CrawlCommand, flags: FlagValues, error: OptionError): string {
 	const flag = getCommandFlags(command).find(({ option }) => option === error.getOption());
 	if (!flag) return flags.has("url-file") ? `${ADDRESSES_LABEL} (also those in --url-file)` : ADDRESSES_LABEL;
 	const names = [flag.name, `${flag.name}-file`].filter((name) => flags.has(name));
@@ -153,7 +173,7 @@ function getLabel(command: CommandName, flags: FlagValues, error: OptionError): 
  * @return The places. It throws when the browser or its profile can't be used
  */
 function getPlaces(
-	command: CommandName,
+	command: CrawlCommand,
 	flags: FlagValues,
 	startUrl: string,
 	{ cwd, now, getBrowser: getChosenBrowser }: RunSurroundings,

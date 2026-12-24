@@ -41,7 +41,8 @@ New code should be indistinguishable from existing code.
 | `src/index.ts` | Command line entry point: shebang, arguments, config, orchestration, `main()`. Free functions only |
 | `src/lib/` | One class, or one group of related functions, per file. The file is camelCase, the class PascalCase (`fooClient.ts` → `FooClient`) |
 | `src/types/<area>.ts` | Types used by two or more files, one file per area. A type used by one file stays at the top of that file |
-| `gui/`, `electron/` | The app's screens, and its desktop window |
+| `src/app/` | The app's screens, which run in a browser. Built into `bin/app/` |
+| `electron/` | The app's desktop window |
 | `scripts/` | Development scripts, run with `tsx` |
 | `test/e2e/`, `test/fixtures/` | End-to-end tests, and what they use |
 | `tools/` | Review scripts (PowerShell and bash). ESLint and Prettier skip them |
@@ -51,7 +52,7 @@ New code should be indistinguishable from existing code.
 - **Client classes** wrap one external system and hold no business rules. **Processor classes** hold one workflow and
   depend on clients, never the reverse.
 - Split files by responsibility. One over about 400 lines probably has two.
-- Generated files are never committed or edited: `bin/`, `gui/app.js`, `electron/main.mjs`, `electron/preload.cjs`.
+- Generated files are never committed or edited: `bin/`, `electron/main.mjs`, `electron/preload.cjs`.
 
 ## Tools
 
@@ -70,7 +71,7 @@ New code should be indistinguishable from existing code.
 
 ## Tests
 
-- **Every module has unit tests** beside it: `src/lib/url.ts` → `src/lib/url.test.ts`. The same goes for `gui/`,
+- **Every module has unit tests** beside it: `src/lib/url.ts` → `src/lib/url.test.ts`. The same goes for `src/app/`,
   `electron/` and `scripts/`. A module of types only needs none. Vitest runs them: `npm run test:unit`.
 - **End-to-end tests** run the tool or a real Chrome: `test/e2e/<feature>.test.ts`, `npm run test:e2e`.
 - One file or one test: `npx vitest run src/lib/url.test.ts -t "part of the name"`.

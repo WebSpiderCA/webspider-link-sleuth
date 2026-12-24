@@ -31,6 +31,19 @@ describe("AppSession", () => {
 		expect(session.useCode(code)).toBeNull();
 	});
 
+	it("takes a code for ten minutes, however many others are made", () => {
+		let now = 5;
+		const session = new AppSession(() => now);
+		const [first, second] = [session.createCode(), session.createCode()];
+
+		now += 10 * 60_000 - 1;
+		expect(session.useCode(first)).toBe(session.getSecret());
+		const third = session.createCode();
+		now += 1;
+		expect(session.useCode(second)).toBeNull();
+		expect(session.useCode(third)).toBe(session.getSecret());
+	});
+
 	it("keeps several codes, but not without end", () => {
 		const session = new AppSession();
 		const codes = Array.from({ length: 11 }, () => session.createCode());

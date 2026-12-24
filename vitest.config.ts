@@ -9,7 +9,7 @@ export default defineConfig({
 			{
 				test: {
 					name: "unit",
-					include: ["{src,gui,electron,scripts}/**/*.test.ts"],
+					include: ["{src,electron,scripts}/**/*.test.ts"],
 				},
 			},
 			{

@@ -275,6 +275,8 @@ Every reply that isn't a success is an `AppErrorReply`. `message` is written for
 - **In S1-12's end-to-end tests:** `startTestApp(outputDir, { pageDir: BUILT_PAGE_DIR })` from
   `test/fixtures/appClient.ts` serves the page that was built before the tests.
 - **S1-13** gives `startAppServer` the same folder, `bin/app`, as `pageDir`.
+- `AGENTS.md`, the ignore lists, `tsconfig.json` and `vitest.config.ts` name `src/app/` in place of `gui/` from S1-11b on:
+  S1-12 needn't change them.
 
 ### Changes to the API
 

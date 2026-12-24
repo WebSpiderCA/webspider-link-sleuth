@@ -20,6 +20,7 @@ import { JobStore } from "./jobStore";
 import { getLocalAddress, startLocalServer } from "./localServer";
 import { OutputPlaces } from "./outputPlaces";
 import { checkSource, parseTarget } from "./requestGuard";
+import { StartPage } from "./startPage";
 import { openFolder } from "./systemOpener";
 
 /** The folder in the user's home folder that jobs write in, unless the user chose another. */
@@ -30,10 +31,8 @@ const API_PREFIX = "/api/";
 export type AppServerOptions = {
 	/** Gets what the person who started it should know. No addresses of checked sites, and no secrets. */
 	logger: Logger;
-	/** The folder of the page: `index.html`, `app.css` and `app.js`. Without the first, a small page stands in. */
+	/** The folder the page was built in: `bin/app`. */
 	pageDir: string;
-	/** The folder of the app's pictures. */
-	assetsDir: string;
 	/** The port, or 0 for a free one. */
 	port?: number;
 	/** The folder that jobs write in, and that has the app's own data. */
@@ -52,8 +51,13 @@ export type RunningApp = {
 	address: string;
 	/** What every command needs. Never log it or put it in an address. */
 	secret: string;
-	/** Get an address that opens the app connected, once. */
+	/** Get an address that opens the app connected, once. Never log it. */
 	createStartAddress: () => string;
+	/**
+	 * Open the app in the user's own browser, connected.
+	 * @return A promise that resolves when the browser is starting. It rejects when none can be started
+	 */
+	openInBrowser: () => Promise<void>;
 	/**
 	 * End everything: jobs are cancelled and write what they found, their browsers end, and the ports are free again. Calling
 	 * it again gives the same promise.
@@ -71,10 +75,10 @@ type AppParts = { api: AppApi; pageFiles: PageFiles; logger: Logger; isClosing: 
  * @return A promise that resolves when it can be used. It rejects, with nothing left running, when it can't be started
  */
 export async function startAppServer(options: AppServerOptions): Promise<RunningApp> {
-	const { logger, pageDir, assetsDir, port = 0, pickFolder } = options;
+	const { logger, pageDir, port = 0, pickFolder } = options;
 	const places = new OutputPlaces(resolve(options.outputDir ?? join(homedir(), DEFAULT_OUTPUT_NAME)));
 	places.open();
-	const pageFiles = await loadPageFiles({ pageDir, assetsDir });
+	const pageFiles = await loadPageFiles(pageDir);
 
 	const session = new AppSession();
 	const hub = new EventHub();
@@ -96,6 +100,10 @@ export async function startAppServer(options: AppServerOptions): Promise<Running
 		throw err;
 	}
 
+	const address = getLocalAddress(server.port).origin;
+	const createStartAddress = (): string => `${address}/#start=${session.createCode()}`;
+	// Two apps that write in the same folder have different ports.
+	const startPage = new StartPage(places.getDataDir(), `start-${server.port}`);
 	const stop = async (): Promise<void> => {
 		isClosing = true;
 		try {
@@ -103,15 +111,15 @@ export async function startAppServer(options: AppServerOptions): Promise<Running
 		} finally {
 			// After the jobs, so that the page sees how they ended.
 			hub.close();
-			await Promise.all([server.close(), sites.close()]);
+			await Promise.all([server.close(), sites.close(), startPage.remove()]);
 		}
 	};
 	let stopping: Promise<void> | null = null;
-	const address = getLocalAddress(server.port).origin;
 	return {
 		address,
 		secret: session.getSecret(),
-		createStartAddress: () => `${address}/#start=${session.createCode()}`,
+		createStartAddress,
+		openInBrowser: () => startPage.show(createStartAddress()),
 		stop: () => (stopping ??= stop()),
 	};
 }

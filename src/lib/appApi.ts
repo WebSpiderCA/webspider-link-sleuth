@@ -110,7 +110,7 @@ export class AppApi {
 		if (secret === null) {
 			throw new AppError(
 				"bad-code",
-				"This start address was used already. Open the app again from where you started it.",
+				"This start address was used already, or is too old. Open the app again from where you started it.",
 			);
 		}
 		const reply: SessionReply = { secret };

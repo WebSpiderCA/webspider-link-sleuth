@@ -38,6 +38,14 @@ describe("renderHelp", () => {
 		expect(check).toContain("two requests to one site (default: 100)");
 	});
 
+	it("shows the app, which takes no address", () => {
+		expect(renderHelp(null)).toMatch(/^ {2}webspider gui {2,}Do both in an app/m);
+		const help = renderHelp("gui");
+		expect(help).toContain("webspider gui [options]");
+		expect(help).not.toContain("<address>");
+		expect(help).toMatch(/Exit codes:\n {2}0 .+Ctrl\+C.+\n {2}2 .+\n {2}3 .+\n {2}130 /);
+	});
+
 	it("says what the exit codes are, and how to keep secrets off the command line", () => {
 		expect(renderHelp("check")).toMatch(
 			/Exit codes:\n {2}0 .+\n {2}1 .+--fail-on-broken\n {2}2 .+\n {2}3 .+\n {2}130 /,

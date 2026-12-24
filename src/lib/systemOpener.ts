@@ -8,7 +8,15 @@ import { AppError } from "./httpReplies";
 import { getErrorCode } from "./safeFile";
 
 /** A program and what to give it. */
-type OpenCommand = { program: string; args: string[] };
+type OpenCommand = {
+	program: string;
+	args: string[];
+	/** Whether it ends with 0 only when it worked. Explorer ends with 1 whatever happens. */
+	hasExitCode: boolean;
+};
+
+/** How long a program gets to fail. One that still runs then has worked: some stay as long as what they opened. */
+const FAIL_TIMEOUT_MS = 3000;
 
 /** Where Windows is when it doesn't say so. */
 const DEFAULT_WINDOWS_DIR = "C:\\Windows";
@@ -46,10 +54,14 @@ export async function openAddress(address: string): Promise<void> {
  */
 export function getFolderCommand(folder: string, platform: NodeJS.Platform = process.platform): OpenCommand {
 	// In quotes: Explorer takes a comma in a path for the end of it. A path on Windows has no quotes of its own.
-	if (platform === "win32") return { program: getWindowsProgram("explorer.exe"), args: [`"${folder}"`] };
+	if (platform === "win32") {
+		return { program: getWindowsProgram("explorer.exe"), args: [`"${folder}"`], hasExitCode: false };
+	}
 	// By name: "open" alone starts a folder that is called "something.app".
-	if (platform === "darwin") return { program: "open", args: ["-a", "Finder", folder] };
-	return { program: "xdg-open", args: [folder] };
+	if (platform === "darwin") {
+		return { program: "open", args: ["-a", "Finder", folder], hasExitCode: true };
+	}
+	return { program: "xdg-open", args: [folder], hasExitCode: true };
 }
 
 /**
@@ -61,9 +73,13 @@ export function getFolderCommand(folder: string, platform: NodeJS.Platform = pro
 export function getAddressCommand(address: string, platform: NodeJS.Platform = process.platform): OpenCommand {
 	// Not "cmd /c start": that reads "&" and "%" in the address as its own.
 	if (platform === "win32") {
-		return { program: getWindowsProgram("System32\\rundll32.exe"), args: ["url.dll,FileProtocolHandler", address] };
+		return {
+			program: getWindowsProgram("System32\\rundll32.exe"),
+			args: ["url.dll,FileProtocolHandler", address],
+			hasExitCode: false,
+		};
 	}
-	return { program: platform === "darwin" ? "open" : "xdg-open", args: [address] };
+	return { program: platform === "darwin" ? "open" : "xdg-open", args: [address], hasExitCode: true };
 }
 
 /** Get the full path of a program of Windows, so that another one of the same name can't come first. */
@@ -74,9 +90,9 @@ function getWindowsProgram(name: string): string {
 /**
  * Start a program that goes on by itself.
  * @param command The program
- * @return A promise that resolves when it has started, and rejects when it isn't there
+ * @return A promise that resolves when it has started, and rejects when it isn't there or says that it failed
  */
-async function startProgram({ program, args }: OpenCommand): Promise<void> {
+async function startProgram({ program, args, hasExitCode }: OpenCommand): Promise<void> {
 	const options: SpawnOptions = { detached: true, stdio: "ignore", windowsVerbatimArguments: true };
 	const child = spawn(program, args, options);
 	try {
@@ -88,4 +104,13 @@ async function startProgram({ program, args }: OpenCommand): Promise<void> {
 		throw new AppError("not-available", `This computer can't open it: ${getErrorCode(err) || "unknown error"}.`);
 	}
 	child.unref();
+	if (!hasExitCode) return;
+	const exitCode = await new Promise<number | null>((resolve) => {
+		const timer = setTimeout(() => resolve(null), FAIL_TIMEOUT_MS);
+		child.once("exit", (code) => {
+			clearTimeout(timer);
+			resolve(code);
+		});
+	});
+	if (exitCode) throw new AppError("not-available", `This computer can't open it: ${program} ended with ${exitCode}.`);
 }

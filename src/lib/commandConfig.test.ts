@@ -1,4 +1,4 @@
-import type { RunConfig } from "../types/commandLine";
+import type { CrawlConfig, RunConfig } from "../types/commandLine";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -25,10 +25,17 @@ afterAll(() => {
 });
 
 /** Get the settings of a command line. */
-function getConfig(...args: string[]): RunConfig {
+function getAnyConfig(...args: string[]): RunConfig {
 	const commandLine = parseCmdArgs(args);
 	if (commandLine.kind !== "run") throw new Error("It isn't a run.");
 	return getRunCfg(commandLine, { cwd: folder, now: NOW, getBrowser: () => BROWSER });
+}
+
+/** Get the settings of a check or a mirror. */
+function getConfig(...args: string[]): CrawlConfig {
+	const config = getAnyConfig(...args);
+	if (config.command === "gui") throw new Error("It isn't a check or a mirror.");
+	return config;
 }
 
 /** Write a file and get its path. */
@@ -191,5 +198,17 @@ describe("getRunCfg", () => {
 			[["check", URL, "--profile", write("file", "")], "is a file. Give a folder."],
 		];
 		for (const [args, message] of cases) expect(() => getConfig(...args), args.join(" ")).toThrow(message);
+	});
+
+	it("gives the app a free port and the user's browser, unless told otherwise", () => {
+		expect(getAnyConfig("gui")).toEqual({ command: "gui", port: 0, isOpened: true });
+		expect(getAnyConfig("gui", "--port", "8080", "--no-open")).toEqual({ command: "gui", port: 8080, isOpened: false });
+		for (const port of ["65536", "-1", "80.5", "1e3", "http", "999999"]) {
+			expect(() => getAnyConfig("gui", "--port", port), port).toThrow("--port must be a whole number from 0 to 65535");
+		}
+	});
+
+	it("takes no address for the app, and doesn't repeat its login", () => {
+		expect(() => getAnyConfig("gui", "https://me:hunter2@example.com/")).toThrow(/^"webspider gui" takes no address/);
 	});
 });
