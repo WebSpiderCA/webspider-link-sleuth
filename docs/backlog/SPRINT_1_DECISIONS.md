@@ -81,6 +81,9 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 70 | 2026-12-24 | S1-10 | While a mirror is being saved, its pages, styles and scripts are on the disk twice; the second copy goes at the end | Links can then be put right when a file can't be saved | Moderate | |
 | 71 | 2026-12-24 | S1-10 | A leftover work folder that doesn't say who made it is refused, with a message naming what to delete | Two mirrors could otherwise write into one folder at once | Easy | |
 | 72 | 2026-12-24 | Sprint | S1-08 adds both commands, `check` and `mirror`, instead of S1-10 adding `mirror` later | S1-10 is merged before S1-08 starts | Nothing to undo | |
+| 73 | 2026-12-24 | S1-07 | When a site answers everything except its `robots.txt`, its pages are "skipped" with the reason, and the report is partial. Only a site that answers nothing counts as broken | Every page of a working site was reported broken before | Easy | |
+| 74 | 2026-12-24 | S1-07 | `mailto://name@example.com` counts as a broken mail link | Mail programs don't open it; it is nearly always a mistyped `mailto:` | Easy | |
+| 75 | 2026-12-24 | S1-07 | The report lists every broken anchor, with no limit | Each is something to repair | Easy | |
 
 ## Planned, unless the owner objects first
 
