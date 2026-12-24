@@ -124,5 +124,5 @@ checked against the reviewer's recorded actions. A real one stops that part unti
 
 ## Waiting for the owner
 
-Nothing now. The merge into `main` as version 1.0.0, the `v1.0` tag and the public GitHub release are approved, for when
-every part is in and the final test gate passes.
+- **Reviewing this list, at the end of the sprint.** Nothing goes into `main` before that. After it, and once the final
+  test gate passes, the merge as version 1.0.0, the `v1.0` tag and the public GitHub release are approved.
