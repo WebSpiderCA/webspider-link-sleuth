@@ -69,10 +69,11 @@ export class LinkChecker {
 	/**
 	 * Ask for an address with GET, and stop after the headers.
 	 * @param url The address
+	 * @param isRetried Whether to ask once more when the connection breaks
 	 * @return A promise that resolves to what came of it
 	 */
-	public async confirm(url: URL): Promise<LinkAnswer> {
-		return this.client.request<string>(url, { method: "GET" });
+	public async confirm(url: URL, isRetried = true): Promise<LinkAnswer> {
+		return this.client.request<string>(url, { method: "GET", isRetried });
 	}
 
 	/**

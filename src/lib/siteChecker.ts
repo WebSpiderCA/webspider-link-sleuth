@@ -212,7 +212,8 @@ export class SiteChecker {
 			this.plan.settle(entry, makeResult({ status: "broken", method: "browser", error, durationMs }));
 			return;
 		}
-		const answer = await this.linkChecker.confirm(new URL(entry.record.url));
+		// Chrome has tried more than once already.
+		const answer = await this.linkChecker.confirm(new URL(entry.record.url), false);
 		// Chrome's own words, as for other pages.
 		if (answer.status === null) answer.error = error;
 		if (answer.finalUrl === entry.record.url && isHtmlAnswer(answer)) {

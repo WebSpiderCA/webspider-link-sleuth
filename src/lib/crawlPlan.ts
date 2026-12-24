@@ -89,7 +89,9 @@ export class CrawlPlan {
 	public addLink({ url, kind, from, text, tag, isCss }: FoundLink, depth: number): void {
 		const referrer = { from, text, tag };
 		if (url.protocol === MAIL_PROTOCOL) {
-			const mail = this.addEntry(url.href, { kind: "mailto", depth, isLink: false, referrer });
+			// The key of a web address would do the same, but only for those.
+			const [address] = url.href.split("#", 1);
+			const mail = this.addEntry(address, { kind: "mailto", depth, isLink: false, referrer });
 			if (mail && !mail.isCheckQueued) this.queueCheck(mail, false);
 			return;
 		}

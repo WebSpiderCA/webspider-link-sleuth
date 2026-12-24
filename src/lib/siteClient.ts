@@ -49,6 +49,8 @@ type SiteRequest<T> = {
 	method: "GET" | "HEAD";
 	/** Shorter than the client's own, when it matters. */
 	timeoutMs?: number;
+	/** Whether a GET whose connection breaks is made once more. It is, unless this is false. */
+	isRetried?: boolean;
 	/** Reads what is needed of the last answer's body. Without it, no body is downloaded. */
 	read?: (answer: HttpAnswer) => Promise<T>;
 };
@@ -161,7 +163,7 @@ export class SiteClient {
 	 * @return A promise that resolves to the outcome of the last try
 	 */
 	private async takeStep<T>(url: URL, request: SiteRequest<T>, cookies: readonly PassingCookie[]): Promise<Step<T>> {
-		let canRetryBroken = request.method === "GET";
+		let canRetryBroken = request.method === "GET" && request.isRetried !== false;
 		let canRetryRefused = true;
 		for (;;) {
 			const step = await this.tryStep(url, request, cookies);
