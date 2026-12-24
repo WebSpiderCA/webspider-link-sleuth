@@ -155,6 +155,22 @@ describe("loadPage", () => {
 		});
 	});
 
+	it("reads the whole page that comes when the time is already up", async () => {
+		const getter = "get() { location.href = '/in-parts.html'; return new Promise(() => {}); }";
+		const script = `<script>Object.defineProperty(document, "contentType", { ${getter} });</script>`;
+		const body = `<title>Part</title><p>${"x".repeat(5000)}</p><script>document.title = "Whole";</script>`;
+		site.add("/in-parts.html", { body, bodyDelayMs: 300 });
+		site.add("/never-loads.html", makePage("Never loads", `<img src="/hang">${script}`));
+
+		expect(await load("/never-loads.html", 1500)).toMatchObject({
+			finalUrl: site.getUrl("/in-parts.html"),
+			title: "Whole",
+			isHtml: true,
+			isComplete: false,
+			redirects: [{ url: site.getUrl("/never-loads.html"), status: 200 }],
+		});
+	});
+
 	it("waits for the page that comes during the extra wait", async () => {
 		const fetching = "<script>fetch('/slow').then(() => { document.title = 'Ready'; })</script>";
 		site.add("/slow", { type: "text/plain", body: "", delayMs: 700 });
@@ -176,7 +192,7 @@ describe("loadPage", () => {
 		const script = `<script>Object.defineProperty(document, "contentType", { ${getter} });</script>`;
 		site.add("/endless.html", makePage("Endless", script));
 
-		await expect(load("/endless.html", 1500)).rejects.toThrow("keeps sending the browser on");
+		await expect(load("/endless.html", 1500)).rejects.toThrow("sent the browser on, and the next one couldn't be read");
 	});
 
 	it.each([
@@ -189,6 +205,25 @@ describe("loadPage", () => {
 		);
 
 		expect(await load("/again.html")).toMatchObject({ finalUrl: site.getUrl("/again.html"), ...expected });
+	});
+
+	it.each([
+		["an answer without content", { status: 204 }],
+		["a download", { type: "application/zip", body: "zip" }],
+	])("doesn't take %s for the page when a script then shows its address", async (_name, answer) => {
+		const script = `onload = () => {
+			location.href = "/aside";
+			setTimeout(() => history.pushState({}, "", "/aside"), 300);
+		};`;
+		site.add("/aside", answer);
+		site.add("/stays.html", makePage("Stays", `<script>${script}</script>`));
+
+		expect(await load("/stays.html")).toMatchObject({
+			finalUrl: site.getUrl("/stays.html"),
+			status: 200,
+			contentType: "text/html",
+			redirects: [],
+		});
 	});
 
 	it("keeps the address of a page that only changes what the address bar shows", async () => {

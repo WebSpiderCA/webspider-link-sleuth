@@ -88,7 +88,8 @@ page never finished parsing).
 - **A page that sends the browser on** (a script, or a refresh of 0 seconds) counts as a redirect: its step has the
   page's own status, such as 200, and the result is about the page that came after. When that one doesn't open,
   `loadPage` throws. This holds until `loadPage` returns: a page that comes during `--wait`, or while the last one is
-  read, gets the same waits. One that never stops sending the browser on is an error once the time is up.
+  read, gets the same waits. When the time is up already, the last page is read once all its HTML is there, and counts
+  as incomplete. One that never stops sending the browser on is an error.
 - **Known limit:** a page can still send the browser on just after that, while `extractPage` reads it. `extractPage`
   then throws, or reads the next page, whose address is each link's `frameUrl`.
 - **The time limit** is for the page to load. One that is still loading then gets up to 5 seconds more to be read, and
@@ -215,8 +216,8 @@ The prototype has no switch that hides automation or changes the browser's finge
 ## S1-05 review (PR #5)
 
 The first review, of 2bd0cfd, found four defects and eight nits. All were right in the main point and are fixed; each
-test was seen to fail before its fix, unless the row says otherwise. Nit 5 has none of its own: the older tests of a busy
-page and of an image that never arrives cover both sides of it.
+test was seen to fail before its fix, unless the row says otherwise. Nit 5 has none of its own: the older tests of a
+busy page and of an image that never arrives cover both sides of it.
 
 | # | Finding | Outcome |
 |---|---|---|
@@ -232,3 +233,15 @@ page and of an image that never arrives cover both sides of it.
 | 10 | Nit: `AnswerLog`'s constructor adds listeners, and it matches answers to pages by address only | Fixed: `listenTo()`, and the answers themselves are matched. A page that reloads itself and gets a 204 or an empty error showed the difference |
 | 11 | Nit: a frame's address is read after its links | Fixed: the document gives its address with its links |
 | 12 | Nit: any lock file that can't be opened means "open in a browser" | Fixed: only one that is held does. Others give the system's reason |
+
+**Fix check 1,** of 2734f53: 1 to 9, 11 and 12 are fixed. What it found, each fixed with tests that failed before:
+
+| Finding | Outcome |
+|---|---|
+| N1. A page that is still loading when the time is up, and then sends the browser on once, fails as one that never stops | Fixed: the next page is read, with what is left of the time for reading. It also waits until all of that page's HTML is there, or links would be missed |
+| Rest of 10. A 204 or a download counts as the page once a script shows its address | Fixed: an answer whose request Chrome gave up is never the page |
+
+Leftover nits (fix check 1):
+
+- `src/lib/pageLoader.ts`, `loadPage`: whether the time is up is looked at before `--wait`, not after it, so a page that
+  comes during `--wait` gets the full waits only when the time wasn't up before it.
