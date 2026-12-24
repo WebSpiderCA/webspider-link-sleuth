@@ -134,6 +134,8 @@ describe("MirrorPlan", () => {
 		expect(plan.settle(item, second)).toBe(second.content.file);
 		expect(plan.settle(item, shown)).toBe(first.content.file);
 		expect(plan.settle(item, { type: "failed", status: null, error: "late" })).toBeNull();
+		plan.settle(item, makeSaved("4", { isPage: true, note: "As the site sent it" }));
+		expect(shown.content.note).toBeUndefined();
 		expect(plan.getFindings().saved).toEqual([{ item, content: shown.content }]);
 	});
 

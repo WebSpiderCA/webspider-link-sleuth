@@ -230,6 +230,9 @@ export class MirrorPlan {
 		if (old?.type === "saved") {
 			if (result.type !== "saved") return null;
 			const isBetter = result.content.form === "shown" && old.content.form !== "shown";
+			// That it is a page, and why it is the site's version, holds for the file that stays.
+			const { isPage, note } = result.content;
+			if (isPage && old.content.form === "sent") Object.assign(old.content, { isPage, note });
 			if (!isBetter) return result.content.file;
 			item.result = result;
 			return old.content.file;

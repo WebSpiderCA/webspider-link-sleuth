@@ -100,10 +100,16 @@ describe("MirrorSaver", () => {
 		expect(plan.takeLevel()).toMatchObject([{ url: `${START}new`, isOpened: false }]);
 		// One that a page only uses, such as in an <object>, is a file.
 		await setDownload("/part", "text/html", "<p>");
-		await saver.saveSource(addItem("/used"));
+		const used = addItem("/part");
+		await saver.saveSource(used);
+		expect(used.result).toMatchObject({ content: { isPage: false, note: undefined } });
+		// Until a page leads there.
+		await setDownload("/part", "text/html", "<p>");
+		await saver.saveSource(addItem("/to-part", { isOpened: true }));
+		const content = { isPage: true, note: expect.stringContaining("a download") as string };
 		expect(plan.getFindings().saved).toMatchObject([
-			{ item: { url: `${START}new` }, content: { isPage: true, note: expect.stringContaining("a download") } },
-			{ item: { url: `${START}part` }, content: { isPage: false, note: undefined } },
+			{ item: { url: `${START}new` }, content },
+			{ item: { url: `${START}part` }, content },
 		]);
 	});
 

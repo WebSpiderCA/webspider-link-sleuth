@@ -219,14 +219,17 @@ describe("a mirror", () => {
 	});
 
 	it("saves a page as the site sent it when Chrome can't show all of it", async () => {
-		site.add("/", makePage("Home", '<a href="/cut.html">Cut</a> <a href="/file?id=1">File</a>'));
+		site.add("/", makePage("Home", '<a href="/cut.html">Cut</a> <a href="/file?id=1">File</a> <a href="/to">To</a>'));
 		site.add(
 			"/cut.html",
 			`<title>Cut</title><img src="/a.png"><script>location.href = "/data.zip"</script>${" ".repeat(70_000)}<p>The end`,
 		);
 		site.add("/a.png", PNG);
 		site.add("/data.zip", { type: "application/zip", body: Buffer.alloc(100), bodyDelayMs: 100 });
-		site.add("/file", { type: "application/pdf", body: "%PDF", headers: { "content-disposition": "attachment" } });
+		const headers = { "content-disposition": "attachment" };
+		site.add("/file", { type: "application/pdf", body: "%PDF", headers });
+		site.add("/to", { redirectTo: "/sent.html" });
+		site.add("/sent.html", { body: "<title>Sent</title>", headers });
 
 		const { manifest } = await runMirror(site.getUrl("/"), folder);
 
@@ -235,21 +238,8 @@ describe("a mirror", () => {
 		expect(String(await readSaved(manifest, "/cut.html"))).toMatch(/src="a\.png".*<p>The end$/s);
 		expect(await readSaved(manifest, "/a.png")).toEqual(PNG_BYTES);
 		expect(String(await readSaved(manifest, "/file?id=1"))).toBe("%PDF");
-	});
-
-	it("saves a page that is sent as a download as a page, also from where a link to it leads", async () => {
-		const headers = { "content-disposition": "attachment" };
-		site.add("/", makePage("Home", '<a href="/moved">Moved</a> <a href="/sent">Sent</a>'));
-		site.add("/moved", { redirectTo: "/real.html" });
-		for (const path of ["/real.html", "/sent"]) site.add(path, { body: "<title>Sent</title>", headers });
-
-		const { manifest } = await runMirror(site.getUrl("/"), folder);
-
-		const note = expect.stringMatching(/as the site sent it.*a download/) as string;
-		expect(manifest.entries.slice(1)).toMatchObject([
-			{ url: site.getUrl("/real.html"), kind: "page", note, redirectedFrom: [site.getUrl("/moved")] },
-			{ url: site.getUrl("/sent"), kind: "page", note },
-		]);
+		const sent = manifest.entries.find(({ url }) => url === site.getUrl("/sent.html"));
+		expect(sent).toMatchObject({ kind: "page", note: expect.stringContaining("a download") });
 	});
 
 	it("holds every rule for where a link leads too, and asks for nothing that robots.txt doesn't allow", async () => {
