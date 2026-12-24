@@ -116,7 +116,7 @@ export class StartView {
 			: make(
 					"p",
 					{ class: "lead" },
-					"It opens every page in your browser, as a visitor would, and tells what doesn't work.",
+					"It opens every page in your browser, as a visitor would, and shows what doesn't work.",
 				);
 		const modes = Object.entries(MODE_TEXTS).map(([mode, { label, help }]) => this.makeModeChoice(mode, label, help));
 		const form = make(

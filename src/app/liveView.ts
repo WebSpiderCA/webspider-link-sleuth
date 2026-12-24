@@ -69,7 +69,7 @@ export class LiveView {
 			? "It starts when an earlier one is done. Those that stay signed in run one at a time."
 			: `It starts when an earlier one is done. ${runningJobs} run at a time.`;
 		setText(this.progress, isQueued ? reason : getProgressText(job));
-		setText(this.address, lastUrl ? `Now at ${cleanText(lastUrl)}` : "");
+		setText(this.address, lastUrl && status === "running" ? `Now at ${cleanText(lastUrl)}` : "");
 
 		const total = Math.max(problems.size, progress.broken + progress.blocked);
 		const items = [...problems.values()].slice(0, MAX_LIVE_PROBLEMS);

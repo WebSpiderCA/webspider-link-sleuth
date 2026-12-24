@@ -76,7 +76,7 @@ ApiClient ── EventFeed ──> AppStore ──> views (StartView, JobPage, J
 | `appStore.ts` | `AppStore`: jobs, the job that is shown, the connection. Knows which event is newer than which reply |
 | `appActions.ts` | `AppActions`: what buttons do, and where the page is |
 | `settingFields.ts` | The table of settings: labels, help, kind, group |
-| `settingTexts.ts` | The settings of a job that aren't the usual ones, as text |
+| `settingTexts.ts` | The settings of a job that aren't the usual ones, as text; the form's words for options the server names |
 | `formValues.ts` | From settings to the texts of a form, and back, with a message for each wrong field |
 | `jobTexts.ts`, `problemTexts.ts` | The words for jobs, numbers, problems and reasons |
 | `repairs.ts` | Groups what is broken, one entry for each repair |
@@ -126,8 +126,6 @@ those tests fails when the page logs an error or breaks its Content-Security-Pol
 - The list of a result shows at most three places for a broken link: the server sends no more. The report has them.
 - "In place of the earlier report" can be chosen only in the form. "Check again" always makes a new report, so that the
   two can be compared.
-- The app shows its own words for settings, but a few sentences from the server name the command line's options, such as
-  `--max-urls` in the reasons for a partial result. `getPartialReasons` (`src/lib/checkReport.ts`) writes them for both.
 - Firefox and Safari weren't tried.
 
 ## For later parts

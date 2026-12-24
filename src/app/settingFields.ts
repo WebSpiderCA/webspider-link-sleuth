@@ -73,7 +73,7 @@ export const SETTING_FIELDS: readonly SettingField[] = [
 		name: "maxUrls",
 		kind: "number",
 		group: "scope",
-		label: "Most addresses",
+		label: "Address limit",
 		help: "Stop after this many pages, files and links.",
 	},
 	{

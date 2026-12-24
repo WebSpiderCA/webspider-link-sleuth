@@ -70,6 +70,21 @@ describe("the app's page", () => {
 		expect(await page.locator(".jobs li").count()).toBe(3);
 	});
 
+	it("says that a job is stopping, and then what is missing, in the form's own words", async () => {
+		const page = await screen.open();
+		screen.getJobs().waitAfterCancel();
+		await startFromForm(page, "site.test");
+		getRun().extras.onEvent({ type: "progress", found: 9, finished: 4, broken: 0, blocked: 0, pagesRead: 1 });
+		await page.getByRole("button", { name: "Stop" }).click();
+		await page.getByText("Stopping. What was found so far is being written.").waitFor();
+		expect(await page.locator(".actions button").count()).toBe(0);
+		expect(await page.locator(".jobs p").textContent()).toBe("Stopping 4 of 9 addresses done");
+		const partialReasons = ["It reached its limit of 9 addresses (--max-urls), so others were left out."];
+		getRun().end({ stopReason: "cancelled", result: makeCheckResult({ partialReasons }) });
+		await page.getByText('9 addresses ("Address limit"), so').waitFor();
+		expect(await getStatus(page).textContent()).toBe("Stopped early");
+	});
+
 	it("says that an earlier copy is still there after an update that failed", async () => {
 		const page = await screen.open();
 		await page.getByLabel("Save a copy").check();

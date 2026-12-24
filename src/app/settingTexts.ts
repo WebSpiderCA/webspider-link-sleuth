@@ -1,7 +1,27 @@
 import type { AppInfo, JobView } from "../types/app";
 
 import { getFormValues } from "./formValues";
-import { getFields } from "./settingFields";
+import { getFields, SETTING_FIELDS } from "./settingFields";
+
+/** The options of the command line that sentences from the server name, with their settings here. */
+const NAMED_OPTIONS: Readonly<Record<string, string>> = {
+	"--max-urls": "maxUrls",
+	"--skip-existing": "skipExisting",
+};
+/** Such an option as a word of its own, so not in an address. */
+const OPTION_PATTERN = /(?<=[ (])--[a-z-]+(?=[ )])/g;
+
+/**
+ * Put the form's own words where a sentence names an option of the command line.
+ * @param text What the server says
+ * @return The text, with such as "Address limit" for "--max-urls"
+ */
+export function nameSettings(text: string): string {
+	return text.replace(OPTION_PATTERN, (option) => {
+		const field = SETTING_FIELDS.find(({ name }) => name === NAMED_OPTIONS[option]);
+		return field ? `"${field.label}"` : option;
+	});
+}
 
 /**
  * Get the settings of a job that aren't as they are at first, for people to read.

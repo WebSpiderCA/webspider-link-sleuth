@@ -20,9 +20,16 @@ type FakeRun = {
  */
 export class FakeJobs {
 	private runs: FakeRun[];
+	private isSlowToStop: boolean;
 
 	public constructor() {
 		this.runs = [];
+		this.isSlowToStop = false;
+	}
+
+	/** Leave the end of cancelled jobs to the test too. */
+	public waitAfterCancel(): void {
+		this.isSlowToStop = true;
 	}
 
 	/** Get what does the jobs' work. */
@@ -30,7 +37,8 @@ export class FakeJobs {
 		return (plan, extras) =>
 			new Promise<JobEnd>((resolve, reject) => {
 				const end = (changes: Partial<JobEnd> = {}): void => resolve(makeJobEnd(plan, changes));
-				extras.signal.addEventListener("abort", () => end({ stopReason: "cancelled" }), { once: true });
+				const cancel = (): void => void (this.isSlowToStop || end({ stopReason: "cancelled" }));
+				extras.signal.addEventListener("abort", cancel, { once: true });
 				this.runs.push({ plan, extras, end, fail: reject });
 			});
 	}

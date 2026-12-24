@@ -8,7 +8,7 @@ import { LiveView } from "./liveView";
 import { LogView } from "./logView";
 import { makeMirrorSections } from "./mirrorView";
 import { makeCheckSections, makeVerdict } from "./resultView";
-import { getChangedSettings } from "./settingTexts";
+import { getChangedSettings, nameSettings } from "./settingTexts";
 
 const CLOCK_INTERVAL_MS = 1000;
 /** What to do when a job has nothing to show. */
@@ -206,13 +206,13 @@ function makeResult(result: JobResult, { links }: JobView): (HTMLElement | null)
 	if (result.mode === "check") {
 		const files = (links?.files ?? []).filter(({ name }) => name !== "report.html");
 		return [
-			makeVerdict(getCheckVerdict(result), "This result is partial:", result.partialReasons),
+			makeVerdict(getCheckVerdict(result), "This result is partial:", result.partialReasons.map(nameSettings)),
 			...makeCheckSections(result, links?.main ?? null),
 			files.length
 				? make(
 						"p",
 						{ class: "help files" },
-						"The same as files: ",
+						"This result is also saved as files: ",
 						...files.flatMap(({ name, url }, i) => [i ? ", " : null, makeLink(url, name)]),
 					)
 				: null,
@@ -238,7 +238,7 @@ function makeFailure({ status, error, startedAt }: JobView): HTMLElement {
 		"div",
 		{ class: "verdict bad" },
 		make("p", { class: "verdict-text" }, "It didn't work, and there is nothing to show."),
-		make("p", {}, cleanText(error ?? "Nobody knows why.")),
+		make("p", {}, cleanText(nameSettings(error ?? "Nobody knows why."))),
 		make("p", {}, "What you can do:"),
 		make("ul", {}, ...FAILURE_ADVICE.map((text) => make("li", {}, text))),
 	);

@@ -134,7 +134,7 @@ export function getMirrorNotes({ summary, stopReason, stopError, isOldCopyKept }
 	if (stopReason === "failed") notes.push(`Something went wrong: ${stopError ?? "unknown error"}`);
 	if (isOldCopyKept) notes.push("The numbers below are of the update that didn't finish.");
 	if (summary.truncated) {
-		notes.push('It reached a limit ("Most addresses" or "Most to save in all"), so some was left out.');
+		notes.push('It reached a limit ("Address limit" or "Most to save in all"), so some was left out.');
 	}
 	return notes;
 }

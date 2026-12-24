@@ -92,7 +92,7 @@ export class JobList {
 /** Say in a few words how a job goes, or when it was and what it found. */
 function getRowText(job: JobView): string {
 	if (job.endedAt === null) {
-		return job.status === "running" && job.progress.found ? getProgressText(job) : getPhaseText(job);
+		return job.status !== "queued" && job.progress.found ? getProgressText(job) : getPhaseText(job);
 	}
 	const time = formatTime(job.createdAt);
 	const { broken } = job.progress;

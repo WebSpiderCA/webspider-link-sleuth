@@ -2,6 +2,7 @@ import type { ShownJob } from "./appStore";
 
 import { cleanText, make, setText } from "./dom";
 import { countThings } from "./jobTexts";
+import { nameSettings } from "./settingTexts";
 
 /** How far from its end the log may be scrolled to still follow new lines, in pixels. */
 const END_MARGIN = 24;
@@ -58,7 +59,12 @@ export class LogView {
 		const isAtEnd = lines.scrollTop + lines.clientHeight >= lines.scrollHeight - END_MARGIN;
 		const news = shown.log.slice(first - shown.droppedLines).map(({ at, level, text }) => {
 			const time = new Date(at).toLocaleTimeString(undefined, { timeStyle: "medium" });
-			return make("li", { class: level }, make("span", { class: "log-time" }, time), ` ${cleanText(text)}`);
+			return make(
+				"li",
+				{ class: level },
+				make("span", { class: "log-time" }, time),
+				` ${cleanText(nameSettings(text))}`,
+			);
 		});
 		const oldCount = lines.children.length + news.length - shown.log.length;
 		for (const row of [...lines.children].slice(0, Math.max(0, oldCount))) row.remove();

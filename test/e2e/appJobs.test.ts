@@ -3,7 +3,7 @@ import type { FixtureSite } from "../fixtures/fixtureSite";
 import type { Browser } from "playwright-core";
 
 import { chromium } from "playwright-core";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { getBrowserPath } from "../../src/lib/browserFinder";
 import { runJob } from "../../src/lib/jobRunner";
@@ -79,7 +79,7 @@ describe("the app's page, with real jobs", () => {
 		await page.waitForURL((url) => url.href !== address);
 		await page.getByText(/pages and .* files saved/).waitFor();
 		// The new one took the place of the old one.
-		await page.waitForFunction(() => document.querySelectorAll(".jobs li").length === 1);
+		await vi.waitFor(async () => expect(await page.locator(".jobs li").count()).toBe(1), { timeout: 10_000 });
 	});
 
 	it("runs two at once, finds a running one after a reload, and stops it with a partial result", async () => {

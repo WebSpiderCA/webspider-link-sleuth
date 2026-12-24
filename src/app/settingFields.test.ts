@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { makeJobView, SAMPLE_INFO } from "../../test/fixtures/appResults";
 import { getFields } from "./settingFields";
-import { getChangedSettings } from "./settingTexts";
+import { getChangedSettings, nameSettings } from "./settingTexts";
 
 const SECRET_NAMES = ["headers", "cookies", "userAgent"];
 
@@ -39,5 +39,16 @@ describe("getChangedSettings", () => {
 			["Browser name to send", "Yes"],
 			["User name and password", "Yes"],
 		]);
+	});
+});
+
+describe("nameSettings", () => {
+	it("puts the form's words for options, and leaves addresses alone", () => {
+		expect(nameSettings("It reached its limit of 5 addresses (--max-urls), so")).toContain('("Address limit"),');
+		expect(nameSettings("Or use --skip-existing to keep them.")).toBe(
+			'Or use "Keep files that are there already" to keep them.',
+		);
+		const other = "Reading https://site.test/?--max-urls (--other)";
+		expect(nameSettings(other)).toBe(other);
 	});
 });

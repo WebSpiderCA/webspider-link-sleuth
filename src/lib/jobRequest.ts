@@ -34,7 +34,7 @@ const SETTING_LABELS: Readonly<Record<string, string>> = {
 	delayMs: "Delay",
 	timeoutMs: "Time limit",
 	waitMs: "Extra wait",
-	maxUrls: "Most addresses",
+	maxUrls: "Address limit",
 	include: "Include",
 	exclude: "Exclude",
 	lang: "Language",
