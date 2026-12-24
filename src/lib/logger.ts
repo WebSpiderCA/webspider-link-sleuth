@@ -35,6 +35,6 @@ export function createLogger({ verbose, quiet }: LoggerOptions): Logger {
 }
 
 /** Make a message one line without secrets. */
-function cleanLine(message: string): string {
+export function cleanLine(message: string): string {
 	return redactText(toSingleLine(message));
 }

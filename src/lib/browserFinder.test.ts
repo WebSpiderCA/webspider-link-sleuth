@@ -116,7 +116,7 @@ describe("getBrowserPath", () => {
 	});
 
 	it("says so when no browser is installed", () => {
-		expect(() => getBrowserPath("auto", makeSearch("linux", []))).toThrow("No Chrome, Edge or Chromium found");
+		expect(() => getBrowserPath("auto", makeSearch("linux", []))).toThrow("set CHROME_PATH");
 	});
 
 	it("tells a computer without a browser from a wrong choice", () => {

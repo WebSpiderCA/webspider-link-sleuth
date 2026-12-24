@@ -11,7 +11,7 @@ import { checkFileWritable, writeFiles } from "./safeFile";
 import { renderSitemaps } from "./sitemap";
 
 /** The names of a report's files, except a sitemap's extra ones. */
-const FILE_NAMES = {
+export const REPORT_FILE_NAMES = {
 	html: "report.html",
 	json: "report.json",
 	csv: "urls.csv",
@@ -27,7 +27,7 @@ const FILE_NAMES = {
  */
 export async function checkReportFolder(outputDir: string): Promise<void> {
 	await makeFolder(outputDir);
-	for (const name of Object.values(FILE_NAMES)) await checkFileWritable(join(outputDir, name));
+	for (const name of Object.values(REPORT_FILE_NAMES)) await checkFileWritable(join(outputDir, name));
 }
 
 /**
@@ -44,18 +44,18 @@ export async function writeCheckReport(outputDir: string, report: CheckReport): 
 	);
 	await writeFiles([
 		// The JSON has everything the others have, so it goes first in case the disk fills up.
-		{ path: getPath(FILE_NAMES.json), content: renderJson(report) },
-		{ path: getPath(FILE_NAMES.html), content: renderHtmlReport(report) },
-		{ path: getPath(FILE_NAMES.csv), content: renderUrlsCsv(report) },
-		{ path: getPath(FILE_NAMES.broken), content: renderBrokenList(report) },
+		{ path: getPath(REPORT_FILE_NAMES.json), content: renderJson(report) },
+		{ path: getPath(REPORT_FILE_NAMES.html), content: renderHtmlReport(report) },
+		{ path: getPath(REPORT_FILE_NAMES.csv), content: renderUrlsCsv(report) },
+		{ path: getPath(REPORT_FILE_NAMES.broken), content: renderBrokenList(report) },
 		sitemap,
 		...moreSitemaps,
 	]);
 	return {
-		html: getPath(FILE_NAMES.html),
-		json: getPath(FILE_NAMES.json),
-		csv: getPath(FILE_NAMES.csv),
-		broken: getPath(FILE_NAMES.broken),
+		html: getPath(REPORT_FILE_NAMES.html),
+		json: getPath(REPORT_FILE_NAMES.json),
+		csv: getPath(REPORT_FILE_NAMES.csv),
+		broken: getPath(REPORT_FILE_NAMES.broken),
 		sitemap: sitemap.path,
 		moreSitemaps: moreSitemaps.map(({ path }) => path),
 	};

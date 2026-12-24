@@ -24,7 +24,7 @@ export const WORK_FOLDER_NAME = ".webspider-mirror";
 const OWNER_NAME = "owner.json";
 const TOOL = "webspider";
 /** Files that a system puts in a folder by itself. A folder with only these is empty to a person. */
-const SYSTEM_NAMES: ReadonlySet<string> = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
+export const SYSTEM_NAMES: ReadonlySet<string> = new Set([".ds_store", "thumbs.db", "desktop.ini"]);
 /** How often to try again to remove the temporary files. Windows virus scanners hold a new file for a moment. */
 const REMOVE_RETRIES = 5;
 
