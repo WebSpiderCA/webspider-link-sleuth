@@ -15,6 +15,10 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 4 | 2026-12-23 | S1-02 | Node 22.22.1 or newer, 24 and 26 are supported; older versions aren't | They are the versions the tests run on | Easy | |
 | 5 | 2026-12-23 | S1-02 | The automatic formatter skips Markdown and `tools/` | It would rewrite every table in the docs | Easy | |
 | 6 | 2026-12-23 | S1-01 | The review script refuses pull requests from forks | It installs packages and runs a reviewer on the owner's computer, so a stranger's code shouldn't reach it | Easy, but not advised | |
+| 7 | 2026-12-23 | S1-01 | The check for a reviewer reading outside its own copy catches honest mistakes only; a reviewer that hides a path on purpose isn't caught | Guarding against a hostile reviewer would take far more code; it already runs without GitHub access | Moderate | |
+| 8 | 2026-12-23 | S1-01 | After an alarm, a failed review run is still rerun, although the part stops | It wastes at most one run and keeps the script simpler | Easy | |
+| 9 | 2026-12-23 | S1-01 | The review script's own tests (about 15 minutes) run by hand, not on GitHub | They need Windows PowerShell and long waits, and the script seldom changes | Easy | |
+| 10 | 2026-12-23 | Sprint | S1-04 started before S1-01 was merged | It needs only S1-02; the plan allows an early start then | Nothing to undo | |
 
 ## Planned, unless the owner objects first
 
