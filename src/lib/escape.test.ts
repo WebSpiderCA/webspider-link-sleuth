@@ -75,8 +75,9 @@ describe("toScriptJson", () => {
 		expect(JSON.stringify(runInNewContext(`(${json})`))).toBe(JSON.stringify(data));
 	});
 
-	it("writes undefined as null", () => {
-		expect(toScriptJson(undefined)).toBe("null");
+	it("writes what JSON can't hold as null", () => {
+		for (const value of [undefined, null, () => 1, Symbol("a")]) expect(toScriptJson(value)).toBe("null");
+		expect(toScriptJson([undefined, 0, "", false])).toBe('[null,0,"",false]');
 	});
 });
 
@@ -109,10 +110,13 @@ describe("escapeCsvField", () => {
 
 	it("never gives a cell that starts a formula, whatever the spreadsheet splits at", () => {
 		const texts = ["=1", "\t=1", "\r=1", "\n =1", "a;=1;", "a;  =1", 'a";=1', "a\t@b", "\r\n-1", ";;+1", '"=1'];
-		for (const text of texts) {
-			const row = ["x", text, "y"].map(escapeCsvField).join(",");
-			for (const separator of [",", ";", "\t"]) {
-				for (const cell of readCells(row, separator)) expect(cell, JSON.stringify(row)).not.toMatch(/^\s*[=+\-@]/);
+		const quotedTexts = [';"=1+1', 'a;" =1', 'a; "=1', 'a;"" "=1', '\t"@b', '\n"-1', '";"=1', '";=1"'];
+		for (const text of [...texts, ...quotedTexts]) {
+			for (const fields of [["x", text, "y"], [text, "y"], [text, text], [text]]) {
+				const row = fields.map(escapeCsvField).join(",");
+				for (const separator of [",", ";", "\t"]) {
+					for (const cell of readCells(row, separator)) expect(cell, JSON.stringify(row)).not.toMatch(/^\s*[=+\-@]/);
+				}
 			}
 		}
 	});

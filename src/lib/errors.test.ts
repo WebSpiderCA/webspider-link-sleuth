@@ -11,6 +11,13 @@ describe("getErrorMessage", () => {
 		expect(getErrorMessage(err)).toBe("net::ERR_NAME_NOT_RESOLVED at https://<SECRET>@example.com/");
 	});
 
+	it("finds the call log whatever its colours, and only at the start of a line", () => {
+		for (const colours of ["", "\x1b[38;5;242m", "\x1b[1m\x1b[38;2;100;100;100m  "]) {
+			expect(getErrorMessage(new Error(`page.goto: boom\n${colours}Call log:\n  - x-site: door`))).toBe("boom");
+		}
+		expect(getErrorMessage(new Error("no Call log: found"))).toBe("no Call log: found");
+	});
+
 	it("doesn't take a Playwright method for the label of a secret", () => {
 		const err = new Error("browserContext.addCookies: Cookie should have a url or a domain");
 		expect(getErrorMessage(err)).toBe("Cookie should have a url or a domain");

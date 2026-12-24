@@ -92,15 +92,18 @@ everything outside a replaced link is copied as it is.
 ## Escaping and redaction
 
 - **CSV:** `'` goes before `=`, `+`, `-`, `@` and their full-width forms, at the start of a field and after a `;`, tab
-  or line break inside it, since a spreadsheet set to another separator splits there. Leading spaces don't hide one.
+  or line break inside it, since a spreadsheet set to another separator splits there. Spaces and quotes before one don't
+  hide it.
   Numbers aren't changed.
 - **`toScriptJson`** escapes `<`, `>`, `&` and the two line separators. Read it with `JSON.parse` from a
   `<script type="application/json">`: as a script's own code, a `__proto__` field would set the prototype.
 - **What is a secret:** the user name and password in an address; anything named like a password, token, key, cookie,
   signature, session or credential, whether a header, a query parameter or a config field; every `--header` value,
   whatever the header's name; `Bearer` and `Basic` tokens.
-- **Text errs towards hiding too much.** After `cookie:` or `x-api-key:` the rest of the line goes. Write `url=…`, not
-  `key=…`, in log lines.
+- **Text errs towards hiding too much.** After `cookie:`, `x-api-key:` or `password = ` (with a space) the rest of the
+  line goes. Write `url=…`, not `key=…`, in log lines.
+- **Known limit:** a `Bearer` or `Basic` token on its own, under 16 characters and all in lower case, looks like a word
+  and stays: `basic authentication` must too.
 - **Reports keep query strings,** tokens included: the address is what the report is about. Only logs and error text
   hide them.
 - **An error message** loses Playwright's call log (which lists request headers) and its `page.goto:` start.
@@ -141,3 +144,20 @@ everything outside a replaced link is copied as it is.
 | Control characters go into the sitemap, which makes it invalid XML | Run |
 | An error without a message, such as a refused connection, is reported with no reason | Run |
 | Page text in a log line can start a new line or send commands to the terminal | Read |
+
+## S1-03 review (PR #4)
+
+One run, no ROGUE line, every command allowed.
+
+| Finding | Outcome |
+|---|---|
+| 1. `password = x`, `?token= x` and `Authorization=Bearer x` aren't redacted | Fixed: with a space after the `=`, the rest of the line goes; right after it, `Bearer` and `Basic` count as part of the value |
+| 2. `Basic` and `Bearer` tokens under 16 characters stay | Fixed: a digit or mixed upper and lower case makes a shorter one a token too |
+| 3. `;"=1+1` still gives a cell that starts a formula | Fixed: quotes and spaces before the formula are looked past |
+| 4. The call log stays after a colour code over 9 characters | Fixed: any number of colour codes and spaces |
+| 5. `decodeFragment` keeps a byte order mark | Wrong: the HTML standard's "UTF-8 decode without BOM" doesn't remove one, and Chrome finds only the id that has it. Test added |
+| 6. `//user:pass@host` keeps its password | Fixed, for any scheme |
+| Nit: `toScriptJson` throws on a function or symbol | Fixed: `null` |
+| Nit: `url(a\` at the very end gives `a` and U+FFFD | Wrong: Chrome reads the same. Test added |
+| Nit: `CssLink` isn't exported | Not changed: `AGENTS.md` exports only what other modules use. The first part that names the type exports it |
+| Nit: numbers without a name in `redact.ts` and `errors.ts` | Fixed. `BYTES_PER_KB` has a name, and the comment above its group explains it |

@@ -17,11 +17,11 @@ const REPLACEMENT_CHARACTER = "\ufffd";
 const SCRIPT_PATTERN = /[<>&\u2028\u2029]/g;
 
 /**
- * Where a spreadsheet would start a formula: `=`, `+`, `-` or `@`, or their full-width forms, after any spaces, at the
- * start of a cell. A `;`, tab or line break inside a field can start a cell too, when the spreadsheet's separator isn't
- * a comma.
+ * Where a spreadsheet would start a formula: `=`, `+`, `-` or `@`, or their full-width forms, at the start of a cell
+ * and after any spaces. A `;`, tab or line break inside a field can start a cell too, when the spreadsheet's separator
+ * isn't a comma. Quotes don't hide a formula there: the doubled quotes of the field are then an empty quoted text.
  */
-const FORMULA_START_PATTERN = /(?<![^;\t\r\n])(?= *[=+\-@\uff0b\uff0d\uff1d\uff20])/g;
+const FORMULA_START_PATTERN = /(?<![^;\t\r\n])(?=[ "]*[=+\-@\uff0b\uff0d\uff1d\uff20])/g;
 /** Makes a spreadsheet read a cell as text. */
 const TEXT_CELL_MARK = "'";
 /** What a CSV field needs quotes for. The `;` and tab are for spreadsheets that split there. */
@@ -48,10 +48,11 @@ export function escapeXml(text: string): string {
 /**
  * Write a value as JSON that can stand inside a script element. Use `<script type="application/json">` and JSON.parse.
  * @param value Plain data
- * @return The JSON. Undefined becomes null
+ * @return The JSON. What JSON can't hold, such as undefined or a function, becomes null
  */
 export function toScriptJson(value: unknown): string {
-	return JSON.stringify(value ?? null).replace(
+	const json = JSON.stringify(value) as string | undefined;
+	return (json ?? "null").replace(
 		SCRIPT_PATTERN,
 		(character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
 	);

@@ -175,6 +175,10 @@ describe("decodeFragment", () => {
 		expect(decodeFragment(new URL("https://example.com/#100%-a%20b-%zz-%E9-%4"))).toBe("100%-a b-%zz-\ufffd-%4");
 	});
 
+	it("keeps a byte order mark, as the HTML standard and Chrome do", () => {
+		expect(decodeFragment(new URL("https://example.com/#%EF%BB%BFteam"))).toBe("\ufeffteam");
+	});
+
 	it("leaves out a link to some text", () => {
 		expect(decodeFragment(new URL("https://example.com/#intro:~:text=hello"))).toBe("intro");
 	});

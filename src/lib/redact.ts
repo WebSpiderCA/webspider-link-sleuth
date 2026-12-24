@@ -11,19 +11,23 @@ const SECRET_WHOLE_WORD_PATTERN = /(?<![a-z])(?:(?:api|access|private)?key|auth|
 /** Where a new word starts inside a camelCase name. */
 const CAMEL_CASE_PATTERN = /([a-z\d])(?=[A-Z])/g;
 
-/** The user name and password in an address: everything between its slashes and an "@". */
-const CREDENTIALS_PATTERN = /((?:https?|wss?|ftp):[\\/]+|:\/\/)[^\s\\/?#]*@/gi;
+/** The user name and password in an address, with or without its scheme: everything between its slashes and an "@". */
+const CREDENTIALS_PATTERN = /((?:https?|wss?|ftp):[\\/]+|[\\/]{2})[^\s\\/?#]*@/gi;
 /**
- * A name and what separates it from its value: `Cookie: `, `"token":` or `api_key=`. A host name and port after "//"
- * aren't one. The lookbehind makes every try start at a whole name, so long names can't make this slow.
+ * A name and what separates it from its value: `Cookie: `, `"token":`, `api_key=` or `password = `. A host name and
+ * port after "//" aren't one. The lookbehind makes every try start at a whole name, so long names can't make this slow.
  */
-const LABEL_PATTERN = /(?<![\w[\]%-]|\/\/)([\w[\]%-]+)(?:["']?[ \t]*:(?!\/\/)[ \t]*|=)/g;
-/** The value after "=": in quotes, or up to what ends it in an address or a cookie. */
-const ASSIGNED_VALUE_PATTERN = /"[^"\r\n]*"?|'[^'\r\n]*'?|[^\s&;#"'<>]*/y;
-/** The value after ":", as in a header: the rest of the line. */
-const HEADER_VALUE_PATTERN = /[^\r\n]*/y;
-/** A header's token without the header's name. Shorter words are ordinary text, such as "basic authentication". */
-const BARE_TOKEN_PATTERN = /\b(bearer|basic)[ \t]+[\w+/.~-]{16,}=*/gi;
+const LABEL_PATTERN = /(?<![\w[\]%-]|\/\/)([\w[\]%-]+)["']?[ \t]*(?::(?!\/\/)|=)[ \t]*/g;
+/** The value right after "=": in quotes, or up to what ends it in an address or a cookie. `Bearer` is only its start. */
+const ASSIGNED_VALUE_PATTERN = /"[^"\r\n]*"?|'[^'\r\n]*'?|(?:(?:bearer|basic)[ \t]+)?[^\s&;#"'<>]*/iy;
+/** The value after ":", as in a header, or after "=" and a space, as in a settings file: the rest of the line. */
+const LINE_VALUE_PATTERN = /[^\r\n]*/y;
+/** A header's token without the header's name, or an ordinary word there, such as in "basic authentication". */
+const BARE_TOKEN_PATTERN = /\b(bearer|basic)([ \t]+)([\w+/.~-]+=*)/gi;
+/** A token at least this long is hidden whatever it looks like: few words are longer than "authentication". */
+const MIN_TOKEN_LENGTH = 16;
+/** What a shorter token has and an ordinary word hasn't: a digit, or upper case after lower case or before it. */
+const TOKEN_SHAPE_PATTERN = /\d|[a-z][A-Z]|[A-Z]{2}[a-z]/;
 
 /**
  * Hide the secrets in a text for the log or an error message: user names and passwords in addresses, and the values of
@@ -34,7 +38,8 @@ const BARE_TOKEN_PATTERN = /\b(bearer|basic)[ \t]+[\w+/.~-]{16,}=*/gi;
 export function redactText(text: string): string {
 	return redactLabelledValues(text.replace(CREDENTIALS_PATTERN, `$1${REDACTED}@`)).replace(
 		BARE_TOKEN_PATTERN,
-		`$1 ${REDACTED}`,
+		(match, scheme: string, space: string, token: string) =>
+			token.length >= MIN_TOKEN_LENGTH || TOKEN_SHAPE_PATTERN.test(token) ? scheme + space + REDACTED : match,
 	);
 }
 
@@ -76,7 +81,7 @@ function redactLabelledValues(text: string): string {
 	for (const match of text.matchAll(LABEL_PATTERN)) {
 		if (match.index < doneIndex || !isSecretName(match[1])) continue;
 		const valueIndex = match.index + match[0].length;
-		const pattern = match[0].endsWith("=") ? ASSIGNED_VALUE_PATTERN : HEADER_VALUE_PATTERN;
+		const pattern = match[0].endsWith("=") ? ASSIGNED_VALUE_PATTERN : LINE_VALUE_PATTERN;
 		pattern.lastIndex = valueIndex;
 		const value = pattern.exec(text)?.[0];
 		if (!value) continue;

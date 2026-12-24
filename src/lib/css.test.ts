@@ -48,6 +48,11 @@ describe("findCssLinks", () => {
 		expectUrls(`a{b:u\\72 l(a.png)}@\\69mport "b.css";`, ["a.png", "b.css"]);
 	});
 
+	it("reads a backslash at the very end as Chrome does", () => {
+		expectUrls("a{b:url(c\\", ["c\ufffd"]);
+		expectUrls(`a{b:url("c\\`, ["c"]);
+	});
+
 	it("finds the plain strings in image-set()", () => {
 		expectUrls(`a{b:image-set("a.png" 1x, url(b.png) 2x, "c.avif" type("image/avif"))}`, ["a.png", "b.png", "c.avif"]);
 		expectUrls(`a{b:-webkit-image-set('a.png' 1x);content:"b.png"}`, ["a.png"]);

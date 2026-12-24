@@ -9,8 +9,8 @@ const UNKNOWN_ERROR = "Unknown error";
 /** Where an error says what went wrong, best first. A refused connection in Node can have a code and no message. */
 const MESSAGE_FIELDS = ["message", "code", "name"];
 
-/** Playwright's list of what it did, request headers included. A colour code may come before it on its line. */
-const CALL_LOG_PATTERN = /^.{0,9}Call log:/m;
+/** Playwright's list of what it did, request headers included. Colour codes may come before it on its line. */
+const CALL_LOG_PATTERN = /^(?:\x1b\[[\d;]*m|[ \t])*Call log:/m;
 /** The Playwright method at the start of its messages, such as "page.goto: ". */
 const PLAYWRIGHT_METHOD_PATTERN =
 	/^(?:apiRequestContext|apiResponse|browser|browserContext|browserType|frame|page|request|response|route)\.\w+: /;

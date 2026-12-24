@@ -14,6 +14,9 @@ describe("redactText", () => {
 			["https:\\\\user:pass@example.com", "https:\\\\<SECRET>@example.com"],
 			["https:/user:pass@example.com", "https:/<SECRET>@example.com"],
 			["ftp://a:b@c/ and ws://d:e@f/", "ftp://<SECRET>@c/ and ws://<SECRET>@f/"],
+			["src=//user:pass@example.com/a", "src=//<SECRET>@example.com/a"],
+			["\\\\user:pass@example.com", "\\\\<SECRET>@example.com"],
+			["smb://user:pass@example.com", "smb://<SECRET>@example.com"],
 		];
 		for (const [text, redacted] of addresses) expect(redactText(text)).toBe(redacted);
 	});
@@ -37,9 +40,32 @@ describe("redactText", () => {
 		expect(redactText("next=token=abc")).toBe("next=token=<SECRET>");
 	});
 
+	it("hides the rest of the line after a secret name with a space after its equals sign", () => {
+		const texts: [string, string][] = [
+			["password = hunter2", "password = <SECRET>"],
+			["token\t=\t'abc'\nage = 5", "token\t=\t<SECRET>\nage = 5"],
+			['"api_key" = "a b" c', '"api_key" = <SECRET>'],
+			["password= correct horse battery", "password= <SECRET>"],
+			["https://example.com/?token= abc", "https://example.com/?token= <SECRET>"],
+			["token =abc def", "token =<SECRET> def"],
+			["keyboard = us", "keyboard = us"],
+		];
+		for (const [text, redacted] of texts) expect(redactText(text)).toBe(redacted);
+	});
+
 	it("hides a token that stands on its own", () => {
 		expect(redactText("sent Bearer abcdefghijklmnop.qrs-tuv")).toBe("sent Bearer <SECRET>");
-		expect(redactText("needs basic authentication here")).toBe("needs basic authentication here");
+		for (const login of ["user:pass", "admin:admin", "root:toor", "test:test", "u:p", "a:"]) {
+			expect(redactText(`sent Basic ${btoa(login)}, then`), login).toBe("sent Basic <SECRET>, then");
+		}
+		expect(redactText("Authorization=Bearer abcdefgh next")).toBe("Authorization=<SECRET> next");
+		expect(redactText("auth=basic dTpw&a=1")).toBe("auth=<SECRET>&a=1");
+	});
+
+	it("doesn't take the word after basic or bearer for a token", () => {
+		for (const text of ["needs basic authentication here", "Basic Auth, BASIC AUTH", "a Bearer Token."]) {
+			expect(redactText(text)).toBe(text);
+		}
 	});
 
 	it("leaves other text alone", () => {
@@ -54,15 +80,16 @@ describe("redactText", () => {
 	});
 
 	it("changes nothing the second time", () => {
-		const redacted = redactText("https://a:b@example.com/?token=x&y=1 cookie: z");
+		const redacted = redactText("//a:b@example.com/?token=x&y=1 Basic dTpw auth=Basic dTpw key = z");
+		expect(redacted).toBe("//<SECRET>@example.com/?token=<SECRET>&y=1 Basic <SECRET> auth=<SECRET> key = <SECRET>");
 		expect(redactText(redacted)).toBe(redacted);
 	});
 
 	it("isn't slow on crafted text", () => {
 		const startedAt = performance.now();
-		for (const part of ["a", "a-", "http:", "://", "token=", "cookie", "key ", "bearer ", "=", '"', "https://a"]) {
-			redactText(part.repeat(200_000));
-		}
+		const parts = ["a", "a-", "http:", "://", "token=", "cookie", "key ", "bearer ", "=", '"', "https://a", "/", "//a"];
+		for (const part of [...parts, "key = ", "auth=basic "]) redactText(part.repeat(200_000));
+		for (const start of ["key", "auth=basic", "basic"]) redactText(start + " ".repeat(200_000));
 		expect(performance.now() - startedAt).toBeLessThan(MAX_REDACT_MS);
 	});
 });
