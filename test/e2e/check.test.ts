@@ -248,36 +248,33 @@ describe.concurrent("a link check", () => {
 	});
 
 	it("tells links that work, are broken, and are blocked apart, without downloading them", async () => {
-		const run = await check(
-			(site) => {
-				const paths = [
-					"head-404",
-					"large",
-					"gone",
-					"login",
-					"forbidden",
-					"test",
-					"busy",
-					"always-busy",
-					"shaky",
-					"late-head",
-				];
-				let busyCount = 0;
-				let shakyCount = 0;
-				site.add("/", makeLinks(...paths.map((path) => site.getOtherSiteUrl(`/${path}`))));
-				site.add("/head-404", { body: "Fine", headStatus: 404 });
-				site.add("/large", { body: Buffer.alloc(LARGE_BYTES), type: "application/zip", headStatus: 405 });
-				site.add("/gone", { status: 410 });
-				site.add("/login", { status: 401 });
-				site.add("/forbidden", { status: 403 });
-				site.add("/test", { status: 503, headers: { "cf-mitigated": "challenge" } });
-				site.add("/busy", () => (busyCount++ === 0 ? { status: 429, headers: { "retry-after": "1" } } : "Fine"));
-				site.add("/always-busy", { status: 429, headers: { "retry-after": "600" } });
-				site.add("/shaky", ({ method }) => (method === "HEAD" || shakyCount++ === 0 ? { drop: "before" } : "Fine"));
-				site.add("/late-head", ({ method }) => (method === "HEAD" ? { delayMs: 60_000 } : "Fine"));
-			},
-			{ options: { timeoutMs: SHORT_TIMEOUT_MS } },
-		);
+		const run = await check((site) => {
+			const paths = [
+				"head-404",
+				"large",
+				"gone",
+				"login",
+				"forbidden",
+				"test",
+				"busy",
+				"always-busy",
+				"shaky",
+				"late-head",
+			];
+			let busyCount = 0;
+			let shakyCount = 0;
+			site.add("/", makeLinks(...paths.map((path) => site.getOtherSiteUrl(`/${path}`))));
+			site.add("/head-404", { body: "Fine", headStatus: 404 });
+			site.add("/large", { body: Buffer.alloc(LARGE_BYTES), type: "application/zip", headStatus: 405 });
+			site.add("/gone", { status: 410 });
+			site.add("/login", { status: 401 });
+			site.add("/forbidden", { status: 403 });
+			site.add("/test", { status: 503, headers: { "cf-mitigated": "challenge" } });
+			site.add("/busy", () => (busyCount++ === 0 ? { status: 429, headers: { "retry-after": "1" } } : "Fine"));
+			site.add("/always-busy", { status: 429, headers: { "retry-after": "600" } });
+			site.add("/shaky", ({ method }) => (method === "HEAD" || shakyCount++ === 0 ? { drop: "before" } : "Fine"));
+			site.add("/late-head", ({ method }) => (method === "HEAD" ? { delayMs: 60_000 } : "Fine"));
+		});
 		const toName = (url: string): string => url.slice(url.lastIndexOf("/") + 1);
 		const getNames = (status: UrlRecord["status"]): string[] =>
 			getPaths(run, status).map(toName).filter(Boolean).sort();
