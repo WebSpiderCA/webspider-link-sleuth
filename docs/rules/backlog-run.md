@@ -25,7 +25,7 @@ either doesn't exist, ask.
 
 ## The run
 
-- **One item at a time, in three stages, each a new subagent** briefed from `docs/backlog/AGENT_BRIEF.md` with its
+- **One item at a time (or as the plan's Decisions say), in three stages, each a new subagent** briefed from `docs/backlog/AGENT_BRIEF.md` with its
   values filled in, plus the item's plan decisions. Keep each filled brief in the scratchpad and update it as rules
   change during the run. The build and review agents run on Opus at high effort.
   - **Build:** builds the item, passes the gate, opens the PR, writes `.run/handoff/<item>.md` and reports `PR_OPEN`.
