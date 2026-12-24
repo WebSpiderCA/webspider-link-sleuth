@@ -1,5 +1,6 @@
 /** What a browser shows as a page. */
 const HTML_TYPES: ReadonlySet<string> = new Set(["text/html", "application/xhtml+xml"]);
+const XHTML_TYPE = "application/xhtml+xml";
 const CSS_TYPE = "text/css";
 /** What a browser runs as a script. The older names are still common. */
 const SCRIPT_TYPES: ReadonlySet<string> = new Set([
@@ -28,6 +29,11 @@ export function getMediaType(header: string): string {
 /** Check whether a `Content-Type` header is that of a page. */
 export function isHtmlType(header: string): boolean {
 	return HTML_TYPES.has(getMediaType(header));
+}
+
+/** Check whether a `Content-Type` header is that of a page in XML. */
+export function isXhtmlType(header: string): boolean {
+	return getMediaType(header) === XHTML_TYPE;
 }
 
 /** Check whether a `Content-Type` header is that of a style sheet. */

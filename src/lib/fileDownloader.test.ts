@@ -67,6 +67,11 @@ describe("FileDownloader", () => {
 			type: "saved",
 		});
 		expect(await download(piece)).toMatchObject({ type: "failed" });
+		// It says that it is all of the file, and sends less, with or without a length.
+		for (const hasNoLength of [false, true]) {
+			const short = await download({ ...piece, hasNoLength, headers: { "content-range": "bytes 0-1999/2000" } });
+			expect(short).toMatchObject({ type: "failed", error: "1000 bytes came instead of 2000" });
+		}
 	});
 
 	it("asks once more when the connection drops halfway, and then saves nothing", async () => {

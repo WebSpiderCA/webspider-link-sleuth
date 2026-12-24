@@ -192,6 +192,31 @@ describe("a mirror that ends early", () => {
 		expect(await readHostFile("index.html")).toContain(`href="${site.getUrl("/big.zip")}"`);
 	});
 
+	it("links to the site for a file whose place is taken at the last moment, and still knows its own files", async () => {
+		site.add("/", makePage("Home", '<img src="/a.png">'));
+		let count = 0;
+		// The third file is the page with its links changed: the others have their places by then.
+		const openFile = async (path: string): ReturnType<typeof open> => {
+			if (++count === 3) {
+				await mkdir(hostFolder);
+				await writeFile(join(hostFolder, "a.png"), "mine");
+			}
+			return open(path, "wx");
+		};
+		const { manifest } = await runMirror(site.getUrl("/"), folder, {}, { openFile });
+
+		expect(manifest).toMatchObject({
+			state: "finished",
+			summary: { pages: 1, assets: 0, errors: 1, rewrittenLinks: 0 },
+		});
+		expect(await readHostFile("a.png")).toBe("mine");
+		expect(await readHostFile("index.html")).toContain(`src="${site.getUrl("/a.png")}"`);
+
+		site.add("/", makePage("Home again", ""));
+		expect((await runMirror(site.getUrl("/"), folder)).manifest.errors).toEqual([]);
+		expect(await readHostFile("index.html")).toContain("Home again");
+	});
+
 	it("says so when the browser is gone", async () => {
 		site.add("/", makePage("Home", '<a href="/hang">Hang</a>'));
 		site.add("/hang", { delayMs: 60_000 });

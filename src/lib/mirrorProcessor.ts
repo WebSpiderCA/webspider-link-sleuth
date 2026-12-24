@@ -12,7 +12,7 @@ import { startCrawl } from "./crawlSession";
 import { DownloadStore } from "./downloadStore";
 import { getErrorMessage } from "./errors";
 import { formatBytes, formatDuration } from "./format";
-import { MirrorFinisher } from "./mirrorFinisher";
+import { countLinks, MirrorFinisher } from "./mirrorFinisher";
 import { getOldFiles, openMirrorFolder } from "./mirrorFolder";
 import { buildFirstManifest, buildManifest } from "./mirrorManifest";
 import { SiteMirror } from "./siteMirror";
@@ -145,7 +145,7 @@ export class MirrorProcessor {
 		const skipped = [...findings.skipped, ...(isOldCopyKept ? getStopped(findings) : mirror.skipped)];
 		const build = (state: MirrorManifest["state"], oldFiles: MirrorManifest["oldFiles"]): MirrorManifest => {
 			const { hasMoreSkipped, isTruncated } = findings;
-			const { files, rewrittenFiles, rewrittenLinks } = mirror;
+			const { files } = mirror;
 			const result = {
 				state,
 				stopReason,
@@ -155,8 +155,7 @@ export class MirrorProcessor {
 				skipped,
 				hasMoreSkipped,
 				oldFiles,
-				rewrittenFiles,
-				rewrittenLinks,
+				...countLinks(files),
 				truncated: isTruncated || store.isFull(),
 			};
 			return buildManifest(start, result, Math.round(performance.now() - start.startedMs));
@@ -167,8 +166,9 @@ export class MirrorProcessor {
 			logger.warn("WARN: The mirror ended early, so the finished copy in the folder stays as it was.");
 		} else {
 			// The files that are about to come and those that are there now: whatever happens next, all are known as ours.
-			await folder.writeManifest(build("unfinished", oldFiles));
-			await finisher.placeFiles(mirror);
+			await finisher.placeFiles(mirror, (replaced) =>
+				folder.writeManifest(build("unfinished", [...oldFiles, ...replaced])),
+			);
 		}
 		const relPaths = mirror.files.map(({ entry }) => entry.relPath);
 		const manifest = build(
@@ -176,7 +176,7 @@ export class MirrorProcessor {
 			isOldCopyKept ? oldFiles : getOldFiles(previous, relPaths),
 		);
 		if (!isOldCopyKept) await folder.writeManifest(manifest);
-		this.reportEnd(manifest);
+		if (!isOldCopyKept) this.reportEnd(manifest);
 
 		const homePath = isOldCopyKept ? undefined : mirror.savedPaths.get(start.startUrls[0]);
 		return {

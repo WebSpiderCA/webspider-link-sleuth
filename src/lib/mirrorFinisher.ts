@@ -1,4 +1,4 @@
-import type { MirrorEntry, MirrorError, MirrorOptions, MirrorSkipped } from "../types/mirror";
+import type { MirrorEntry, MirrorError, MirrorOptions, MirrorSkipped, OldMirrorFile } from "../types/mirror";
 import type { DownloadStore, StoredFile } from "./downloadStore";
 import type { MirrorFolder } from "./mirrorFolder";
 import type { MirrorItem, PlanFindings, SavedContent } from "./mirrorPlan";
@@ -11,6 +11,7 @@ import { getForeignText, MANIFEST_NAME, WORK_FOLDER_NAME } from "./mirrorFolder"
 import { convertText, getNamingType, getTextKind, MAX_TEXT_BYTES } from "./mirrorTexts";
 
 const LARGE_NOTE = "It is too large for its links to be changed";
+const DEAD_LINK_NOTE = "A link in it can lead to a file that couldn't be saved";
 
 type FinisherOptions = Pick<MirrorOptions, "convertLinks" | "hostFolders" | "skipExisting">;
 
@@ -21,9 +22,14 @@ type PlannedFile = {
 	kind: TextKind | null;
 	/** Its entry in the manifest, with the size and hash it will have. */
 	entry: MirrorEntry;
-	/** What goes to its place, or null when the file that is there stays. */
+	/** What goes to its place, or null when the file that is there stays. `content.file` keeps what the crawl saved. */
 	file: StoredFile | null;
+	/** How many of its links lead to saved files, or null while that isn't known. */
+	linkCount: number | null;
 };
+
+/** Writes the manifest before files are moved. It gets those that are about to be replaced, besides an older mirror's. */
+type FilesAnnouncer = (replaced: OldMirrorFile[]) => Promise<void>;
 
 /** A mirror whose files are ready to move to their places. */
 export type PreparedMirror = {
@@ -36,8 +42,6 @@ export type PreparedMirror = {
 	skipped: MirrorSkipped[];
 	/** How the disk failed, or null. */
 	stopError: string | null;
-	rewrittenFiles: number;
-	rewrittenLinks: number;
 };
 
 /**
@@ -64,7 +68,7 @@ export class MirrorFinisher {
 	/**
 	 * Name the files and rewrite their links. Nothing in the folder changes yet.
 	 * @param findings What the crawl saved
-	 * @return A promise that resolves to the files. When the disk fails, they are those that were ready by then
+	 * @return A promise that resolves to the files. When the disk fails, they are those that could be prepared
 	 */
 	public async prepareFiles({ saved, redirects }: PlanFindings): Promise<PreparedMirror> {
 		const mirror: PreparedMirror = {
@@ -73,24 +77,18 @@ export class MirrorFinisher {
 			errors: [],
 			skipped: [],
 			stopError: null,
-			rewrittenFiles: 0,
-			rewrittenLinks: 0,
 		};
-		const planned = await this.planFiles(saved, mirror);
-		addRedirects(planned, redirects, mirror.savedPaths);
-		for (const file of planned) {
-			try {
-				if (mirror.stopError === null) {
-					await this.prepareFile(file, mirror);
-					mirror.files.push(file);
-					continue;
-				}
-			} catch (err) {
-				if (!(err instanceof StoreError)) throw err;
-				mirror.stopError = getErrorMessage(err);
+		mirror.files = await this.planFiles(saved, mirror);
+		addRedirects(mirror.files, redirects, mirror.savedPaths);
+		// Others can have links to a file that fails, so then all are tried again without it.
+		for (let count = -1; count !== mirror.files.length;) {
+			const { files } = mirror;
+			count = files.length;
+			mirror.files = [];
+			for (const file of files) {
+				if (await this.tryPrepareFile(file, mirror)) mirror.files.push(file);
+				else await this.dropFile(file, mirror);
 			}
-			mirror.skipped.push({ url: file.item.url, reason: "stopped" });
-			mirror.savedPaths.delete(file.item.url);
 		}
 		return mirror;
 	}
@@ -98,9 +96,11 @@ export class MirrorFinisher {
 	/**
 	 * Move the files to their places.
 	 * @param mirror The prepared files. One that can't be moved goes to the errors
-	 * @return A promise that resolves when all have been tried
+	 * @param announce Writes the manifest first, so that whatever happens next, all files are known as ours
+	 * @return A promise that resolves when all have been tried. It rejects when the manifest can't be written
 	 */
-	public async placeFiles(mirror: PreparedMirror): Promise<void> {
+	public async placeFiles(mirror: PreparedMirror, announce: FilesAnnouncer): Promise<void> {
+		await announce([]);
 		const placed: PlannedFile[] = [];
 		for (const planned of mirror.files) {
 			const { file, entry, content } = planned;
@@ -109,10 +109,39 @@ export class MirrorFinisher {
 				placed.push(planned);
 			} catch (err) {
 				mirror.errors.push(makeError(entry.url, content.status, getErrorMessage(err)));
-				mirror.savedPaths.delete(entry.url);
+				removePath(mirror.savedPaths, entry.relPath);
 			}
 		}
+		const hasFailed = placed.length < mirror.files.length;
 		mirror.files = placed;
+		if (hasFailed) await this.relinkFiles(mirror, announce);
+	}
+
+	/**
+	 * Replace the files that link to one that couldn't be placed, so that those links lead to the site.
+	 * @param mirror The files that are in their places. One that can't be replaced stays as it is, and its note says so
+	 * @param announce Writes the manifest first
+	 * @return A promise that resolves when that is done. It rejects when the manifest can't be written
+	 */
+	private async relinkFiles(mirror: PreparedMirror, announce: FilesAnnouncer): Promise<void> {
+		const changed: Array<{ planned: PlannedFile; file: StoredFile; linkCount: number | null }> = [];
+		for (const planned of mirror.files) {
+			const { file, linkCount, entry } = planned;
+			if (!(await this.tryPrepareFile(planned, mirror))) addNote(entry, DEAD_LINK_NOTE);
+			else if (file && planned.file !== file) changed.push({ planned, file, linkCount });
+		}
+		if (changed.length === 0) return;
+		await announce(changed.map(({ planned, file }) => ({ relPath: planned.entry.relPath, hash: file.hash })));
+		for (const { planned, file, linkCount } of changed) {
+			const { entry } = planned;
+			try {
+				await this.folder.place(planned.file!, entry.relPath);
+			} catch {
+				Object.assign(planned, { file, linkCount });
+				Object.assign(entry, { size: file.size, hash: file.hash });
+				addNote(entry, DEAD_LINK_NOTE);
+			}
+		}
 	}
 
 	/**
@@ -148,7 +177,7 @@ export class MirrorFinisher {
 				mirror.errors.push(makeError(item.url, content.status, problem));
 				continue;
 			}
-			planned.push({ item, content, kind, entry, file });
+			planned.push({ item, content, kind, entry, file, linkCount: null });
 			mirror.savedPaths.set(item.url, relPath);
 		}
 		return planned;
@@ -173,35 +202,74 @@ export class MirrorFinisher {
 		}
 	}
 
+	/** Prepare a file, or do it again after paths were taken away. False means that the disk failed, and nothing changed. */
+	private async tryPrepareFile(planned: PlannedFile, mirror: PreparedMirror): Promise<boolean> {
+		try {
+			await this.prepareFile(planned, mirror.savedPaths);
+			return true;
+		} catch (err) {
+			if (!(err instanceof StoreError)) throw err;
+			mirror.stopError ??= getErrorMessage(err);
+			return false;
+		}
+	}
+
+	/** Leave out a file that couldn't be prepared, and make room on the disk. */
+	private async dropFile({ item, content, entry, file }: PlannedFile, mirror: PreparedMirror): Promise<void> {
+		mirror.skipped.push({ url: item.url, reason: "stopped" });
+		removePath(mirror.savedPaths, entry.relPath);
+		await this.store.discard(content.file);
+		if (file && file !== content.file) await this.store.discard(file);
+	}
+
 	/**
 	 * Make a text file work from disk. Other files are ready as they are.
 	 * @param planned The file
-	 * @param mirror Has every file's path, and counts the links
+	 * @param savedPaths Every file's path
 	 * @return A promise that resolves when it is ready, and rejects with a StoreError when the disk fails
 	 */
-	private async prepareFile(planned: PlannedFile, mirror: PreparedMirror): Promise<void> {
+	private async prepareFile(planned: PlannedFile, savedPaths: ReadonlyMap<string, string>): Promise<void> {
 		const { item, content, kind, entry, file } = planned;
 		if (!file || !kind) return;
 		const { contentType, form } = content;
-		const isLarge = file.size > MAX_TEXT_BYTES;
-		if (isLarge && this.options.convertLinks) entry.note = [entry.note, LARGE_NOTE].filter(Boolean).join(". ");
+		const isLarge = content.file.size > MAX_TEXT_BYTES;
+		if (isLarge && this.options.convertLinks && kind !== "script") addNote(entry, LARGE_NOTE);
 		// Chrome's own HTML must get its mark all the same: it is in UTF-8, whatever its label says.
 		if (isLarge && form === "sent") return;
 
 		const context =
-			this.options.convertLinks && !isLarge
-				? { url: item.url, localPath: entry.relPath, savedPaths: mirror.savedPaths }
-				: null;
+			this.options.convertLinks && !isLarge ? { url: item.url, localPath: entry.relPath, savedPaths } : null;
 		// Chrome's own HTML is in UTF-8 and says so in its content type.
 		const info = { kind, contentType, form, charset: item.charset };
-		const { bytes, linkCount } = convertText(await this.store.read(file), info, context);
+		const { bytes, linkCount } = convertText(await this.store.read(content.file), info, context);
+		// Paths are only ever taken away, so with as many links as before it is the same text.
+		if (linkCount === planned.linkCount) return;
 		planned.file = await this.store.saveBytes(bytes);
-		await this.store.discard(file);
+		planned.linkCount = linkCount;
+		if (file !== content.file) await this.store.discard(file);
 		entry.size = planned.file.size;
 		entry.hash = planned.file.hash;
-		mirror.rewrittenLinks += linkCount;
-		if (linkCount > 0) mirror.rewrittenFiles++;
 	}
+}
+
+/**
+ * Count the links that lead to saved files.
+ * @param files The files
+ * @return How many there are, and in how many files
+ */
+export function countLinks(files: readonly PlannedFile[]): { rewrittenFiles: number; rewrittenLinks: number } {
+	const counts = files.map(({ linkCount }) => linkCount ?? 0).filter((count) => count > 0);
+	return { rewrittenFiles: counts.length, rewrittenLinks: counts.reduce((sum, count) => sum + count, 0) };
+}
+
+/** Take away a file's path, also from the addresses that redirect to it. */
+function removePath(savedPaths: Map<string, string>, relPath: string): void {
+	for (const [url, path] of savedPaths) if (path === relPath) savedPaths.delete(url);
+}
+
+/** Add to what a person should know about a file, once. */
+function addNote(entry: MirrorEntry, note: string): void {
+	if (!entry.note?.includes(note)) entry.note = [entry.note, note].filter(Boolean).join(". ");
 }
 
 /**

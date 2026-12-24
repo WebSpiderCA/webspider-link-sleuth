@@ -1,19 +1,20 @@
 import type { PageLoad } from "../types/browser";
 import type { Logger } from "../types/logger";
 import type { DownloadStore, StoreResult } from "./downloadStore";
-import type { FileDownloader } from "./fileDownloader";
+import type { FileDownloader, RedirectRules } from "./fileDownloader";
 import type { MirrorItem, MirrorPlan, SavedContent } from "./mirrorPlan";
 import type { PageCapture } from "./pageCapture";
 import type { BrowserCopy } from "./pageRequests";
 
 import { decodeText } from "./charset";
-import { isHtmlType } from "./contentTypes";
+import { isHtmlType, isXhtmlType } from "./contentTypes";
 import { getTextKind, MAX_TEXT_BYTES } from "./mirrorTexts";
 
 /** What a page's HTML from Chrome is: already decoded, and written as UTF-8. */
 const SHOWN_CONTENT_TYPE = "text/html; charset=utf-8";
-const XHTML_TYPE = "application/xhtml+xml";
+const SHOWN_XHTML_CONTENT_TYPE = "application/xhtml+xml; charset=utf-8";
 const SOURCE_NOTE = "The page as the site sent it, because Chrome doesn't show all of it";
+const DOWNLOAD_PROBLEM = "it is a download, and not shown";
 
 type MirrorSaverTools = {
 	plan: MirrorPlan;
@@ -30,8 +31,7 @@ type SourceOptions = {
 	pageProblem?: string;
 	/** Whether to leave a page alone, so that it can be opened. */
 	isPageWanted?: boolean;
-	/** Says whether a page may be saved from where its address leads. */
-	isPageTaken?: (finalUrl: string) => boolean;
+	redirectRules?: RedirectRules;
 };
 
 /**
@@ -69,7 +69,7 @@ export class MirrorSaver {
 			return false;
 		}
 		// XHTML that Chrome writes out is still XHTML: read as HTML, its scripts could mean something else.
-		const contentType = load.contentType === XHTML_TYPE ? XHTML_TYPE : SHOWN_CONTENT_TYPE;
+		const contentType = isXhtmlType(load.contentType) ? SHOWN_XHTML_CONTENT_TYPE : SHOWN_CONTENT_TYPE;
 		const { status } = load;
 		await this.settleSaved(item, {
 			file: stored.file,
@@ -106,19 +106,13 @@ export class MirrorSaver {
 	 * @return A promise that resolves to true when it is recorded, and to false when it is a page that was left alone
 	 */
 	public async saveSource(item: MirrorItem, options: SourceOptions = {}): Promise<boolean> {
-		const { pageProblem, isPageWanted = false, isPageTaken } = options;
-		const { plan, store, downloader } = this.tools;
+		const { pageProblem, isPageWanted = false, redirectRules } = options;
+		const { plan, downloader } = this.tools;
 		// Chrome has tried a page more than once already.
 		const isRetried = pageProblem === undefined;
-		const download = await downloader.download(new URL(item.url), { isPageWanted, isRetried });
+		const download = await downloader.download(new URL(item.url), { isPageWanted, isRetried, redirectRules });
 		const { answer } = download;
 		if (download.type === "page") return false;
-		const isPage = isHtmlType(answer.contentType);
-		if (isPage && answer.finalUrl !== item.url && isPageTaken && !isPageTaken(answer.finalUrl)) {
-			if (download.type === "saved") await store.discard(download.file);
-			plan.settle(item, { type: "skipped", reason: "external", detail: `It leads to ${answer.finalUrl}` });
-			return true;
-		}
 		if (download.type === "skipped") {
 			const { reason, detail } = download;
 			plan.settle(item, { type: "skipped", reason, detail });
@@ -132,6 +126,9 @@ export class MirrorSaver {
 		}
 		const target = plan.getTarget(item, answer.finalUrl);
 		plan.addRedirects(item, answer.redirects, answer.finalUrl);
+		const isPage = item.isOpened && isHtmlType(answer.contentType);
+		// It is that page then, unless it has a turn of its own, in which Chrome may show it.
+		if (isPage && !target.isPageQueued) target.isOpened = true;
 		await this.settleSaved(target, {
 			file: download.file,
 			contentType: answer.headers["content-type"] ?? "",
@@ -139,7 +136,7 @@ export class MirrorSaver {
 			// Never null: there was an answer.
 			status: answer.status ?? 0,
 			title: "",
-			note: isPage && pageProblem !== undefined ? `${SOURCE_NOTE}: ${pageProblem}` : undefined,
+			note: isPage ? `${SOURCE_NOTE}: ${pageProblem ?? DOWNLOAD_PROBLEM}` : undefined,
 		});
 		return true;
 	}

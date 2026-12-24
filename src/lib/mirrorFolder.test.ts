@@ -1,3 +1,4 @@
+import type { MirrorManifest } from "../types/mirror";
 import type { MirrorFolder } from "./mirrorFolder";
 
 import { createHash } from "node:crypto";
@@ -145,6 +146,22 @@ describe("MirrorFolder", () => {
 		await expect(place(folder, "../a.html", "A")).rejects.toThrow("outside");
 		expect(await readdir(outside)).toEqual([]);
 		expect((await readdir(parent)).sort()).toEqual(["copy", "outside"]);
+	});
+
+	it("names no full path in an error, which goes into mirror.json", async () => {
+		const folder = await openFolder();
+		// No system takes this name, so Node refuses to look at it.
+		await expect(folder.checkPlace("a\0.html")).rejects.toThrow(
+			/^'a\0\.html' can't be read \(ERR_INVALID_ARG_VALUE\)\.$/,
+		);
+		await expect(place(folder, "a\0.html", "A")).rejects.toThrow(/^'a\0\.html' can't be read/);
+	});
+
+	it("leaves no half-written mirror.json among the site's files", async () => {
+		const folder = await openFolder();
+		await mkdir(join(folder.getManifestPath(), "x"), { recursive: true });
+		await expect(folder.writeManifest({} as MirrorManifest)).rejects.toThrow(/^Can't write '.*mirror\.json'/);
+		expect((await readdir(root)).sort()).toEqual([".webspider-mirror", "mirror.json"]);
 	});
 
 	it("takes an output folder that is a link itself", async () => {

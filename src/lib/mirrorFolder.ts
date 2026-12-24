@@ -94,10 +94,7 @@ export class MirrorFolder {
 		this.isNew = isNew;
 		this.previous = previous;
 		this.ownHashes = new Map<string, Set<string>>();
-		for (const { relPath, hash } of previous?.files ?? []) {
-			const key = getNameKey(relPath);
-			this.ownHashes.set(key, (this.ownHashes.get(key) ?? new Set<string>()).add(hash));
-		}
+		for (const { relPath, hash } of previous?.files ?? []) this.addOwnHash(relPath, hash);
 		this.checkedFolders = new Set<string>();
 	}
 
@@ -127,6 +124,15 @@ export class MirrorFolder {
 	 * @return A promise that resolves to what is there
 	 */
 	public async checkPlace(relPath: string): Promise<FilePlaceState> {
+		try {
+			return await this.findPlaceState(relPath);
+		} catch (err) {
+			throw makePathError(relPath, "read", err);
+		}
+	}
+
+	/** Look at a file's place, for `checkPlace`. */
+	private async findPlaceState(relPath: string): Promise<FilePlaceState> {
 		const folders = getFolders(relPath);
 		for (const folder of folders) {
 			if (this.checkedFolders.has(folder)) continue;
@@ -160,11 +166,10 @@ export class MirrorFolder {
 			for (const folder of getFolders(relPath)) await this.makeFolder(folder);
 			await replaceFile(file.path, this.getFullPath(relPath));
 		} catch (err) {
-			// Without the full path: the message goes into `mirror.json`.
-			const code = getErrorCode(err);
-			if (!code) throw err;
-			throw new Error(`'${relPath}' can't be written (${code}). ${getErrorHint(err)}`.trim(), { cause: err });
+			throw makePathError(relPath, "written", err);
 		}
+		// It may have to be replaced once more.
+		this.addOwnHash(relPath, file.hash);
 	}
 
 	/**
@@ -173,7 +178,15 @@ export class MirrorFolder {
 	 * @return A promise that resolves when it is on the disk. When it rejects, the old one is still there
 	 */
 	public async writeManifest(manifest: MirrorManifest): Promise<void> {
-		await writeFiles([{ path: this.getManifestPath(), content: renderJson(manifest) }]);
+		const path = this.getManifestPath();
+		// Not beside the old one: a program that ends here would leave it there, as somebody else's file.
+		const tempPath = join(this.getWorkFolder(), MANIFEST_NAME);
+		await writeFiles([{ path: tempPath, content: renderJson(manifest) }]);
+		try {
+			await replaceFile(tempPath, path);
+		} catch (err) {
+			throw new Error(`Can't write '${path}': ${getErrorMessage(err)}. ${getErrorHint(err)}`.trim(), { cause: err });
+		}
 	}
 
 	/**
@@ -183,6 +196,12 @@ export class MirrorFolder {
 	public async close(): Promise<void> {
 		await removeWorkFolder(this.root);
 		if (this.isNew) await removeIfEmpty(this.root);
+	}
+
+	/** Note that this tool made a file with this hash. */
+	private addOwnHash(relPath: string, hash: string): void {
+		const key = getNameKey(relPath);
+		this.ownHashes.set(key, (this.ownHashes.get(key) ?? new Set<string>()).add(hash));
 	}
 
 	/**
@@ -224,6 +243,13 @@ export function getOldFiles(previous: PreviousMirror | null, relPaths: Iterable<
 	const newKeys = new Set([...relPaths].map(getNameKey));
 	const files = (previous?.files ?? []).filter(({ relPath }) => !newKeys.has(getNameKey(relPath)));
 	return [...new Map(files.map((file) => [`${file.hash} ${file.relPath}`, file])).values()];
+}
+
+/** Say that a file's place can't be used. Without the full path that Node gives: the message goes into `mirror.json`. */
+function makePathError(relPath: string, action: "read" | "written", err: unknown): unknown {
+	const code = getErrorCode(err);
+	if (!code) return err;
+	return new Error(`'${relPath}' can't be ${action} (${code}). ${getErrorHint(err)}`.trim(), { cause: err });
 }
 
 /** Get the folders a file is in, the outermost first: "a" and "a/b" for "a/b/c.html". */

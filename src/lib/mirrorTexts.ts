@@ -2,7 +2,7 @@ import type { RewriteContext, RewriteResult } from "../types/mirror";
 import type { MirrorItem, SavedContent } from "./mirrorPlan";
 
 import { decodeText, encodeText } from "./charset";
-import { getMediaType, isCssType, isHtmlType, isScriptType } from "./contentTypes";
+import { getMediaType, isCssType, isHtmlType, isScriptType, isXhtmlType } from "./contentTypes";
 import { rewriteCss } from "./cssRewriter";
 import { rewriteHtml } from "./htmlRewriter";
 import { getUrlExtension } from "./url";
@@ -10,6 +10,8 @@ import { getUrlExtension } from "./url";
 /** The largest page or style sheet to read for its links: all of it is in memory then. */
 export const MAX_TEXT_BYTES = 20 * 1024 * 1024;
 const CSS_TYPE = "text/css";
+/** What XML is in when it doesn't say, whatever the page that links to it is in. */
+const XML_CHARSET = "utf-8";
 /** Scripts are also sent with types that say nothing. */
 const SCRIPT_EXTENSIONS: ReadonlySet<string> = new Set(["js", "mjs"]);
 
@@ -60,7 +62,7 @@ export function convertText(
 	const { text } = decodeText(bytes, {
 		kind: kind === "script" ? "other" : kind,
 		contentType,
-		fallbackCharset: charset,
+		fallbackCharset: isXhtmlType(contentType) ? XML_CHARSET : charset,
 	});
 	const result = context === null ? { text, linkCount: 0 } : rewriteLinks(text, kind, context);
 	return { bytes: encodeText(result.text), linkCount: result.linkCount };

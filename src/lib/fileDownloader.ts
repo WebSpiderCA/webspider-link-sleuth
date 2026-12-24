@@ -1,4 +1,5 @@
 import type { Answer } from "../types/crawl";
+import type { MirrorSkipped } from "../types/mirror";
 import type { DownloadStore, StoredFile, StoreResult } from "./downloadStore";
 import type { HttpAnswer } from "./httpClient";
 import type { SiteClient } from "./siteClient";
@@ -21,15 +22,26 @@ const GZIP_ENCODINGS: ReadonlySet<string> = new Set(["gzip", "x-gzip"]);
 /** The extensions of archives that are gzip files themselves. */
 const GZIP_EXTENSIONS: ReadonlySet<string> = new Set(["gz", "tgz"]);
 
+/** Why a rule leaves a file out. */
+export type Refusal = Omit<MirrorSkipped, "url">;
+
+/** Where the redirects of an address may lead. */
+export type RedirectRules = {
+	/** Says why an address on the way isn't asked for, or null when it is. */
+	checkStep: (url: URL) => Promise<Refusal | null>;
+	/** Says why what the last address has isn't taken, or null when it is. Nothing of it has been downloaded yet. */
+	checkEnd: (url: URL, isPage: boolean) => Refusal | null;
+};
+
 /** What came of the body: the file, why there is none, or that it is a page and wasn't downloaded. */
-type BodyResult = StoreResult | { file: null; problem: "page" };
+type BodyResult = StoreResult | { file: null; problem: "page" } | { file: null; problem: "refused"; refusal: Refusal };
 
 /** What came of a download, with the site's last answer. */
 export type Download = { answer: Answer } & (
 	| { type: "saved"; file: StoredFile }
 	/** It is a page, and the caller wanted to know that first. */
 	| { type: "page" }
-	| { type: "skipped"; reason: "max-size" | "max-total-size"; detail: string }
+	| ({ type: "skipped" } & Refusal)
 	| { type: "failed" | "blocked"; error: string }
 );
 
@@ -38,6 +50,8 @@ type DownloadOptions = {
 	isPageWanted?: boolean;
 	/** Whether to ask once more when the connection breaks. It does, unless this is false. */
 	isRetried?: boolean;
+	/** Without them, it may lead anywhere. */
+	redirectRules?: RedirectRules;
 };
 
 /**
@@ -66,14 +80,27 @@ export class FileDownloader {
 	 * the file can't be written
 	 */
 	public async download(url: URL, options: DownloadOptions = {}): Promise<Download> {
-		const { isPageWanted = false, isRetried } = options;
-		const read = (answer: HttpAnswer): Promise<BodyResult | null> => this.readAnswer(url, answer, isPageWanted);
-		const { content, ...answer } = await this.client.request(url, { method: "GET", isRetried, read });
+		const { isPageWanted = false, isRetried, redirectRules } = options;
+		let current = url;
+		const refusals: Refusal[] = [];
+		const canFollow = async (target: URL): Promise<boolean> => {
+			current = target;
+			const refusal = await redirectRules?.checkStep(target);
+			if (refusal) refusals.push(refusal);
+			return !refusal;
+		};
+		const checkEnd = (isPage: boolean): Refusal | null =>
+			current === url ? null : (redirectRules?.checkEnd(current, isPage) ?? null);
+		const read = (answer: HttpAnswer): Promise<BodyResult | null> =>
+			this.readAnswer(url, answer, isPageWanted, checkEnd);
+		const { content, ...answer } = await this.client.request(url, { method: "GET", isRetried, read, canFollow });
+		if (refusals.length > 0) return { answer, type: "skipped", ...refusals[0] };
 		const { status, error } = judgeAnswer(answer);
 		if (error !== null) return { answer, type: status === "blocked" ? "blocked" : "failed", error };
 		if (!content) return { answer, type: "failed", error: `HTTP ${answer.status}, without a file` };
 		if (content.file) return { answer, type: "saved", file: content.file };
 		if (content.problem === "page") return { answer, type: "page" };
+		if (content.problem === "refused") return { answer, type: "skipped", ...content.refusal };
 		const { problem, detail } = content;
 		return problem === "broken"
 			? { answer, type: "failed", error: detail }
@@ -85,19 +112,28 @@ export class FileDownloader {
 	 * @param url The address that was asked for
 	 * @param answer The answer
 	 * @param isPageWanted Whether to leave a page alone
+	 * @param checkEnd Says why it isn't taken from where the address led
 	 * @return A promise that resolves to what came of it, or to null when the answer isn't a file. It rejects when the
 	 * connection breaks: the file is then asked for once more
 	 */
-	private async readAnswer(url: URL, answer: HttpAnswer, isPageWanted: boolean): Promise<BodyResult | null> {
+	private async readAnswer(
+		url: URL,
+		answer: HttpAnswer,
+		isPageWanted: boolean,
+		checkEnd: (isPage: boolean) => Refusal | null,
+	): Promise<BodyResult | null> {
 		const { status, headers } = answer;
 		if (status >= HTTP_ERROR_MIN || findChallenge(headers) !== null) return null;
 		const type = headers["content-type"] ?? "";
+		const rangeSize = status === HTTP_PARTIAL ? getWholeRangeSize(headers["content-range"] ?? "") : null;
 		if (status === HTTP_PARTIAL) {
-			if (!isWholeRange(headers["content-range"] ?? "")) return makeBroken("The site sent only a piece of it");
+			if (rangeSize === null) return makeBroken("The site sent only a piece of it");
 		} else if (!WHOLE_STATUSES.has(status)) {
 			return null;
 		}
 		if (isPageWanted && isHtmlType(type)) return { file: null, problem: "page" };
+		const refusal = checkEnd(isHtmlType(type));
+		if (refusal) return { file: null, problem: "refused", refusal };
 
 		const encoding = getEncoding(headers);
 		// The archive is what the link promises, not what is in it.
@@ -106,7 +142,7 @@ export class FileDownloader {
 			return makeBroken(`It is compressed in a way this tool can't undo (${encoding})`);
 		}
 		const isSentAsIs = isArchive || NO_ENCODINGS.has(encoding);
-		return this.store.save(answer.openBody(isArchive), isSentAsIs ? getLength(headers) : null);
+		return this.store.save(answer.openBody(isArchive), isSentAsIs ? (rangeSize ?? getLength(headers)) : null);
 	}
 }
 
@@ -127,10 +163,10 @@ export function getEncoding(headers: Readonly<Record<string, string>>): string {
 	return (headers["content-encoding"] ?? "").trim().toLowerCase();
 }
 
-/** Check whether a `Content-Range` header is about the whole file. */
-function isWholeRange(range: string): boolean {
+/** Get the size of the file a `Content-Range` header is about, or null when it isn't about all of it. */
+function getWholeRangeSize(range: string): number | null {
 	const [, last, length] = CONTENT_RANGE_PATTERN.exec(range) ?? [];
-	return last !== undefined && Number(last) + 1 === Number(length);
+	return last !== undefined && Number(last) + 1 === Number(length) ? Number(length) : null;
 }
 
 /** Say that a body can't be saved whole. */

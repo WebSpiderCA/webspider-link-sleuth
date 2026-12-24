@@ -3,7 +3,7 @@ import type { MirrorEntry } from "../types/mirror";
 import { describe, expect, it } from "vitest";
 
 import { makeMirrorOptions } from "../../test/fixtures/mirrorOptions";
-import { buildFirstManifest, buildManifest, parseManifest } from "./mirrorManifest";
+import { buildFirstManifest, buildManifest, MAX_SKIPPED, parseManifest } from "./mirrorManifest";
 
 const HASH = "a".repeat(64);
 const START = {
@@ -63,6 +63,14 @@ describe("buildManifest", () => {
 			truncated: false,
 		});
 		expect(manifest).toMatchObject({ startedAt: "2026-01-02T03:04:05.000Z", finishedAt: "2026-01-02T03:04:06.500Z" });
+	});
+
+	it("lists only so many skipped addresses, whoever skipped them, and says that there are more", () => {
+		const skipped = Array.from({ length: MAX_SKIPPED + 1 }, (_, i) => ({ url: `${i}`, reason: "stopped" }) as const);
+		const build = (count: number): ReturnType<typeof buildManifest> =>
+			buildManifest(START, { ...RESULT, entries: [], errors: [], oldFiles: [], skipped: skipped.slice(0, count) }, 0);
+		expect(build(MAX_SKIPPED)).toMatchObject({ hasMoreSkipped: false, summary: { skipped: MAX_SKIPPED } });
+		expect(build(MAX_SKIPPED + 1)).toMatchObject({ hasMoreSkipped: true, summary: { skipped: MAX_SKIPPED } });
 	});
 
 	it("holds no secret and no path", () => {

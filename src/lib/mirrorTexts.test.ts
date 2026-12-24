@@ -54,6 +54,13 @@ describe("convertText", () => {
 		expect(toText(convertText(bytes, info, CONTEXT).bytes)).toBe(`${MARK}<meta charset="utf-8">é`);
 	});
 
+	it("reads XHTML that doesn't say its character set as UTF-8, whatever links to it is in", () => {
+		const info = { kind: "html", contentType: "application/xhtml+xml", form: "sent", charset: "koi8-r" } as const;
+		expect(toText(convertText(Buffer.from("<p>é</p>"), info, CONTEXT).bytes)).toBe(`${MARK}<p>é</p>`);
+		const latin = Buffer.from('<?xml version="1.0" encoding="iso-8859-1"?><p>\xe9</p>', "latin1");
+		expect(toText(convertText(latin, info, CONTEXT).bytes)).toContain("<p>é</p>");
+	});
+
 	it("only changes the character set when links stay as they are", () => {
 		const bytes = Buffer.from('<a href="/b">\xe9</a>', "latin1");
 		const info = { kind: "html", contentType: "text/html", form: "sent", charset: undefined } as const;

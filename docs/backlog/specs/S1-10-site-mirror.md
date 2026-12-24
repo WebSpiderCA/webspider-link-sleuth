@@ -55,7 +55,8 @@ longer ends the program; `safeFile.ts` exports `replaceFile`, `getErrorCode` and
 
 - **Changed:** the prototype took any file a page links to, from any site and past `robots.txt`: a link to somebody
   else's installer downloaded it. What a page only links to now follows the rules for pages. A file of the site's own
-  that redirects elsewhere, such as to a storage service, is still taken.
+  that redirects elsewhere, such as to a storage service, is still taken. All other rules hold for where it leads too, and
+  `robots.txt` is asked before each step there.
 - **A frame belongs to its page:** it is opened at its page's depth, not one deeper. Otherwise a page at the last level
   has an empty frame offline.
 - **What looked like a file but is a page** (`/wiki/Node.js`) is opened as one. What looked like a page but isn't is
@@ -91,7 +92,7 @@ A `.gz` or `.tgz` file sent with `Content-Encoding: gzip` keeps its compression:
 |---|---|---|
 | One file | `maxFileBytes`, `--max-size` | 100 MB (S1-08 sets it) |
 | All files together | `maxTotalBytes`, `--max-total-size`, new | 5 GB |
-| Addresses | `maxUrls`, `--max-urls` | 5,000 |
+| Addresses. One that redirects and where it leads count as one | `maxUrls`, `--max-urls` | 5,000 |
 
 At the total limit no new page or file is started, and the manifest says `truncated`. A page or style sheet over 20 MB
 is saved, but its links aren't rewritten, and its `note` says so: rewriting needs all of it in memory.
@@ -111,6 +112,7 @@ is saved, but its links aren't rewritten, and its `note` says so: rewriting need
 - **An update that is cancelled or fails leaves a finished copy as it was.** An unfinished one is replaced.
 - **Everything is prepared first, then moved into place** by renaming. `mirror.json` says `unfinished` from the start of
   a first mirror, and during the renaming, so a computer that is switched off never leaves a copy that looks finished.
+- **A file that can't be prepared or moved** isn't linked to: the files that link to it are written again.
 - **Links in the folder** (symbolic links, junctions) are never followed: a file whose folder is one isn't saved. The
   output folder itself may be one.
 
@@ -173,6 +175,9 @@ const { manifest, manifestPath, homePath, isOldCopyKept } = await processor.runM
   same.
 - Our own requests have no `Referer`. A site that wants one refuses scripts, styles or video to them: these are then
   `blocked`. Pictures and fonts come from Chrome.
+- The texts are on the disk twice until the end, so that they can be written again when a file they link to fails.
+- A program that ends in the moment between making its work folder and writing its number in it leaves a folder that the
+  next mirror refuses, and names: it can't be told from that of a mirror that has just started.
 - Two mirrors that clean up the same left-behind work folder in the same moment aren't kept apart.
 - Which of two links finds a file first can differ from run to run, and with it the character set a script without one
   is read in, when pages in different ones use it.
@@ -209,3 +214,23 @@ A page with 300 pictures of 1 MB and two files of 600 MB took 12 seconds. The pr
 | A redirect and its target are listed as two files | Read |
 | Most reasons for leaving something out aren't in the manifest | Read |
 | `mirror.json` holds the full path of the folder | Read |
+
+## S1-10 review (PR #10)
+
+The first review, of 1fbdef4, found nine defects, two smaller points and three nits. The fixes have tests, but for the lost
+file in 2 (a race) and the first two nits.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | XHTML from Chrome is read as windows-1252 | Fixed. Beside it: XHTML from the site that names no character set |
+| 2 | Where a linked file, or a page saved from the site, is redirected to passes `robots.txt` and the filters | Fixed, for each step. Beside it: pictures from Chrome's copy; a file that a page starts to use while `robots.txt` is asked was lost |
+| 3 | A page sent as a download is a file after a redirect, and has no note | Fixed |
+| 4 | A file that can't be prepared or moved leaves links, redirects and `homePath` to it | Fixed. Beside it: files that needed no more room were left out too when the disk was full |
+| 5 | `--max-urls` counts a redirect and its target | Fixed: they count as one. Not "none for the redirect", as suggested: a site with endless redirects would have no limit |
+| 6 | A file saved from a redirect is downloaded again | Fixed |
+| 7 | A disk error can put the full path into `mirror.json` | Fixed, for both looks at a file's place |
+| 8 | Files a page loaded after the size limit are `stopped` | Fixed |
+| 9 | A 206 in chunks isn't checked against its range | Fixed. Beside it: one with a shorter `Content-Length` |
+| 10 | More than 10,000 skipped addresses can be listed | Fixed, in the manifest itself |
+| 11 | A crash leaves a work folder without an owner, or a temporary `mirror.json` in the copy | The second is fixed. The first is a known limit: taking the folder over could let two mirrors in |
+| Nits | "Saved 0 pages" when the old copy stays; the note on large scripts; a redirect target's depth | Fixed |

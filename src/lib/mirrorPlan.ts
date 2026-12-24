@@ -7,11 +7,9 @@ import type { StoredFile } from "./downloadStore";
 import type { AddressUse, MirrorRules } from "./mirrorRules";
 
 import { isHtmlType } from "./contentTypes";
+import { MAX_SKIPPED } from "./mirrorManifest";
 import { describeSkipReason } from "./mirrorRules";
 import { getUrlKey } from "./url";
-
-/** The most addresses to list that were left out. A large site can link to any number of others. */
-const MAX_SKIPPED = 10_000;
 
 /** A download, and what is known about it. */
 export type SavedContent = {
@@ -88,6 +86,8 @@ export class MirrorPlan {
 	private tools: PlanTools;
 	private options: PlanOptions;
 	private items: Map<string, MirrorItem>;
+	/** How many of them were found only because another one leads there. `--max-urls` counts that one already. */
+	private targetCount: number;
 	private skipped: Map<string, MirrorSkipped>;
 	private redirects: Map<string, string>;
 	/** The pages to open, by their clicks from a start address. */
@@ -104,6 +104,7 @@ export class MirrorPlan {
 		this.tools = tools;
 		this.options = options;
 		this.items = new Map<string, MirrorItem>();
+		this.targetCount = 0;
 		this.skipped = new Map<string, MirrorSkipped>();
 		this.redirects = new Map<string, string>();
 		this.levels = new Map<number, MirrorItem[]>();
@@ -184,14 +185,16 @@ export class MirrorPlan {
 	}
 
 	/**
-	 * Get the address that another one leads to. It takes the place of that one, so there is always room for it.
+	 * Get the address that another one leads to. The two count as one address, so there is always room for it.
 	 * @param item The address that was asked for
 	 * @param finalUrl The key of the address that answered
 	 * @return Its item: the same one when nothing moved
 	 */
 	public getTarget(item: MirrorItem, finalUrl: string): MirrorItem {
 		if (finalUrl === item.url) return item;
+		if (!this.items.has(finalUrl)) this.targetCount++;
 		const target = this.getItem(finalUrl, item.depth);
+		target.depth = Math.min(target.depth, item.depth);
 		target.isUsed ||= item.isUsed;
 		target.isCss ||= item.isCss;
 		target.charset ??= item.charset;
@@ -279,7 +282,7 @@ export class MirrorPlan {
 	 * @return The item, or null when `--max-urls` is reached
 	 */
 	private addItem(key: string, depth: number, kind: MirrorEntry["kind"]): MirrorItem | null {
-		if (this.items.size >= this.options.maxUrls) {
+		if (this.items.size - this.targetCount >= this.options.maxUrls) {
 			this.isTruncated = true;
 			this.skip(key, "max-urls", kind);
 			return null;

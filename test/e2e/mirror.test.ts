@@ -237,10 +237,70 @@ describe("a mirror", () => {
 		expect(String(await readSaved(manifest, "/file?id=1"))).toBe("%PDF");
 	});
 
+	it("saves a page that is sent as a download as a page, also from where a link to it leads", async () => {
+		const headers = { "content-disposition": "attachment" };
+		site.add("/", makePage("Home", '<a href="/moved">Moved</a> <a href="/sent">Sent</a>'));
+		site.add("/moved", { redirectTo: "/real.html" });
+		for (const path of ["/real.html", "/sent"]) site.add(path, { body: "<title>Sent</title>", headers });
+
+		const { manifest } = await runMirror(site.getUrl("/"), folder);
+
+		const note = expect.stringMatching(/as the site sent it.*a download/) as string;
+		expect(manifest.entries.slice(1)).toMatchObject([
+			{ url: site.getUrl("/real.html"), kind: "page", note, redirectedFrom: [site.getUrl("/moved")] },
+			{ url: site.getUrl("/sent"), kind: "page", note },
+		]);
+	});
+
+	it("holds every rule for where a link leads too, and asks for nothing that robots.txt doesn't allow", async () => {
+		const redirects = {
+			"/1.pdf": "/no/1.pdf",
+			"/2.pdf": "/hop",
+			"/hop": "/no/2.pdf",
+			"/3.pdf": "/setup.exe",
+			"/4.pdf": "/other/4.pdf",
+			"/5.pdf": site.getOtherSiteUrl("/stored.pdf"),
+			"/cut.html": "/no/page.html",
+			"/used.png": "/no/used.png",
+			"/ad.png": "/other/ad.png",
+		};
+		for (const [path, redirectTo] of Object.entries(redirects)) site.add(path, { redirectTo });
+		const links = [1, 2, 3, 4, 5].map((name) => `<a href="/${name}.pdf">${name}</a>`).join("");
+		site.add("/", makePage("Home", `${links}<a href="/cut.html">Cut</a><img src="/used.png"><img src="/ad.png">`));
+		site.add("/robots.txt", { type: "text/plain", body: "User-agent: *\nDisallow: /no/" });
+		for (const path of ["/no/1.pdf", "/no/2.pdf", "/setup.exe", "/other/4.pdf", "/stored.pdf"])
+			site.add(path, { type: "x/y", body: "x" });
+		site.add("/no/page.html", { body: "<p>", headers: { "content-disposition": "attachment" } });
+		for (const path of ["/no/used.png", "/other/ad.png"]) site.add(path, PNG);
+
+		const { manifest } = await runMirror(site.getUrl("/"), folder, { reject: ["exe"], exclude: ["*/other/*"] });
+
+		const reasons = ["/1.pdf", "/2.pdf", "/3.pdf", "/4.pdf", "/cut.html", "/ad.png"].map((path) =>
+			findReason(manifest, site.getUrl(path)),
+		);
+		expect(reasons).toEqual(["robots.txt", "robots.txt", "file-type", "excluded", "robots.txt", "excluded"]);
+		// A storage service's file is still the site's, and what a page uses isn't held back by robots.txt.
+		expect(manifest.entries.slice(1).map(({ url }) => new URL(url).pathname)).toEqual(["/no/used.png", "/stored.pdf"]);
+		expect(site.getRequests("/no/1.pdf")).toEqual([]);
+		expect(site.getRequests("/no/2.pdf")).toEqual([]);
+	});
+
+	it("doesn't ask again for a file it has from a redirect", async () => {
+		site.add("/", makePage("Home", '<script src="/old.js"></script><a href="/b.html">B</a>'));
+		site.add("/b.html", makePage("B", '<script src="/new.js"></script>'));
+		site.add("/old.js", { redirectTo: "/new.js" });
+		site.add("/new.js", { type: "text/javascript", body: "1" });
+		const { manifest } = await runMirror(site.getUrl("/"), folder);
+		expect(manifest.summary).toMatchObject({ pages: 2, assets: 1 });
+		// Chrome asks at most twice, and this program once.
+		const requests = site.getRequests("/new.js").filter(({ headers }) => headers["sec-fetch-dest"] === undefined);
+		expect(requests).toHaveLength(1);
+	});
+
 	it("keeps XHTML as XHTML", async () => {
 		site.add("/", {
 			type: "application/xhtml+xml",
-			body: `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Strict</title></head><body><div id="a"/>
+			body: `<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Café</title></head><body><div id="a"/>
 				<script>if (1 &lt; 2) document.body.className = "ran";</script><a href="/b.html">B</a></body></html>`,
 		});
 		site.add("/b.html", makePage("B", ""));
@@ -250,11 +310,9 @@ describe("a mirror", () => {
 		expect(homePath).toMatch(/index\.xhtml$/);
 		const page = await browser.context.newPage();
 		await page.goto(pathToFileURL(homePath!).href);
-		expect(await page.evaluate(() => [document.contentType, document.body.className, document.links.length])).toEqual([
-			"application/xhtml+xml",
-			"ran",
-			1,
-		]);
+		expect(
+			await page.evaluate(() => [document.contentType, document.title, document.body.className, document.links.length]),
+		).toEqual(["application/xhtml+xml", "Café", "ran", 1]);
 		await page.close();
 	});
 
@@ -296,6 +354,16 @@ describe("a mirror's limits", () => {
 		expect(findReason(manifest, site.getUrl("/stream.bin"))).toBe("max-size");
 		expect(findPath(manifest, site.getUrl("/ok.zip"))).toBeDefined();
 		expect(manifest.summary.truncated).toBe(false);
+	});
+
+	it("say so of each file that a page loaded by itself too", async () => {
+		const names = ["a", "b", "c", "d"];
+		site.add("/", makePage("Home", names.map((name) => `<img src="/${name}.png">`).join("")));
+		for (const name of names) site.add(`/${name}.png`, { type: "image/png", body: Buffer.alloc(300, PNG_BYTES) });
+		const { manifest } = await runMirror(site.getUrl("/"), folder, { maxTotalBytes: 700 });
+		// There is no room for the page either, so nothing else tells about its files.
+		expect(manifest.skipped).toHaveLength(3);
+		expect(new Set(manifest.skipped.map(({ reason }) => reason))).toEqual(new Set(["max-total-size"]));
 	});
 
 	it("end the mirror at its whole size and number of addresses, with a copy that works", async () => {

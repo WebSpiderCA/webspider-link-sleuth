@@ -5,6 +5,7 @@ import type { CrawlReporter } from "./crawlProgress";
 import type { CrawlScope } from "./crawlScope";
 import type { CrawlSession } from "./crawlSession";
 import type { DownloadStore } from "./downloadStore";
+import type { RedirectRules, Refusal } from "./fileDownloader";
 import type { FoundLinks } from "./foundLinks";
 import type { FilePlace, ItemResult, MirrorItem, PlanFindings } from "./mirrorPlan";
 import type { PageCapture } from "./pageCapture";
@@ -36,6 +37,9 @@ type SiteMirrorTools = {
 
 /** What a crawl saved and found, and how it ended. */
 export type MirrorFindings = PlanFindings & { stopReason: StopReason | null; stopError: string | null };
+
+/** Why a link isn't followed, although a page may use what is there. */
+const LINK_ONLY_REASONS: ReadonlySet<MirrorSkipReason> = new Set(["robots.txt", "robots-unreachable", "no-parent"]);
 
 /** What a visit to a page gave: the address that answered, and what was taken of it. */
 type PageRead = { target: MirrorItem; capture: PageCapture };
@@ -137,10 +141,10 @@ export class SiteMirror {
 			(page, load) => this.readPage(item, page, load, requests),
 			(page) => (requests = new PageRequests(page)),
 		);
-		const isPageTaken = (finalUrl: string): boolean => this.getMoveProblem(url, new URL(finalUrl)) === null;
+		const redirectRules = this.getRedirectRules(item);
 		if (visit.load === null) {
 			if (visit.isLost) this.plan.settle(item, { type: "failed", status: null, error: visit.error });
-			else await this.saver.saveSource(item, { pageProblem: visit.error, isPageTaken });
+			else await this.saver.saveSource(item, { pageProblem: visit.error, redirectRules });
 			return;
 		}
 		const { load, content } = visit;
@@ -152,13 +156,13 @@ export class SiteMirror {
 		}
 		if (!load.isHtml) {
 			// Chrome has it in pieces, or not at all.
-			await this.saver.saveSource(item, { isPageTaken });
+			await this.saver.saveSource(item, { redirectRules });
 			return;
 		}
 		if (!content) return;
 		const { target, capture } = content;
 		if (capture.html === null) {
-			await this.saver.saveSource(target, { pageProblem: capture.problem ?? "", isPageTaken });
+			await this.saver.saveSource(target, { pageProblem: capture.problem ?? "", redirectRules });
 		} else {
 			if (!(await this.saver.saveShown(target, load, capture.html, capture.content))) return;
 			this.tools.reporter.addPageRead();
@@ -239,6 +243,39 @@ export class SiteMirror {
 	}
 
 	/**
+	 * Say why a file isn't saved from where its address leads. It may lead to another site, such as a storage service.
+	 * @param item The address
+	 * @param finalUrl Where it leads
+	 * @return The reason, or null when it may be saved
+	 */
+	private getFileMoveProblem(item: MirrorItem, finalUrl: URL): MirrorSkipReason | null {
+		if (this.tools.scope.isStart(new URL(item.url))) return null;
+		const reason = this.rules.getSkipReason(finalUrl, item.isUsed ? "used" : "linked");
+		return reason === "external" ? this.rules.getSkipReason(finalUrl, "used") : reason;
+	}
+
+	/** Get the rules for where an address may lead when this program asks for it: those for the address itself. */
+	private getRedirectRules(item: MirrorItem): RedirectRules {
+		const { scope, session } = this.tools;
+		const url = new URL(item.url);
+		const getDetail = (target: URL): string => `It leads to ${getUrlKey(target)}`;
+		return {
+			checkStep: async (target) => {
+				if (item.isUsed && !item.isOpened) return null;
+				const decision = await session.visitor.checkRobots(target, scope.isStart(url));
+				if (decision.isAllowed) return null;
+				const { reason, detail } = getRobotsRefusal(decision);
+				return { reason, detail: [getDetail(target), detail].filter(Boolean).join(": ") };
+			},
+			checkEnd: (target, isPage) => {
+				const isOpenedPage = isPage && item.isOpened;
+				const reason = isOpenedPage ? this.getMoveProblem(url, target) : this.getFileMoveProblem(item, target);
+				return reason && { reason, detail: getDetail(target) };
+			},
+		};
+	}
+
+	/**
 	 * Take a file that a page loaded by itself: Chrome's copy when that is surely whole, or else a download later.
 	 * @param file The file
 	 * @param requests What the page asked for
@@ -246,14 +283,17 @@ export class SiteMirror {
 	 * @return A promise that resolves when the page may close
 	 */
 	private async takeLoadedFile(file: LoadedFile, requests: PageRequests, place: FilePlace): Promise<void> {
-		const { session, store } = this.tools;
+		const { session } = this.tools;
 		const item = this.plan.addFile(file.url, place);
-		if (!item || item.isRequested || item.isOpened || store.isFull()) return;
+		if (!item || isTaken(item) || this.isFull(item)) return;
 		// At once: another page can have the same file.
 		item.isRequested = true;
 		const copy = await requests.getCopy(file, this.options.timeoutMs, session.signal);
 		if (copy) {
-			await this.saver.saveCopy(item, copy);
+			const { finalUrl } = copy;
+			const reason = finalUrl === item.url ? null : this.getFileMoveProblem(item, new URL(finalUrl));
+			if (reason) this.plan.settle(item, { type: "skipped", reason, detail: `It leads to ${finalUrl}` });
+			else await this.saver.saveCopy(item, copy);
 			return;
 		}
 		item.isRequested = false;
@@ -266,7 +306,7 @@ export class SiteMirror {
 	 */
 	private queueFile(item: MirrorItem): void {
 		// What was refused as a link can still be a file that a page uses.
-		if (item.isRequested || item.isOpened || (item.result && !item.isUsed)) return;
+		if (isTaken(item) || (item.result && !item.isUsed)) return;
 		this.fileQueue.add(
 			() => this.saveFile(item),
 			(err) => this.handleFailure(item, err),
@@ -279,14 +319,21 @@ export class SiteMirror {
 	 * @return A promise that resolves when its result is known, and the files it uses wait for their turn
 	 */
 	private async saveFile(item: MirrorItem): Promise<void> {
-		if (item.isRequested || item.isOpened || this.isFull(item)) return;
+		if (isTaken(item) || this.isFull(item)) return;
 		item.isRequested = true;
+		const { isUsed } = item;
 		// What a page uses is part of that page, as for a browser. What it only links to is another address to visit.
-		if (!item.isUsed && !(await this.checkRobots(item, new URL(item.url)))) {
-			item.isRequested = false;
-			return;
+		if (isUsed || (await this.checkRobots(item, new URL(item.url)))) {
+			const redirectRules = this.getRedirectRules(item);
+			if (!(await this.saver.saveSource(item, { isPageWanted: !item.isUsed, redirectRules }))) {
+				this.plan.openAsPage(item);
+				return;
+			}
 		}
-		if (!(await this.saver.saveSource(item, { isPageWanted: !item.isUsed }))) this.plan.openAsPage(item);
+		if (isUsed || item.result?.type !== "skipped" || !LINK_ONLY_REASONS.has(item.result.reason)) return;
+		item.isRequested = false;
+		// A page that uses it was read meanwhile.
+		if (item.isUsed) this.queueFile(item);
 	}
 
 	/**
@@ -374,9 +421,19 @@ function getFileCharset({ charsets }: PageCapture, url: URL): string | undefined
 	return charsets?.scripts.get(getUrlKey(url)) ?? charsets?.page;
 }
 
+/** Check whether a file needs no download: it is saved, or being saved, or opened as a page. */
+function isTaken({ isRequested, isOpened, result }: MirrorItem): boolean {
+	return isRequested || isOpened || result?.type === "saved";
+}
+
+/** Turn a refusal by robots.txt into a reason. */
+function getRobotsRefusal(decision: Extract<RobotsDecision, { isAllowed: false }>): Refusal {
+	return decision.reason === "unreachable"
+		? { reason: "robots-unreachable", detail: decision.error }
+		: { reason: "robots.txt" };
+}
+
 /** Turn a refusal by robots.txt into a result. */
 function getRobotsResult(decision: Extract<RobotsDecision, { isAllowed: false }>): ItemResult {
-	return decision.reason === "unreachable"
-		? { type: "skipped", reason: "robots-unreachable", detail: decision.error }
-		: { type: "skipped", reason: "robots.txt" };
+	return { type: "skipped", ...getRobotsRefusal(decision) };
 }

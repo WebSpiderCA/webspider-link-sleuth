@@ -72,8 +72,24 @@ describe("MirrorPlan", () => {
 		const file = plan.addFile(getUrl("/a.png"), USED)!;
 		expect(plan.addFile(getUrl("/b.png"), USED)).toBeNull();
 		expect(plan.getTarget(file, `${SITE}/c.png`).url).toBe(`${SITE}/c.png`);
+		plan.addRedirects(file, [], `${SITE}/c.png`);
+		// The two of them count as one address, and one that isn't taken doesn't count.
+		expect(plan.addFile(getUrl("/c.png"), USED)).not.toBeNull();
+		expect(plan.addFile(getUrl("/d.png"), USED)).toBeNull();
 		expect(plan.getFindings()).toMatchObject({ isTruncated: true });
 		expect(plan.getFindings().skipped).toContainEqual({ url: `${SITE}/b.png`, reason: "max-urls" });
+	});
+
+	it("counts a redirect and where it leads as one address, and takes the shorter way there", () => {
+		const plan = makePlan({ maxUrls: 4 });
+		const [first, second] = ["/1.png", "/2.png"].map((path) => plan.addFile(getUrl(path), { ...USED, depth: 3 })!);
+		plan.addRedirects(first, [], plan.getTarget(first, `${SITE}/new.png`).url);
+		second.depth = 1;
+		expect(plan.getTarget(second, `${SITE}/new.png`).depth).toBe(1);
+		plan.addRedirects(second, [], `${SITE}/new.png`);
+		// The start, the two links, and room for one more.
+		expect(plan.addFile(getUrl("/3.png"), USED)).not.toBeNull();
+		expect(plan.addFile(getUrl("/4.png"), USED)).toBeNull();
 	});
 
 	it("takes a file a page uses, although it was left out as a link", () => {

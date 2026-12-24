@@ -92,12 +92,21 @@ describe("MirrorSaver", () => {
 		expect(styleSheets).toEqual([`${START}a a { content: 'Д' }`, `${START}b b {}`]);
 	});
 
-	it("doesn't save a page from where it isn't taken", async () => {
-		const item = addItem("/away");
-		await setDownload("https://other.test/", "text/html", "<p>");
-		await saver.saveSource(item, { pageProblem: "slow", isPageTaken: () => false });
-		expect(item.result).toMatchObject({ type: "skipped", reason: "external" });
-		expect(await readdir(folder)).toEqual([]);
+	it("saves a page that Chrome downloads as one, also from where it leads, and says why", async () => {
+		await setDownload("/new", "text/html", "<p>");
+		await saver.saveSource(addItem("/old", { isOpened: true }));
+		// One that a page only uses, such as in an <object>, is a file.
+		await setDownload("/part", "text/html", "<p>");
+		await saver.saveSource(addItem("/used"));
+		// This one has a turn of its own.
+		plan.addPage(new URL("/queued", START), 0);
+		await setDownload("/queued", "text/html", "<p>");
+		await saver.saveSource(addItem("/other", { isOpened: true }));
+		expect(plan.getFindings().saved).toMatchObject([
+			{ item: { url: `${START}new`, isOpened: true }, content: { note: expect.stringContaining("a download") } },
+			{ item: { url: `${START}part`, isOpened: false }, content: { note: undefined } },
+			{ item: { url: `${START}queued`, isOpened: false } },
+		]);
 	});
 
 	it("says what went wrong in Chrome's words when there was no answer", async () => {

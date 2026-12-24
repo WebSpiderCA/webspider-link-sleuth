@@ -12,6 +12,8 @@ import { isRecord } from "./typeGuards";
 
 const TOOL = "webspider";
 const MODE = "mirror";
+/** The most addresses to list that were left out. A large site can link to any number of others. */
+export const MAX_SKIPPED = 10_000;
 /** A SHA-256 in hex. */
 const HASH_PATTERN = /^[\da-f]{64}$/;
 
@@ -62,10 +64,11 @@ export function buildFirstManifest(start: ManifestStart): MirrorManifest {
  * @return The manifest, sorted, so that the same site gives the same one
  */
 export function buildManifest(start: ManifestStart, result: ManifestResult, durationMs: number): MirrorManifest {
-	const { state, stopReason, stopError, hasMoreSkipped, rewrittenFiles, rewrittenLinks, truncated } = result;
+	const { state, stopReason, stopError, rewrittenFiles, rewrittenLinks, truncated } = result;
 	const pages = result.entries.filter(({ kind }) => kind === "page").sort(compareUrls);
 	const assets = result.entries.filter(({ kind }) => kind === "asset").sort(compareUrls);
 	const entries = [...pages, ...assets];
+	const skipped = [...result.skipped].sort(compareUrls).slice(0, MAX_SKIPPED);
 	return {
 		tool: TOOL,
 		version: VERSION,
@@ -85,15 +88,15 @@ export function buildManifest(start: ManifestStart, result: ManifestResult, dura
 			bytes: entries.reduce((sum, { size }) => sum + size, 0),
 			errors: result.errors.filter((error) => error.result === "failed").length,
 			blocked: result.errors.filter((error) => error.result === "blocked").length,
-			skipped: result.skipped.length,
+			skipped: skipped.length,
 			rewrittenFiles,
 			rewrittenLinks,
 			truncated,
 		},
 		entries,
 		errors: [...result.errors].sort(compareUrls),
-		skipped: [...result.skipped].sort(compareUrls),
-		hasMoreSkipped,
+		skipped,
+		hasMoreSkipped: result.hasMoreSkipped || skipped.length < result.skipped.length,
 		oldFiles: result.oldFiles,
 	};
 }
