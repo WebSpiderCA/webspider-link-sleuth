@@ -5,6 +5,7 @@ import type { LinkEntry } from "./linkRecords";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AnchorChecker } from "./anchorChecker";
+import { makeResult } from "./checkResults";
 import { CrawlPlan } from "./crawlPlan";
 import { CrawlReporter } from "./crawlProgress";
 import { parseCrawlScope } from "./crawlScope";
@@ -26,17 +27,14 @@ beforeEach(() => {
 });
 
 /** Make a plan for a crawl of site.test. */
-function makePlan(options: Partial<CheckOptions> = {}): CrawlPlan {
+function makePlan(options: Partial<CheckOptions> = {}, anchors = new AnchorChecker()): CrawlPlan {
 	const settings = { depth: null, maxUrls: 100, noExternal: false, checkAnchors: true, ...options };
 	const scope = parseCrawlScope({ startUrls: [`${SITE}/`], include: [], exclude: ["*/no"], sameDomain: false });
 	const reporter = new CrawlReporter(LOGGER, (event) => {
 		if (event.type === "result") events.push(`${event.status} ${event.url.replace(SITE, "")}`);
 	});
-	const startCheck = ({ record }: LinkEntry, isCss: boolean): void => void checks.push([record.url, isCss]);
-	return new CrawlPlan(
-		{ scope, records, anchors: new AnchorChecker(), reporter, logger: LOGGER, startCheck },
-		settings,
-	);
+	const startCheck = ({ record, isCss }: LinkEntry): void => void checks.push([record.url, isCss]);
+	return new CrawlPlan({ scope, records, anchors, reporter, logger: LOGGER, startCheck }, settings);
 }
 
 /** Make a link on the home page. */
@@ -144,6 +142,81 @@ describe("CrawlPlan", () => {
 			referrers: [{ from: `${SITE}/old`, tag: "redirect" }],
 		});
 		expect(events).toEqual(["broken /old", "broken /new"]);
+	});
+
+	it("shows the steps of redirects that never end, also when they come back to the address itself", () => {
+		const plan = makePlan({ depth: 0 });
+		plan.addLink(makeLink("/loop"), 1);
+		const entry = records.add(`${SITE}/loop`, { kind: "page", depth: 1, isLink: true, referrer: null })!;
+		const redirects = [{ url: `${SITE}/loop`, status: 302 }];
+		plan.settleAnswer(entry, makeAnswer("/loop", { status: 302, error: "Too many", redirects }), "request");
+
+		expect(entry.record).toMatchObject({ status: "broken", error: "Too many", redirects });
+	});
+
+	it("shows no password of a mail link, and keeps the rest as it is written", () => {
+		const plan = makePlan();
+		for (const address of ["mailto://me:secret@site.test", "mailto://me@site.test/#x", "mailto:a:b@site.test"]) {
+			plan.addLink(makeLink(address), 1);
+		}
+
+		expect(checks.map(([url]) => url)).toEqual([
+			"mailto://me@site.test",
+			"mailto://me@site.test/",
+			"mailto:a:b@site.test",
+		]);
+	});
+
+	it("keeps no anchors of a page there is no room for, but those within a page", () => {
+		records = new LinkRecords(1);
+		const anchors = new AnchorChecker();
+		const plan = makePlan({ maxUrls: 1 }, anchors);
+		plan.addStarts();
+		plan.addLink(makeLink("/left-out#x"), 1);
+		plan.addLink(makeLink("/#y"), 1);
+		for (const path of ["/left-out", "/"]) anchors.addPage(SITE + path, new Set());
+
+		expect(anchors.getBroken().map(({ fragment }) => fragment)).toEqual(["y"]);
+	});
+
+	it("asks again for a style sheet that was checked as something else, once", () => {
+		const plan = makePlan();
+		plan.addLink(makeLink("/theme.css"), 1);
+		const entry = records.add(`${SITE}/theme.css`, { kind: "asset", depth: 1, isLink: true, referrer: null })!;
+		plan.settle(entry, makeResult({ status: "ok" }));
+		expect(checks).toHaveLength(1);
+
+		const css = makeLink("/theme.css", { kind: "asset", isCss: true });
+		plan.addLink(css, 1);
+		expect(checks.slice(1)).toEqual([[`${SITE}/theme.css`, true]]);
+		entry.isCssRead = true;
+		plan.addLink(css, 1);
+		expect(checks).toHaveLength(2);
+	});
+
+	it("doesn't ask again for a style sheet that is broken or a page", () => {
+		const plan = makePlan();
+		for (const [path, result] of [
+			["/gone.css", makeResult({ status: "broken" })],
+			["/page.css", makeResult({ status: "ok", contentType: "text/html" })],
+		] as const) {
+			const entry = records.add(SITE + path, { kind: "asset", depth: 1, isLink: false, referrer: null })!;
+			plan.settle(entry, result);
+			plan.addLink(makeLink(path, { kind: "asset", isCss: true }), 1);
+		}
+
+		expect(checks).toEqual([]);
+	});
+
+	it("opens a page that doesn't say what it is, but no file", () => {
+		const plan = makePlan();
+		plan.addLink(makeLink("https://other.test/a"), 1);
+		const entry = records.add("https://other.test/a", { kind: "external", depth: 1, isLink: true, referrer: null })!;
+		for (const path of ["/untyped", "/untyped.zip"]) {
+			plan.settleAnswer(entry, makeAnswer(path, { contentType: "" }), "request");
+		}
+
+		expect(takePaths(plan)).toEqual(["/untyped"]);
 	});
 
 	it("doesn't record a redirect's end that has a check of its own", () => {

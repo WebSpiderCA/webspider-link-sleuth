@@ -86,7 +86,9 @@ checked (b); `SiteClient` gets a `PageClient` (b).
    be that page's. It counts as `partial` or `failed`, and where it went is checked as one of its links.
 7. **A page cut off by its own download** (below): `partial`.
 
-- Files, and addresses elsewhere, aren't looked up in `robots.txt`, as before. Pages past `--depth` are.
+- Files, and addresses elsewhere, aren't looked up in `robots.txt`, as before. Pages past `--depth` are, also when only a
+  redirect or the answer shows that there is a page.
+- **An answer without a content type** counts as a page's when the address looks like a page: Chrome finds out.
 - **Frames of other sites** are left out: their links aren't this site's. A frame of the site that couldn't be read
   makes the page `partial`; one that never loaded doesn't, since its own address is checked as a link.
 - **A start address that leads to the same host with or without `www.`** makes that host the site too: otherwise a check
@@ -102,7 +104,7 @@ values and the login for the site's own addresses only. Certificates are checked
 |---|---|
 | 1. `HEAD` | At most 10 seconds. Good with any status below 400. 429 and a challenge page aren't asked again with GET |
 | 2. `GET` | When `HEAD` gave another error, or no answer. It stops after the headers. Not after a refused connection, an unknown host or a bad certificate: GET would get the same |
-| Style sheets | `GET` at once, body included: at most 10 MB. Read in the character set of the header, the byte order mark or `@charset`, and else as UTF-8 (`decodeText`, S1-09) |
+| Style sheets | `GET` at once, body included: at most 10 MB. Asked again when a page uses it as one only after its check. Read in the character set of the header, the byte order mark or `@charset`, and else as UTF-8 (`decodeText`, S1-09) |
 
 - **Redirects:** one at a time, at most 20, as Chrome does. Each step waits for its site's delay and gets the headers
   for its own address. Cookies set on the way are sent on by the browser's rules (host, `Domain`, `Path`, `Secure`,
@@ -157,6 +159,7 @@ doesn't, so every file of such a site would look broken, and every page too, bec
 
 ### Mail links
 
+- `mailto://someone@example.com` is broken: what follows `//` is a server, and no mail address.
 - Each address in the link is checked for its form: several with commas, `to=`, and percent-encoding included. A link
   without any address (`mailto:?subject=…`) is fine: it is how "share by mail" works.
 - `--check-mailto`: the domain must have a mail server (MX), or else an address (A or AAAA), as the mail standard says
@@ -241,8 +244,8 @@ addresses. No file was downloaded.
 
 ## Known limits
 
-- For a site with an incomplete certificate chain: a cookie that another host sets on the way there, in a redirect,
-  isn't sent, and cookies of the site itself stay in the browser. A body that breaks off is noticed only when the site
+- For a site with an incomplete certificate chain: a cookie set on the way there by a step that Node asked for, such as
+  the site's own http address, isn't sent. Cookies of the site itself stay in the browser. A body that breaks off is noticed only when the site
   gives its length and doesn't compress it.
 - That Chrome finds a missing certificate can't be tested here: it would need an authority the computer trusts. The
   tests use one made for the test, and a Chrome that takes any certificate.
@@ -280,6 +283,22 @@ Leftover nits (fix check 1):
 
 Fix check 2 (no ROGUE line, every command allowed): confirmed. No defect left. The second half was put on top of the
 result by its recipe: types and all tests pass, and nothing in it has to change.
+
+## S1-07b review (PR #9)
+
+One run, no ROGUE line, every command allowed.
+
+| Finding | Outcome |
+|---|---|
+| 1. `mailto://user:password@host` shows the password in the report | Fixed: the password is left out. The name stays, since it is mostly a mail address written wrong. Beside it: with a `?subject=` such a link counted as fine |
+| 2. Anchors aren't looked up behind a redirect that was only asked for | Fixed, unless a redirect names a part of its own (`hasFragment`). Links by way of another site still aren't: their anchors are never looked up |
+| 3. `robots.txt` isn't asked about a page past `--depth` that a redirect leads to | Fixed, also for a page whose address looks like a file. Beside it: a page that has answered isn't broken when its `robots.txt` gives no answer |
+| 4. A style sheet that is first found as a link isn't always read | Fixed: GET reads it too, and it is asked again when it turns out to be used as one |
+| 5. A page without a content type that Chrome can't open counts as fine and read | Fixed, and such an answer is opened as a page wherever it is found |
+| 6. A cookie of a redirect made by Node isn't sent by Chrome | Known limit, now worded for any such step. Giving it to Chrome would keep it for the rest of the crawl |
+| 7. Errors of `robots.txt` bypass `getErrorMessage` | Fixed. Beside it: a failure of the browser itself was blamed on the site there |
+| 8. Anchors of pages left out by `--max-urls` are kept | Fixed. No limit for the broken ones in the report: each is something to repair |
+| Nits: comments, an unused export, `!`, an empty error, the texts for "unchecked", the order of anchors, invalid addresses and schemes, the steps of endless redirects, the body of a redirect that can't be followed, one byte too many of a style sheet | Fixed |
 
 ## Defects in the prototype
 

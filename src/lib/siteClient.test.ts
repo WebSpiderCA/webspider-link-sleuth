@@ -125,6 +125,20 @@ describe("SiteClient.request", () => {
 		expect(Object.keys(other)).not.toEqual(expect.arrayContaining([expect.stringMatching(/cookie|auth|x-own/)]));
 	});
 
+	it("tells whether a redirect names a part of the page, wherever on the way", async () => {
+		site.add("/named", { redirectTo: "/plain#x" });
+		site.add("/plain", { redirectTo: "/ok" });
+		const ask = async (path: string): Promise<boolean> =>
+			(await makeClient().request(new URL(site.getUrl(path)), { method: "HEAD" })).hasFragment;
+
+		expect([await ask("/named"), await ask("/plain"), await ask("/plain#own"), await ask("/ok#own")]).toEqual([
+			true,
+			false,
+			false,
+			false,
+		]);
+	});
+
 	it("lists the redirects, and keeps the method", async () => {
 		site.add("/r1", { redirectTo: "/r2#x", status: 301 });
 		site.add("/r2", { redirectTo: "/ok" });

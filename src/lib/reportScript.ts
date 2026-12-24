@@ -31,7 +31,7 @@ export function runReportScript(showTree: typeof showSiteTree): void {
 		broken: "Broken",
 		blocked: "Blocked",
 		skipped: "Skipped",
-		unchecked: "Not reached",
+		unchecked: "Not checked",
 	};
 	const KIND_LABELS: Record<UrlKind, string> = { page: "Page", asset: "File", external: "Other site", mailto: "Mail" };
 	const CRAWL_LABELS: Record<CrawlState, string> = {

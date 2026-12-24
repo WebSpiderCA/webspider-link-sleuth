@@ -120,6 +120,24 @@ describe("buildCheckReport", () => {
 		expect(report.summary.brokenAnchors).toBe(2);
 	});
 
+	it("lists anchors, invalid addresses and schemes in one order, whatever order they were found in", () => {
+		const anchors = ["b", "a"].flatMap((from) =>
+			["y", "x"].map((fragment) => ({ from: `${SITE}/${from}`, to: `${SITE}/`, fragment, text: "" })),
+		);
+		const links = ["b", "a"].map((from) => ({ raw: "http://", from: `${SITE}/${from}`, text: "" }));
+		const findings = makeFindings({
+			brokenAnchors: anchors,
+			invalidLinks: links,
+			ignoredSchemes: { "tel:": 1, "data:": 2 },
+		});
+		const report = buildCheckReport(findings);
+
+		expect(report.brokenAnchors).toEqual([...anchors].reverse());
+		expect(report.invalidLinks).toEqual([...links].reverse());
+		expect(Object.keys(report.ignoredSchemes)).toEqual(["data:", "tel:"]);
+		expect(Object.keys(report.summary.ignoredSchemes)).toEqual(["data:", "tel:"]);
+	});
+
 	it("keeps the real number of places when only the first ones are listed", () => {
 		const url = makeUrl(`${SITE}/`, { referrers: makeReferrers(3), referrerCount: 900 });
 		expect(buildCheckReport(makeFindings({ urls: [url] })).urls[0].referrerCount).toBe(900);

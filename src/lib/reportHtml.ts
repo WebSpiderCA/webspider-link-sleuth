@@ -76,7 +76,7 @@ const SECTIONS: readonly Section[] = [
 	{
 		id: "skipped",
 		title: "Not checked",
-		text: "The checker didn't open these.",
+		text: "The checker didn't get to these, wasn't to open them, or couldn't tell whether they work.",
 		getCount: (data) => data.lists.skipped.length,
 	},
 	{
@@ -245,7 +245,7 @@ function renderCounts(report: CheckReport): string {
 		["Broken anchors", summary.brokenAnchors, "bad", false],
 		["Invalid addresses", summary.invalidLinks, "bad", false],
 		["Pages not read", summary.pagesUnread, "warn", false],
-		["Not reached", summary.unchecked, "warn", false],
+		["Not checked", summary.unchecked, "warn", false],
 		["Skipped", summary.skipped, "", false],
 		["Redirects", summary.redirect, "", true],
 		["Pages read", summary.pagesCrawled, "", true],

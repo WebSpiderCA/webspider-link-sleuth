@@ -10,18 +10,21 @@ import { getUrlKey } from "./url";
 
 /** The longest wait for an answer to HEAD. Servers that don't know it often say nothing at all. */
 const HEAD_TIMEOUT_MS = 10_000;
-/** The first status that is an error, and the one for too many requests. */
+/** The first status without an answer's own content, the first that is an error, and the one for too many requests. */
+const HTTP_REDIRECT_MIN = 300;
 const HTTP_ERROR_MIN = 400;
 const HTTP_TOO_MANY_REQUESTS = 429;
 
 /** The most of a style sheet to read. Even those of large frameworks have less than one of these. */
 const MAX_CSS_BYTES = 10 * 1024 * 1024;
+/** What a style sheet's answer says it is, and its `content-type` header as written. */
 const CSS_TYPE = "text/css";
+const CSS_TYPE_PATTERN = /^text\/css\s*(?:;|$)/i;
 /** A style sheet's address that answers with a page, such as "not found" with status 200, has no CSS in it. */
 const HTML_TYPE_PATTERN = /^(?:text\/html|application\/xhtml\+xml)/i;
 
 /** What came of an address, and its text when it is a style sheet. */
-export type LinkAnswer = SiteAnswer<string>;
+type LinkAnswer = SiteAnswer<string>;
 
 /**
  * LinkChecker finds out whether an address works without opening it, and without downloading it. Style sheets are the
@@ -56,17 +59,20 @@ export class LinkChecker {
 		const timeoutMs = Math.min(HEAD_TIMEOUT_MS, this.timeoutMs);
 		const answer = await this.client.request<string>(url, { method: "HEAD", timeoutMs });
 		if (answer.contentType === CSS_TYPE && judgeAnswer(answer).status === "ok") return this.readCss(url);
-		return isFinal(answer) ? answer : this.confirm(url);
+		if (isFinal(answer)) return answer;
+		// HEAD may not have said that it is a style sheet.
+		const read = async (got: HttpAnswer): Promise<string | null> =>
+			CSS_TYPE_PATTERN.test(got.headers["content-type"] ?? "") ? this.readCssText(url, got) : null;
+		return this.client.request<string | null>(url, { method: "GET", read });
 	}
 
 	/**
-	 * Ask for an address with GET, and stop after the headers.
+	 * Ask once for an address with GET, and stop after the headers.
 	 * @param url The address
-	 * @param isRetried Whether to ask once more when the connection breaks
 	 * @return A promise that resolves to what came of it
 	 */
-	public async confirm(url: URL, isRetried = true): Promise<LinkAnswer> {
-		return this.client.request<string>(url, { method: "GET", isRetried });
+	public async confirm(url: URL): Promise<LinkAnswer> {
+		return this.client.request<string>(url, { method: "GET", isRetried: false });
 	}
 
 	/**
@@ -87,13 +93,14 @@ export class LinkChecker {
 	 */
 	private async readCssText(url: URL, { status, headers, openBody }: HttpAnswer): Promise<string> {
 		const contentType = headers["content-type"] ?? "";
-		if (status >= HTTP_ERROR_MIN || HTML_TYPE_PATTERN.test(contentType)) return "";
+		// A redirect ends here when it leads to an app. Chrome doesn't give the body of one.
+		if (status >= HTTP_REDIRECT_MIN || HTML_TYPE_PATTERN.test(contentType)) return "";
 		const bytes = await readBytes(openBody(), MAX_CSS_BYTES, this.timeoutMs);
 		if (bytes.length > MAX_CSS_BYTES) {
 			const limit = formatBytes(MAX_CSS_BYTES);
 			this.logger.warn(`Only the first ${limit} of a style sheet were read for links: ${getUrlKey(url)}`);
 		}
-		return decodeText(bytes, { kind: "css", contentType }).text;
+		return decodeText(bytes.subarray(0, MAX_CSS_BYTES), { kind: "css", contentType }).text;
 	}
 }
 

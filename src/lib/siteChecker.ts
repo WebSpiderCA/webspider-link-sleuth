@@ -2,6 +2,7 @@ import type { PageLoad } from "../types/browser";
 import type { Answer, CheckOptions } from "../types/crawl";
 import type { Logger } from "../types/logger";
 import type { BrokenAnchor, StopReason } from "../types/report";
+import type { CheckResult } from "./checkResults";
 import type { CrawlReporter } from "./crawlProgress";
 import type { CrawlScope } from "./crawlScope";
 import type { CrawlSession } from "./crawlSession";
@@ -9,11 +10,12 @@ import type { LinkEntry } from "./linkRecords";
 import type { MailChecker } from "./mailChecker";
 import type { PageReading } from "./pageReading";
 import type { PageVisit } from "./pageVisitor";
+import type { SiteAnswer } from "./siteClient";
 import type { Page } from "playwright-core";
 
 import { AnchorChecker } from "./anchorChecker";
 import { getAnswerResult, getRedirectResult, getRefusedResult, isHtmlAnswer, makeResult } from "./checkResults";
-import { CrawlPlan } from "./crawlPlan";
+import { CrawlPlan, isPageAnswer } from "./crawlPlan";
 import { getErrorMessage } from "./errors";
 import { findCssFileLinks, findPageLinks } from "./foundLinks";
 import { LinkChecker } from "./linkChecker";
@@ -83,7 +85,7 @@ export class SiteChecker {
 		this.pageQueue = new WorkQueue(options.concurrency, signal);
 		this.checkQueue = new WorkQueue(options.concurrency, signal);
 		const { records, anchors } = this;
-		const startCheck = (entry: LinkEntry, isCss: boolean): void => this.queueCheck(entry, isCss);
+		const startCheck = (entry: LinkEntry): void => this.queueCheck(entry);
 		this.plan = new CrawlPlan({ scope, records, anchors, reporter, logger, startCheck }, options);
 		this.stopError = null;
 	}
@@ -188,7 +190,7 @@ export class SiteChecker {
 			// Looked at after the wait: it may have had its own turn meanwhile.
 			if (target.isClaimed) return visit;
 			if (!decision.isAllowed) {
-				this.plan.settle(target, getRefusedResult(decision));
+				this.plan.settle(target, getRefusedResult(decision, true));
 				return visit;
 			}
 			target.isClaimed = true;
@@ -213,26 +215,30 @@ export class SiteChecker {
 			return;
 		}
 		// Chrome has tried more than once already.
-		const answer = await this.linkChecker.confirm(new URL(entry.record.url), false);
+		const answer = await this.linkChecker.confirm(new URL(entry.record.url));
 		// Chrome's own words, as for other pages.
 		if (answer.status === null) answer.error = error;
-		if (answer.finalUrl === entry.record.url && isHtmlAnswer(answer)) {
-			this.plan.settle(entry, { ...getAnswerResult(answer, "request"), crawl: "failed", crawlError: error });
+		if (answer.finalUrl === entry.record.url && isPageAnswer(entry, answer)) {
+			const result = getAnswerResult(answer, "request");
+			this.plan.settle(entry, { ...result, kind: "page", crawl: "failed", crawlError: error });
 			return;
 		}
+		this.addRedirect(entry, answer);
 		// Where it leads is opened as a page of its own, if it is one.
-		this.plan.settleAnswer(entry, answer, "request");
+		this.plan.settleAnswer(entry, answer, "request", await this.findRefusal(entry, answer));
 	}
 
 	/**
-	 * Check an address without opening it.
+	 * Check an address without opening it, or read a style sheet that was checked before anything used it as one.
 	 * @param entry The address
-	 * @param isCss Whether it is used as a style sheet
 	 * @return A promise that resolves when the result is known
 	 */
-	private async checkLink(entry: LinkEntry, isCss: boolean): Promise<void> {
-		if (entry.isPageQueued || entry.isSettled) return;
-		const { record } = entry;
+	private async checkLink(entry: LinkEntry): Promise<void> {
+		const isReadAgain = this.plan.needsCssReading(entry);
+		if (!isReadAgain && (entry.isPageQueued || entry.isSettled)) return;
+		const { record, isCss } = entry;
+		// Before the wait: something else that uses it can ask for the same meanwhile.
+		entry.isCssRead ||= isCss;
 		const url = new URL(record.url);
 		// A page past the depth: robots.txt holds for it as for any other page.
 		if (record.kind === "page") {
@@ -243,10 +249,38 @@ export class SiteChecker {
 			}
 		}
 		const answer = await this.linkChecker.check(url, isCss);
+		const refusal = await this.findRefusal(entry, answer);
 		// It was found as a page to open meanwhile, or another address led to it.
-		if (entry.isPageQueued || entry.isSettled) return;
-		this.plan.settleAnswer(entry, answer, "request");
+		if (!isReadAgain && (entry.isPageQueued || entry.isSettled)) return;
+		entry.isCssRead ||= answer.content !== null;
+		this.addRedirect(entry, answer);
+		this.plan.settleAnswer(entry, answer, "request", refusal);
 		if (answer.content) this.plan.addLinks(findCssFileLinks(answer.content, answer.finalUrl), (record.depth ?? 0) + 1);
+	}
+
+	/**
+	 * Ask robots.txt about the page a request ended at, as is done for one that was opened.
+	 * @param entry The address that was asked for
+	 * @param answer Its answer
+	 * @return A promise that resolves to the page's result when it may not be opened, and else to null
+	 */
+	private async findRefusal(entry: LinkEntry, answer: Answer): Promise<CheckResult | null> {
+		const { scope, session } = this.tools;
+		const url = new URL(answer.finalUrl);
+		const canBePage = answer.contentType === "" || isHtmlAnswer(answer);
+		if (entry.linkDepth === null || answer.status === null || !canBePage || !scope.isOwnUrl(url)) return null;
+		const decision = await session.visitor.checkRobots(url, scope.isStart(url));
+		return decision.isAllowed ? null : getRefusedResult(decision, true);
+	}
+
+	/**
+	 * Let links to a part of an address be looked up where it leads, unless a redirect names a part of its own.
+	 * @param entry The address
+	 * @param answer Its answer
+	 */
+	private addRedirect({ record }: LinkEntry, answer: SiteAnswer<unknown>): void {
+		if (answer.status === null || answer.error !== null || answer.hasFragment) return;
+		if (answer.finalUrl !== record.url) this.anchors.addRedirect(record.url, answer.finalUrl);
 	}
 
 	/**
@@ -292,12 +326,11 @@ export class SiteChecker {
 	/**
 	 * Let a check wait for its turn.
 	 * @param entry What is checked
-	 * @param isCss Whether it is used as a style sheet
 	 */
-	private queueCheck(entry: LinkEntry, isCss: boolean): void {
+	private queueCheck(entry: LinkEntry): void {
 		const isMail = entry.record.kind === "mailto";
 		this.checkQueue.add(
-			() => (isMail ? this.checkMail(entry) : this.checkLink(entry, isCss)),
+			() => (isMail ? this.checkMail(entry) : this.checkLink(entry)),
 			(err) => this.handleFailure(entry, err),
 		);
 	}

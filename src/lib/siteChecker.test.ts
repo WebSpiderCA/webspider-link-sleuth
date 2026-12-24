@@ -29,8 +29,12 @@ type FakePage = {
 	links?: string[];
 	/** Files it uses. */
 	files?: string[];
+	/** Style sheets it uses. */
+	sheets?: string[];
 	/** Where it leads, by a redirect. */
 	to?: string;
+	/** Its text, when it is a style sheet. Given only to who asks for it. */
+	css?: string;
 	status?: number;
 	type?: string;
 	/** How long it takes, in milliseconds. */
@@ -62,9 +66,10 @@ function toUrl(path: string): string {
 }
 
 /** Follow an address to its last answer. */
-async function answer(method: string, url: URL): Promise<Record<string, unknown>> {
+async function answer(method: string, url: URL, isRead = false): Promise<Record<string, unknown>> {
 	const redirects: Array<{ url: string; status: number }> = [];
 	let key = getUrlKey(url);
+	let hasFragment = false;
 	requests.push(`${method} ${key.replace(SITE, "")}`);
 	for (;;) {
 		const page = pages[key.replace(SITE, "")] ?? { status: 404 };
@@ -74,10 +79,11 @@ async function answer(method: string, url: URL): Promise<Record<string, unknown>
 		if (!page.to) {
 			const { status = 200, type = "text/html" } = page;
 			const result = { finalUrl: key, status, contentType: type, headers: {}, redirects, durationMs: 1 };
-			return { ...result, error: null, failure: null, content: null };
+			return { ...result, error: null, failure: null, content: isRead ? (page.css ?? null) : null, hasFragment };
 		}
 		redirects.push({ url: key, status: 301 });
-		key = toUrl(page.to);
+		hasFragment ||= page.to.includes("#");
+		key = getUrlKey(new URL(page.to, SITE));
 	}
 }
 
@@ -96,7 +102,9 @@ function makeSession(): CrawlSession {
 			return { load, durationMs: 1, content: await read(page, load) };
 		},
 	};
-	const client = { request: (url: URL, { method }: { method: string }) => answer(method, url) };
+	const client = {
+		request: (url: URL, { method, read }: { method: string; read?: unknown }) => answer(method, url, Boolean(read)),
+	};
 	const session = {
 		signal: stopper.signal,
 		visitor,
@@ -115,7 +123,7 @@ async function crawl(options: Partial<CheckOptions> = {}): Promise<{
 	get: (path: string) => CheckedUrl | undefined;
 }> {
 	vi.mocked(readPage).mockImplementation(async (_page, load): Promise<PageReading> => {
-		const { links = [], files = [] } = pages[load.finalUrl.replace(SITE, "")] ?? {};
+		const { links = [], files = [], sheets = [] } = pages[load.finalUrl.replace(SITE, "")] ?? {};
 		const place = { text: "", rel: "", base: load.finalUrl, frameUrl: load.finalUrl };
 		const content: ExtractedPage = {
 			url: load.finalUrl,
@@ -126,6 +134,7 @@ async function crawl(options: Partial<CheckOptions> = {}): Promise<{
 			links: [
 				...links.map((raw) => ({ ...place, raw, kind: "link" as const, tag: "a" })),
 				...files.map((raw) => ({ ...place, raw, kind: "asset" as const, tag: "img" })),
+				...sheets.map((raw) => ({ ...place, raw, kind: "asset" as const, tag: "link", rel: "stylesheet" })),
 			],
 			styles: [],
 			ids: new Set(["part"]),
@@ -250,18 +259,22 @@ describe("SiteChecker", () => {
 
 	it("asks robots.txt and the filters about where a redirect ends", async () => {
 		pages = {
-			"/": { links: ["/a", "/b", "/c"] },
+			"/": { links: ["/a", "/b", "/c", "/d"] },
 			"/a": { to: "/private" },
 			"/private": { links: ["/never"], robots: { isAllowed: false, reason: "rule" } },
 			"/b": { to: "/excluded" },
 			"/excluded": { links: ["/never"] },
 			"/c": { to: "https://other.test/" },
 			"https://other.test/": {},
+			"/d": { to: "/no-robots" },
+			"/no-robots": { robots: { isAllowed: false, reason: "unreachable", status: null, error: "refused" } },
 		};
 		const { get } = await crawl({ exclude: ["*/excluded"], noExternal: true });
 
 		expect(["/a", "/b", "/c"].map((path) => get(path)?.status)).toEqual(["redirect", "redirect", "redirect"]);
 		expect(get("/private")).toMatchObject({ status: "skipped", reason: "robots.txt" });
+		// It has answered, so it isn't broken.
+		expect(get("/no-robots")).toMatchObject({ status: "skipped", reason: "robots-unreachable" });
 		expect(get("/excluded")).toMatchObject({ status: "skipped", reason: "excluded" });
 		expect(get("https://other.test/")).toMatchObject({ status: "skipped", reason: "external" });
 		expect(get("/never")).toBeUndefined();
@@ -339,6 +352,87 @@ describe("SiteChecker", () => {
 			`${SITE}/oldgone`,
 		]);
 		expect((await crawl({ checkAnchors: false })).findings.brokenAnchors).toEqual([]);
+	});
+
+	it("looks up a part of a page behind a redirect that was only asked for, unless the redirect names its own", async () => {
+		pages = {
+			"/": { links: ["/new", "/1", "/old.js#gone", "/old.js#part"] },
+			"/new": {},
+			"/1": { links: ["/past#gone", "/own#gone"] },
+			"/old.js": { to: "/new" },
+			"/past": { to: "/new" },
+			"/own": { to: "/new#part" },
+		};
+		const { findings } = await crawl({ depth: 1 });
+
+		expect(findings.brokenAnchors.map(({ to, fragment }) => `${to.replace(SITE, "")}#${fragment}`).sort()).toEqual([
+			"/old.js#gone",
+			"/past#gone",
+		]);
+	});
+
+	it("asks robots.txt about a page past the depth that a redirect or a file's address turns out to be", async () => {
+		const robots: RobotsDecision = { isAllowed: false, reason: "rule" };
+		const gone: RobotsDecision = { isAllowed: false, reason: "unreachable", status: null, error: "refused" };
+		pages = {
+			"/": { links: ["/1"] },
+			"/1": { links: ["/old", "/wiki/Node.js", "/old2", "/old3", "/old.pdf"] },
+			"/old": { to: "/secret" },
+			"/secret": { robots },
+			"/wiki/Node.js": { robots },
+			"/old2": { to: "/no-robots" },
+			"/no-robots": { robots: gone },
+			"/old3": { to: "/open" },
+			"/open": {},
+			"/old.pdf": { to: "/new.pdf" },
+			"/new.pdf": { type: "application/pdf", robots },
+		};
+		const { get } = await crawl({ depth: 1 });
+
+		expect(get("/old")).toMatchObject({ status: "redirect", finalUrl: toUrl("/secret") });
+		expect(get("/secret")).toMatchObject({ status: "skipped", reason: "robots.txt", crawl: null });
+		expect(get("/wiki/Node.js")).toMatchObject({ status: "skipped", reason: "robots.txt" });
+		// It has answered, so it isn't broken.
+		expect(get("/no-robots")).toMatchObject({ status: "skipped", reason: "robots-unreachable", error: "refused" });
+		expect(get("/open")).toMatchObject({ status: "ok", crawl: "past-depth" });
+		expect(get("/new.pdf")).toMatchObject({ status: "ok", kind: "asset" });
+	});
+
+	it("reads a style sheet for its links, whatever was known of it before", async () => {
+		const css = (name: string): FakePage => ({ type: "", css: `a { background: url(/${name}.png) }` });
+		pages = {
+			// Linked first, then used while it is being checked, or long after.
+			"/": { links: ["/now.css", "/theme", "/1"], sheets: ["/now.css", "/theme"], files: ["/later.css"] },
+			"/1": { links: ["/2"], ms: 20 },
+			"/2": { sheets: ["/later"] },
+			"/now.css": css("now"),
+			"/theme": { ...css("theme"), type: "text/plain" },
+			"/later": css("later"),
+			"/now.png": { type: "image/png" },
+			"/theme.png": { type: "image/png" },
+			"/later.png": { type: "image/png" },
+		};
+		pages["/"].links?.push("/moved.js");
+		pages["/moved.js"] = { to: "/later" };
+		const { get } = await crawl();
+
+		expect(["/now.png", "/theme.png", "/later.png"].map((path) => get(path)?.status)).toEqual(["ok", "ok", "ok"]);
+	});
+
+	it("says that a page is unread when Chrome can't open it, also without a type", async () => {
+		const error = "Timeout";
+		pages = {
+			"/": { links: ["/untyped", "/wiki/Node.js", "/file"] },
+			"/untyped": { error, type: "" },
+			"/wiki/Node.js": { error },
+			"/file": { error, type: "application/pdf" },
+		};
+		const { get } = await crawl();
+
+		const unread = { status: "ok", kind: "page", crawl: "failed", crawlError: error };
+		expect(get("/untyped")).toMatchObject(unread);
+		expect(get("/wiki/Node.js")).toMatchObject(unread);
+		expect(get("/file")).toMatchObject({ status: "ok", kind: "asset", crawl: null });
 	});
 
 	it("keeps to the limit, and says once that there was more", async () => {

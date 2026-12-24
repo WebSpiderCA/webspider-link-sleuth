@@ -17,6 +17,10 @@ export type LinkEntry = {
 	isClaimed: boolean;
 	/** Whether the record has its result. */
 	isSettled: boolean;
+	/** Whether something uses it as a style sheet, which can load more files. */
+	isCss: boolean;
+	/** Whether its text was read for those files, or is being read. */
+	isCssRead: boolean;
 };
 
 /** A way to an address. */
@@ -74,6 +78,8 @@ export class LinkRecords {
 				isCheckQueued: false,
 				isClaimed: false,
 				isSettled: false,
+				isCss: false,
+				isCssRead: false,
 			};
 			this.entries.set(key, entry);
 		}

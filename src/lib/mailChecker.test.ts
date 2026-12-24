@@ -42,6 +42,8 @@ describe("MailChecker without lookups", () => {
 
 	it.each([
 		["mailto:someone", "someone"],
+		["mailto://someone@example.com", "//"],
+		["mailto://someone@example.com?subject=Hello", "//"],
 		["mailto:someone@", "someone@"],
 		["mailto:@example.com", "@example.com"],
 		["mailto:someone@localhost", "someone@localhost"],

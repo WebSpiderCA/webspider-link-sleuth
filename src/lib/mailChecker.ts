@@ -90,6 +90,8 @@ export class MailChecker {
 	 * @return A promise that resolves to what came of it, and rejects only when the crawl is cancelled
 	 */
 	public async check(url: URL): Promise<MailResult> {
+		// "mailto://someone@example.com" names a server, and no mail address.
+		if (url.host) return { status: "broken", error: 'There is a "//" before the mail address' };
 		const addresses = getAddresses(url);
 		// "mailto:?subject=…" is how a page lets people send its address to somebody. An empty "mailto:" is a mistake.
 		if (addresses.length === 0) {
@@ -101,9 +103,10 @@ export class MailChecker {
 			if (!domain) return { status: "broken", error: `Not a valid mail address: ${address}` };
 			domains.add(domain);
 		}
-		if (!this.resolver) return { status: "ok", error: null };
+		const { resolver } = this;
+		if (!resolver) return { status: "ok", error: null };
 
-		const results = await Promise.all([...domains].map((domain) => this.checkDomain(domain)));
+		const results = await Promise.all([...domains].map((domain) => this.checkDomain(domain, resolver)));
 		const mx = results.flatMap((result) => result.mx ?? []).slice(0, MAX_MX_RECORDS);
 		const worst =
 			results.find((result) => result.status === "broken") ?? results.find((result) => result.status !== "ok");
@@ -113,12 +116,13 @@ export class MailChecker {
 	/**
 	 * Check whether a domain takes mail, looking it up the first time.
 	 * @param domain The domain
+	 * @param resolver Looks it up
 	 * @return A promise that resolves to the outcome
 	 */
-	private checkDomain(domain: string): Promise<MailResult> {
+	private checkDomain(domain: string, resolver: MailResolver): Promise<MailResult> {
 		let result = this.domains.get(domain);
 		if (!result) {
-			result = this.lookUpDomain(domain);
+			result = this.lookUpDomain(domain, resolver);
 			this.domains.set(domain, result);
 		}
 		return result;
@@ -127,11 +131,12 @@ export class MailChecker {
 	/**
 	 * Look up a domain's mail servers, or else its address: mail then goes there (RFC 5321, section 5.1).
 	 * @param domain The domain
+	 * @param resolver Looks them up
 	 * @return A promise that resolves to the outcome
 	 */
-	private async lookUpDomain(domain: string): Promise<MailResult> {
+	private async lookUpDomain(domain: string, resolver: MailResolver): Promise<MailResult> {
 		try {
-			const records = await this.lookUp(domain, "resolveMx");
+			const records = await this.lookUp(resolver, domain, "resolveMx");
 			const mx = records
 				.filter(({ exchange }) => exchange && exchange !== ".")
 				.sort((a, b) => a.priority - b.priority)
@@ -139,7 +144,10 @@ export class MailChecker {
 			if (mx.length > 0) return { status: "ok", error: null, mx };
 			// One empty name means "no mail here" (RFC 7505).
 			if (records.length > 0) return { status: "broken", error: `${domain} doesn't take mail` };
-			const addresses = [...(await this.lookUp(domain, "resolve4")), ...(await this.lookUp(domain, "resolve6"))];
+			const addresses = [
+				...(await this.lookUp(resolver, domain, "resolve4")),
+				...(await this.lookUp(resolver, domain, "resolve6")),
+			];
 			if (addresses.length > 0) return { status: "ok", error: null };
 			return { status: "broken", error: `${domain} has no mail server` };
 		} catch (err) {
@@ -154,18 +162,19 @@ export class MailChecker {
 
 	/**
 	 * Look up one kind of record.
+	 * @param resolver Looks it up
 	 * @param domain The domain
 	 * @param method The resolver's method for that kind
 	 * @return A promise that resolves to the records, none when the domain has none. It rejects when the lookup fails or
 	 * takes too long, and when there is no such domain
 	 */
 	private async lookUp<M extends keyof MailResolver>(
+		resolver: MailResolver,
 		domain: string,
 		method: M,
 	): Promise<Awaited<ReturnType<MailResolver[M]>>> {
 		type Records = Awaited<ReturnType<MailResolver[M]>>;
-		// Only called when there is one.
-		const looking = this.resolver![method](domain) as Promise<Records>;
+		const looking = resolver[method](domain) as Promise<Records>;
 		try {
 			return await waitWithTimeout(looking, this.timeoutMs, "No answer in time", this.signal);
 		} catch (err) {

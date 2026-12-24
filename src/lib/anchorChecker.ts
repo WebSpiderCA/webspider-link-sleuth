@@ -24,6 +24,7 @@ export class AnchorChecker {
 	/** The links by page, then by fragment. */
 	private links: Map<string, Map<string, Places>>;
 
+	/** Create a checker that knows no page or link yet. */
 	public constructor() {
 		this.pages = new Map<string, string>();
 		this.redirects = new Map<string, string>();

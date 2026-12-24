@@ -14,10 +14,11 @@ const LOGGER = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
 type FakeAnswer = Partial<SiteAnswer<never>> & { body?: string | Buffer; fullType?: string };
 
 /** The checker of a test, and what it asked for. */
-type TestChecker = { checker: LinkChecker; request: Mock; getMethods: () => string[] };
+type TestChecker = { checker: LinkChecker; request: Mock; openBody: Mock; getMethods: () => string[] };
 
 /** Make a checker whose requests get these answers: one for HEAD, one for GET. */
 function makeChecker(head: FakeAnswer, get: FakeAnswer = {}): TestChecker {
+	const openBody = vi.fn();
 	const request = vi.fn<(url: URL, options: Parameters<SiteClient["request"]>[1]) => Promise<unknown>>(
 		async (_url, { method, read }) => {
 			const { body = "", fullType, ...changes } = method === "HEAD" ? head : get;
@@ -33,13 +34,13 @@ function makeChecker(head: FakeAnswer, get: FakeAnswer = {}): TestChecker {
 			};
 			if (!read || answer.status === null) return answer;
 			const headers = { "content-type": fullType ?? answer.contentType };
-			const openBody = (): Readable => Readable.from([Buffer.from(body)]);
+			openBody.mockImplementation(() => Readable.from([Buffer.from(body)]));
 			return { ...answer, content: await read({ status: answer.status, headers, openBody }) };
 		},
 	);
 	const checker = new LinkChecker({ request } as unknown as SiteClient, LOGGER, 30_000);
 	const getMethods = (): string[] => request.mock.calls.map(([, { method }]) => method);
-	return { checker, request, getMethods };
+	return { checker, request, openBody, getMethods };
 }
 
 describe("LinkChecker", () => {
@@ -59,11 +60,11 @@ describe("LinkChecker", () => {
 	});
 
 	it("leaves the body alone when it asks with GET, so that a large file isn't downloaded", async () => {
-		const { checker, request } = makeChecker({ status: 405 });
-		await checker.check(URL_A, false);
+		const { checker, openBody } = makeChecker({ status: 405 }, { contentType: "application/zip", body: "PK" });
 
-		// With `read`, the client would download it.
-		expect(request).toHaveBeenLastCalledWith(URL_A, { method: "GET", isRetried: true });
+		expect((await checker.check(URL_A, false)).content).toBeNull();
+		expect((await checker.confirm(URL_A)).content).toBeNull();
+		expect(openBody).not.toHaveBeenCalled();
 	});
 
 	it.each(["dropped", "timeout"] as const)("asks again with GET when HEAD gets no answer: %s", async (failure) => {
@@ -97,9 +98,18 @@ describe("LinkChecker", () => {
 		expect(found.getMethods()).toEqual(["HEAD", "GET"]);
 	});
 
+	it("reads a style sheet that only GET shows to be one", async () => {
+		const css = { contentType: "text/css", fullType: "Text/CSS; charset=utf-8", body: "a { color: red }" };
+		const { checker, getMethods } = makeChecker({ status: 405 }, css);
+
+		expect(await checker.check(URL_A, false)).toMatchObject({ content: css.body });
+		expect(getMethods()).toEqual(["HEAD", "GET"]);
+	});
+
 	it.each<[string, FakeAnswer]>([
 		["an error", { status: 404, contentType: "text/css" }],
 		["a page", { contentType: "text/html" }],
+		["a redirect that opens an app", { status: 302, contentType: "text/css" }],
 	])("finds no CSS in %s", async (_name, answer) => {
 		const { checker } = makeChecker({}, { ...answer, body: "url(a.png)" });
 
@@ -121,7 +131,7 @@ describe("LinkChecker", () => {
 		const { checker } = makeChecker({}, { contentType: "text/css", body: Buffer.alloc(11 * 1024 * 1024, "a") });
 		const { content } = await checker.check(URL_A, true);
 
-		expect(content).toHaveLength(10 * 1024 * 1024 + 1);
+		expect(content).toHaveLength(10 * 1024 * 1024);
 		expect(LOGGER.warn).toHaveBeenCalledWith(expect.stringContaining("Only the first 10.0 MB"));
 	});
 });

@@ -68,6 +68,8 @@ export type SiteAnswer<T> = Answer & {
 	failure: RequestFailure | null;
 	/** Whether the browser asked for the last address, always with GET, because Node can't check its certificate. */
 	isFromBrowser: boolean;
+	/** Whether a redirect on the way names a part of the page itself: a browser goes there, not to the link's own. */
+	hasFragment: boolean;
 };
 
 /** The outcome of one step: an answer, or the reason why there was none. */
@@ -130,11 +132,13 @@ export class SiteClient {
 		const cookies: RedirectCookie[] = [];
 		let durationMs = 0;
 		let current = url;
+		let hasFragment = false;
 		for (;;) {
 			const step = await this.takeStep(current, request, cookies);
 			durationMs += step.durationMs;
 			const { isFromBrowser } = step;
-			const place = { finalUrl: getUrlKey(current), redirects, durationMs: Math.round(durationMs), isFromBrowser };
+			const finalUrl = getUrlKey(current);
+			const place = { finalUrl, redirects, durationMs: Math.round(durationMs), isFromBrowser, hasFragment };
 			if (step.status === null) {
 				const { error, failure } = step;
 				return { ...place, status: null, headers: {}, contentType: "", error, failure, content: null };
@@ -149,6 +153,7 @@ export class SiteClient {
 			}
 			redirects.push({ url: place.finalUrl, status });
 			cookies.push(...parseSetCookies(headers["set-cookie"] ?? "", current));
+			hasFragment ||= target.href.includes("#");
 			current = target;
 		}
 	}

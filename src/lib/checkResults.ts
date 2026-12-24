@@ -47,12 +47,16 @@ export function makeResult(result: Partial<CheckResult>): CheckResult {
 /**
  * Get the result of an address whose site's robots.txt doesn't let us open it.
  * @param decision What robots.txt says
+ * @param hasAnswered Whether the address itself has answered already, because another one led to it
  * @return Skipped, or broken when the site didn't answer at all
  */
-export function getRefusedResult(decision: Extract<RobotsDecision, { isAllowed: false }>): CheckResult {
+export function getRefusedResult(
+	decision: Extract<RobotsDecision, { isAllowed: false }>,
+	hasAnswered = false,
+): CheckResult {
 	if (decision.reason === "rule") return makeResult({ status: "skipped", reason: "robots.txt" });
 	const { status, error } = decision;
-	if (status === null) return makeResult({ status: "broken", error });
+	if (status === null && !hasAnswered) return makeResult({ status: "broken", error });
 	return makeResult({ status: "skipped", reason: "robots-unreachable", error });
 }
 

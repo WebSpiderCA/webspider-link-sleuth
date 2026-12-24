@@ -82,6 +82,12 @@ describe("getRefusedResult", () => {
 			reason: null,
 			error: "refused",
 		});
+		// The site isn't gone: the page itself has answered.
+		expect(getRefusedResult({ isAllowed: false, reason, status: null, error: "refused" }, true)).toMatchObject({
+			status: "skipped",
+			reason: "robots-unreachable",
+			error: "refused",
+		});
 	});
 });
 

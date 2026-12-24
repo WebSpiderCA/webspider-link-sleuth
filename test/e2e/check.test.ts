@@ -153,8 +153,8 @@ describe.concurrent("a link check", () => {
 			].sort(),
 		);
 		expect(report.brokenAnchors).toEqual([
-			{ from: site.getUrl("/"), to: site.getUrl("/about.html"), fragment: "nobody", text: "No such part" },
 			{ from: site.getUrl("/"), to: site.getUrl("/"), fragment: "nothing", text: "Nothing" },
+			{ from: site.getUrl("/"), to: site.getUrl("/about.html"), fragment: "nobody", text: "No such part" },
 		]);
 		expect(run.get("/moved")).toMatchObject({
 			redirects: [
@@ -289,6 +289,33 @@ describe.concurrent("a link check", () => {
 		expect(run.get(run.site.getOtherSiteUrl("/large"))).toMatchObject({ size: LARGE_BYTES });
 		expect(run.site.getRequests("/test").map(({ method }) => method)).toEqual(["HEAD"]);
 		expect(run.site.getRequests("/always-busy")).toHaveLength(1);
+	});
+
+	it("loses no link or missing part to a redirect, a missing type or a server that refuses HEAD", async () => {
+		const run = await check(
+			(site) => {
+				const styles = `<a href="/theme.css">Theme</a><link rel="stylesheet" href="/theme.css">`;
+				const untyped = `<a href="/odd">Odd</a><link rel="stylesheet" href="/odd">`;
+				site.add("/", makePage("Home", `<a href="/1">1</a><a href="/new">New</a>${styles}${untyped}`));
+				site.add("/theme.css", { body: "a { background: url(/a.png) }", type: "text/css", headStatus: 405 });
+				site.add("/odd", { body: "a { background: url(/b.png) }", type: "" });
+				site.add("/a.png", { body: "png", type: "image/png" });
+				site.add("/b.png", { status: 404 });
+				site.add("/new", makePage("New", `<i id="there"></i>`));
+				site.add("/1", makeLinks("/old#there", "/old#gone", "/part#gone", "/to-private"));
+				site.add("/old", { redirectTo: "/new" });
+				site.add("/part", { redirectTo: "/new#there" });
+				site.add("/to-private", { redirectTo: "/private" });
+				site.add("/private", makePage("Private", ""));
+				site.add("/robots.txt", { body: "User-agent: *\nDisallow: /private", type: "text/plain" });
+			},
+			{ options: { depth: 1 } },
+		);
+
+		expect(run.get("/a.png")).toMatchObject({ status: "ok", referrers: [{ tag: "css" }] });
+		expect(run.get("/b.png")).toMatchObject({ status: "broken", referrers: [{ tag: "css" }] });
+		expect(run.report.brokenAnchors).toMatchObject([{ to: run.site.getUrl("/old"), fragment: "gone" }]);
+		expect(run.get("/private")).toMatchObject({ status: "skipped", reason: "robots.txt" });
 	});
 
 	it("logs in where the start address says, and shows the login nowhere", async () => {

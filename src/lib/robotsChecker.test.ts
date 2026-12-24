@@ -4,6 +4,7 @@ import type { RobotsFetch, RobotsResponse } from "../types/robots";
 
 import { describe, expect, it, vi } from "vitest";
 
+import { BrowserError } from "./pageClient";
 import { RobotsChecker } from "./robotsChecker";
 
 const SITE = "https://site.test";
@@ -116,7 +117,7 @@ describe("RobotsChecker", () => {
 	});
 
 	it.each(["\n", "\r\n", "\r"])(
-		"keeps only the first line of a request's error, since the rest can hold secret headers (line end %j)",
+		"leaves the browser's list of what it did out of an error, since the rest can hold secret headers (line end %j)",
 		async (lineEnd) => {
 			const lines = ["connect ECONNREFUSED", "Call log:", "  - authorization: Bearer abc"];
 			const fetchRobots = vi.fn(async (): Promise<RobotsResponse> => {
@@ -128,6 +129,27 @@ describe("RobotsChecker", () => {
 			});
 		},
 	);
+
+	it("blames the browser, not the site, for a failure of the browser's own, and then asks again", async () => {
+		const fetchRobots = makeFetch({ [ROBOTS]: makeResponse(200, BLOCK_ALL) });
+		fetchRobots.mockRejectedValueOnce(new BrowserError("The page crashed"));
+		const checker = new RobotsChecker(fetchRobots, { sleep: makeSleep() });
+
+		await expect(checker.check(PAGE)).rejects.toThrow("The page crashed");
+		expect(await checker.check(PAGE)).toEqual({ isAllowed: false, reason: "rule" });
+	});
+
+	it("says why without secrets, also when the error has only a code", async () => {
+		const getError = async (thrown: Error): Promise<unknown> =>
+			new RobotsChecker(() => Promise.reject(thrown), { sleep: makeSleep() }).check(PAGE);
+
+		expect(await getError(new Error("self-signed certificate; token=abc123"))).toMatchObject({
+			error: "robots.txt couldn't be read: self-signed certificate; token=<SECRET>",
+		});
+		expect(await getError(Object.assign(new Error(""), { code: "ECONNREFUSED" }))).toMatchObject({
+			error: "robots.txt couldn't be read: ECONNREFUSED",
+		});
+	});
 
 	it("uses the second try when the first one fails", async () => {
 		const fetchRobots = makeFetch({ [ROBOTS]: makeResponse(200, "User-agent: *\nAllow: /") });

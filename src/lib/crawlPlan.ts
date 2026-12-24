@@ -8,12 +8,14 @@ import type { CrawlScope } from "./crawlScope";
 import type { FoundLink, FoundLinks } from "./foundLinks";
 import type { FoundPlace, LinkEntry, LinkRecords } from "./linkRecords";
 
+import { judgeAnswer } from "./answerStatus";
 import { describeUrl } from "./checkReport";
 import { getAnswerResult, getRedirectResult, isHtmlAnswer, isHtmlType, makeResult } from "./checkResults";
 import { getUrlKey, isAssetUrl } from "./url";
 
 /** The `tag` of an address another one leads to. */
 const REDIRECT_TAG = "redirect";
+/** The scheme of mail links. */
 const MAIL_PROTOCOL = "mailto:";
 
 /** What a plan works with. */
@@ -24,7 +26,7 @@ type CrawlPlanTools = {
 	reporter: CrawlReporter;
 	logger: Logger;
 	/** Starts the check of an address that isn't opened. It must return before the check begins. */
-	startCheck: (entry: LinkEntry, isCss: boolean) => void;
+	startCheck: (entry: LinkEntry) => void;
 };
 
 type CrawlPlanOptions = Pick<CheckOptions, "depth" | "maxUrls" | "noExternal" | "checkAnchors">;
@@ -90,19 +92,26 @@ export class CrawlPlan {
 		const referrer = { from, text, tag };
 		if (url.protocol === MAIL_PROTOCOL) {
 			// The key of a web address would do the same, but only for those.
-			const [address] = url.href.split("#", 1);
+			const mailUrl = new URL(url);
+			// Only an address that is written wrong, "mailto://user:password@host", can have one.
+			mailUrl.password = "";
+			const [address] = mailUrl.href.split("#", 1);
 			const mail = this.addEntry(address, { kind: "mailto", depth, isLink: false, referrer });
-			if (mail && !mail.isCheckQueued) this.queueCheck(mail, false);
+			if (mail && !mail.isCheckQueued) this.queueCheck(mail);
 			return;
 		}
 		const isLink = kind !== "asset";
 		const isOwn = this.tools.scope.isOwnUrl(url);
-		if (isLink && isOwn && this.options.checkAnchors) this.tools.anchors.addLink(from, url, text);
 		const key = getUrlKey(url);
-		// A link to another part of the same page.
-		if (key === from) return;
-		const entry = this.addEntry(key, { kind: this.getKind(url, isLink), depth, isLink, referrer });
-		if (entry) this.planCheck(entry, isCss);
+		const isSamePage = key === from;
+		const place = { kind: this.getKind(url, isLink), depth, isLink, referrer };
+		const entry = isSamePage ? null : this.addEntry(key, place);
+		// A page there was no room for is never read, so its parts can't be looked up.
+		const isLookedUp = isSamePage || entry !== null;
+		if (isLink && isOwn && isLookedUp && this.options.checkAnchors) this.tools.anchors.addLink(from, url, text);
+		if (!entry) return;
+		if (isCss) entry.isCss = true;
+		this.planCheck(entry);
 	}
 
 	/**
@@ -144,10 +153,14 @@ export class CrawlPlan {
 	 * @param entry The address
 	 * @param answer Its answer
 	 * @param method How it was asked for
+	 * @param refusal The result of a page that robots.txt doesn't let us open: used when it won't be opened anyway. Null
+	 * when it may be
 	 */
-	public settleAnswer(entry: LinkEntry, answer: Answer, method: CheckMethod): void {
+	public settleAnswer(entry: LinkEntry, answer: Answer, method: CheckMethod, refusal: CheckResult | null = null): void {
 		if (answer.finalUrl === entry.record.url) {
-			this.settleFinal(entry, answer, method);
+			this.settleFinal(entry, answer, method, refusal);
+			// Redirects that never end can end here again.
+			if (answer.error !== null) entry.record.redirects = answer.redirects;
 			return;
 		}
 		this.settle(entry, getRedirectResult(answer, method));
@@ -156,7 +169,7 @@ export class CrawlPlan {
 		if (!target || target.isSettled || target.isPageQueued || target.isCheckQueued) return;
 		const reason = this.getSkipReason(new URL(target.record.url));
 		if (reason) this.settle(target, makeResult({ status: "skipped", reason }));
-		else this.settleFinal(target, answer, method);
+		else this.settleFinal(target, answer, method, refusal);
 	}
 
 	/**
@@ -164,14 +177,19 @@ export class CrawlPlan {
 	 * @param entry The address
 	 * @param answer Its answer
 	 * @param method How it was asked for
+	 * @param refusal The result when robots.txt doesn't let us open it, or null
 	 */
-	private settleFinal(entry: LinkEntry, answer: Answer, method: CheckMethod): void {
+	private settleFinal(entry: LinkEntry, answer: Answer, method: CheckMethod, refusal: CheckResult | null): void {
 		const result = getAnswerResult(answer, method);
 		const isOwn = this.tools.scope.isOwnUrl(new URL(entry.record.url));
 		// One that was opened and isn't read is a file to download, whatever its type says.
-		if (method === "request" && isOwn && entry.linkDepth !== null && isHtmlAnswer(answer)) {
+		if (method === "request" && isOwn && entry.linkDepth !== null && isPageAnswer(entry, answer)) {
 			if (!entry.isPageQueued && this.isWithinDepth(entry)) {
 				this.queuePage(entry);
+				return;
+			}
+			if (refusal) {
+				this.settle(entry, refusal);
 				return;
 			}
 			Object.assign(result, { kind: "page", crawl: "past-depth" });
@@ -196,14 +214,26 @@ export class CrawlPlan {
 		const problem = describeUrl({ ...record, brokenAnchors: 0 });
 		logger.debug(`[${status}] ${httpStatus ?? "-"} ${url}${problem && ` (${problem})`}`);
 		reporter.addResult({ url, status, kind, httpStatus, problem });
+		if (this.needsCssReading(entry)) this.queueCheck(entry);
+	}
+
+	/**
+	 * Check whether an address has its result but not its links: something uses it as a style sheet, and that wasn't known
+	 * when it was checked.
+	 * @param entry The address
+	 * @return True when it must be asked for again
+	 */
+	public needsCssReading({ record, isSettled, isCss, isCssRead }: LinkEntry): boolean {
+		const isWorking = record.status === "ok" || record.status === "redirect";
+		return isSettled && isCss && !isCssRead && isWorking && !isHtmlType(record.contentType);
 	}
 
 	/**
 	 * Decide what to do with an address, unless that is decided already: skip it, open it, or check it.
 	 * @param entry The address
-	 * @param isCss Whether it is used as a style sheet
 	 */
-	private planCheck(entry: LinkEntry, isCss: boolean): void {
+	private planCheck(entry: LinkEntry): void {
+		if (this.needsCssReading(entry)) this.queueCheck(entry);
 		if (entry.isPageQueued) return;
 		const { record, isSettled } = entry;
 		const url = new URL(record.url);
@@ -214,9 +244,10 @@ export class CrawlPlan {
 		}
 		// One that was checked as a file or past the depth, and is now found as a page within it, is opened after all.
 		const isUnread = record.status === "ok" && (record.crawl === null || record.crawl === "past-depth");
-		const isPage = isSettled ? isUnread && isHtmlType(record.contentType) : !isAssetUrl(url);
+		const isPageType = isHtmlType(record.contentType) || (record.kind === "page" && !record.contentType);
+		const isPage = isSettled ? isUnread && isPageType : !isAssetUrl(url);
 		if (isPage && this.isWithinDepth(entry)) this.queuePage(entry);
-		else if (!entry.isCheckQueued && !isSettled) this.queueCheck(entry, isCss);
+		else if (!entry.isCheckQueued && !isSettled) this.queueCheck(entry);
 	}
 
 	/** Let a page wait for its level. */
@@ -229,9 +260,9 @@ export class CrawlPlan {
 	}
 
 	/** Let an address be checked without opening it. */
-	private queueCheck(entry: LinkEntry, isCss: boolean): void {
+	private queueCheck(entry: LinkEntry): void {
 		entry.isCheckQueued = true;
-		this.tools.startCheck(entry, isCss);
+		this.tools.startCheck(entry);
 	}
 
 	/** Get what an address is, as far as it can tell. */
@@ -252,4 +283,15 @@ export class CrawlPlan {
 		const isOwn = this.tools.scope.isOwnUrl(new URL(record.url));
 		return isOwn && linkDepth !== null && linkDepth <= (this.options.depth ?? Infinity);
 	}
+}
+
+/**
+ * Check whether an answer is that of a page. One that doesn't say what it is counts as one when its address looks like a
+ * page: Chrome finds out.
+ * @param entry The address that answered
+ * @param answer Its answer
+ * @return True when Chrome should open it
+ */
+export function isPageAnswer({ record }: LinkEntry, answer: Answer): boolean {
+	return isHtmlAnswer(answer) || (record.kind === "page" && !answer.contentType && judgeAnswer(answer).status === "ok");
 }
