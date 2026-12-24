@@ -228,7 +228,7 @@ its `error`. What the review changes in S1-07a stays. It is about 3,000 added li
 ## Known limits
 
 - A site whose certificate chain is incomplete opens in Chrome, which fetches the rest, but its files count as broken.
-- `https` requests outside pages were tried by hand only, with a self-signed certificate: a test would need a private key.
+- `https` requests outside pages were tried by hand only, with a self-signed certificate: a test needs a private key.
 - Digest logins work for pages, not for files: those are then `blocked`.
 - `--cookie` values are set for the start addresses' own hosts: not for the one with `www.` that they may lead to.
 - Style sheets are read as UTF-8. S1-09 has a `charset` module that could help here.
