@@ -17,12 +17,12 @@ under "Changes to the API".
 ## Two pull requests
 
 The whole part is about 6,500 added lines, over the limit of 6,000, so it is split. Both halves were written and tested
-together.
+together, with the servers taken out of the first one again.
 
 | | What | State |
 |---|---|---|
-| S1-11a | The jobs, without any connection: the API's types, and the rows with "a" under "Design" | In the first pull request |
-| S1-11b | The two servers, the API and the page: the rows with "b", and the end-to-end tests | Written; its pull request follows once the first is merged. The command `webspider gui` goes into it, once S1-08 is merged |
+| S1-11a | The jobs, without any connection: the API's types, and the rows with "a" under "Design" | Merged (PR #12) |
+| S1-11b | The two servers, the API and the page: the rows with "b", and the end-to-end tests | In the second pull request, with the command `webspider gui` |
 
 ## Two origins
 
@@ -248,10 +248,33 @@ Every reply that isn't a success is an `AppErrorReply`. `message` is written for
   'script'`). Put text on the page with `textContent`.
 - **Everything in a result is hostile text.** Links to crawled addresses go through `getSafeHref`, with
   `target="_blank"` and `rel="noopener noreferrer"`. So do the ones in `links`.
-- The files: `gui/index.html` at `/`, `gui/app.css` and `gui/app.js` under their own names, and `assets/` at
-  `/assets/<name>`. Nothing else is served. Until `gui/index.html` exists, the server has a small page of its own.
+- Only the page's own files are served: "The page's files" below.
 - Don't keep start addresses in `localStorage` before taking out user names and passwords, nor the secret settings at
   all.
+
+### The page's files (S1-12)
+
+**S1-12 adds three source files, and nothing else is needed to plug the page in.** `npm run build` finds them:
+
+| Source, by S1-12 | Built by `scripts/bundles.ts` | Served at |
+|---|---|---|
+| `src/app/index.html` | `bin/app/index.html`, copied as it is | `/` |
+| `src/app/app.ts`, with whatever it imports | `bin/app/app.js`, one file | `/app.js` |
+| `src/app/app.css`, with whatever it `@import`s | `bin/app/app.css`, one file | `/app.css` |
+| `assets/*.svg`, `*.png`, `*.ico`, which are there already | `bin/app/assets/`, copied | `/assets/<name>`, and `/favicon.ico` |
+
+- **All three must exist.** `index.html` names the built ones: `<link rel="stylesheet" href="/app.css">` and
+  `<script src="/app.js" defer></script>`. In the CSS, a picture is `url("/assets/<name>")`.
+- `app.js` is a plain script for browsers (not a module). It may import what has no Node code, such as
+  `src/types/app.ts`, `src/lib/format.ts` and `src/lib/optionLimits.ts`; the build fails when something needs Node.
+- Other modules, and their tests, go beside them in `src/app/`. They aren't served by themselves.
+- **Until `src/app/index.html` exists,** the build takes a small page from `test/fixtures/appPage/` instead, which only
+  connects and says how many jobs there are. S1-12 removes that choice, the constant `PAGE_SOURCE` in
+  `scripts/bundles.ts`, and leaves the fixture: the server's own end-to-end tests use it.
+- **To try it:** `npm run build`, then `node bin/webspider.js gui`. The page is read once, when the app starts.
+- **In S1-12's end-to-end tests:** `startTestApp(outputDir, { pageDir: BUILT_PAGE_DIR })` from
+  `test/fixtures/appClient.ts` serves the page that was built before the tests.
+- **S1-13** gives `startAppServer` the same folder, `bin/app`, as `pageDir`.
 
 ### Changes to the API
 
