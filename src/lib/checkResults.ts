@@ -3,10 +3,9 @@ import type { CheckedUrl, CheckMethod, UrlKind } from "../types/report";
 import type { RobotsDecision } from "../types/robots";
 
 import { judgeAnswer } from "./answerStatus";
+import { isHtmlType } from "./contentTypes";
 import { isNoindex } from "./pageIndexing";
 
-/** What is read for links. */
-const HTML_TYPES: ReadonlySet<string> = new Set(["text/html", "application/xhtml+xml"]);
 /** The header that can keep a page out of search engines. */
 const ROBOTS_HEADER = "x-robots-tag";
 
@@ -100,15 +99,6 @@ export function getAnswerResult(answer: Answer, method: CheckMethod): CheckResul
 		size: Number.isSafeInteger(size) ? size : null,
 		noindex: isNoindex(headers[ROBOTS_HEADER] ?? ""),
 	});
-}
-
-/**
- * Check whether a content type is that of a page whose links can be read.
- * @param contentType The type, in lower case without parameters
- * @return True for HTML
- */
-export function isHtmlType(contentType: string): boolean {
-	return HTML_TYPES.has(contentType);
 }
 
 /**

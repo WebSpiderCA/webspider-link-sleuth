@@ -35,7 +35,8 @@ type FakePage = {
 	to?: string;
 	/** Its text, when it is a style sheet. Given only to who asks for it. */
 	css?: string;
-	status?: number;
+	/** Null for no answer. */
+	status?: number | null;
 	type?: string;
 	/** How long it takes, in milliseconds. */
 	ms?: number;
@@ -79,7 +80,13 @@ async function answer(method: string, url: URL, isRead = false): Promise<Record<
 		if (!page.to) {
 			const { status = 200, type = "text/html" } = page;
 			const result = { finalUrl: key, status, contentType: type, headers: {}, redirects, durationMs: 1 };
-			return { ...result, error: null, failure: null, content: isRead ? (page.css ?? null) : null, hasFragment };
+			return {
+				...result,
+				error: status === null ? "No" : null,
+				failure: null,
+				content: isRead ? (page.css ?? null) : null,
+				hasFragment,
+			};
 		}
 		redirects.push({ url: key, status: 301 });
 		hasFragment ||= page.to.includes("#");
@@ -122,6 +129,8 @@ async function crawl(options: Partial<CheckOptions> = {}): Promise<{
 	findings: CrawlFindings;
 	/** Get an address's record. */
 	get: (path: string) => CheckedUrl | undefined;
+	/** The address of each result, as they were told. */
+	results: string[];
 }> {
 	vi.mocked(readPage).mockImplementation(async (_page, load): Promise<PageReading> => {
 		const { links = [], files = [], sheets = [] } = pages[load.finalUrl.replace(SITE, "")] ?? {};
@@ -156,15 +165,18 @@ async function crawl(options: Partial<CheckOptions> = {}): Promise<{
 		checkAnchors: true,
 		...options,
 	} as unknown as CheckOptions;
+	const results: string[] = [];
 	const tools = {
 		session: makeSession(),
 		scope: parseCrawlScope(settings),
 		mailChecker: new MailChecker(),
-		reporter: new CrawlReporter(LOGGER),
+		reporter: new CrawlReporter(LOGGER, (event) => {
+			if (event.type === "result") results.push(event.url);
+		}),
 		logger: LOGGER,
 	};
 	const findings = await new SiteChecker(tools, settings).runCrawl();
-	return { findings, get: (path) => findings.urls.find(({ url }) => url === toUrl(path)) };
+	return { findings, results, get: (path) => findings.urls.find(({ url }) => url === toUrl(path)) };
 }
 
 describe("SiteChecker", () => {
@@ -329,22 +341,25 @@ describe("SiteChecker", () => {
 	it("shows a robots.txt that can't be read, and calls a site broken that isn't there", async () => {
 		const reason = "unreachable" as const;
 		const robots: RobotsDecision = { isAllowed: false, reason, status: null, error: "robots.txt: refused" };
-		// These seem gone until a page, a file or a page that Chrome can't open answers there.
-		const others = ["https://1.site.test/1", "https://2.site.test/1", "https://3.site.test/1"];
+		// These seem gone until a page, a file, a page that Chrome can't open or a redirect to nowhere answers there.
+		const others = ["https://1.site.test/1", "https://2.site.test/1", "https://3.site.test/1", "https://4.site.test/1"];
 		pages = {
 			"/": {
 				links: ["/a", "/b", "https://gone.site.test/", "/old", "/busy"].concat(others),
-				files: [`${others[1]}.png`],
+				files: [`${others[1]}.png`, `${others[3]}.zip`, "https://gone.site.test/a.png"],
 			},
 			"/a": { robots: { isAllowed: false, reason, status: 503, error: "robots.txt: HTTP 503" } },
 			"/b": { robots },
 			"https://gone.site.test/": { robots },
+			"https://gone.site.test/a.png": { status: null },
 			"/old": { to: `${others[0]}/2`, ms: 30 },
 			[`${others[1]}.png`]: { type: "image/png", ms: 30 },
 			"/busy": { error: "Timeout", to: `${others[2]}/2`, ms: 30 },
+			[`${others[3]}.zip`]: { to: "https://dead.test/", ms: 30 },
+			"https://dead.test/": { status: null },
 		};
 		for (const other of others) pages[other] = pages[`${other}/2`] = { robots };
-		const { get } = await crawl({ sameDomain: true });
+		const { get, results } = await crawl({ sameDomain: true });
 
 		expect(get("/a")).toMatchObject({ status: "skipped", reason: "robots-unreachable", error: "robots.txt: HTTP 503" });
 		for (const path of ["/b", ...others]) {
@@ -355,6 +370,9 @@ describe("SiteChecker", () => {
 			});
 		}
 		expect(get("https://gone.site.test/")).toMatchObject({ status: "broken", error: "robots.txt: refused" });
+		// Told once, and the others once more when they turn out to be there.
+		expect(results.filter((url) => url === "https://gone.site.test/")).toHaveLength(1);
+		expect(others.map((other) => results.filter((url) => url === other).length)).toEqual([2, 2, 2, 2]);
 	});
 
 	it("looks up parts of pages only when asked, and only on pages it read", async () => {
@@ -492,6 +510,19 @@ describe("SiteChecker", () => {
 		expect(get("/theme.css")).toMatchObject({ status: "redirect", finalUrl: toUrl("/real.css") });
 		expect(get("/real.css")).toMatchObject({ status: "ok", kind: "asset" });
 		expect(get("/a.png")).toMatchObject({ status: "ok", referrers: [{ from: toUrl("/real.css") }] });
+	});
+
+	it("keeps where Chrome was led when a request for the same address isn't redirected", async () => {
+		pages = {
+			"/": { links: ["/odd"], sheets: ["/odd"] },
+			"/odd": { onRequest: () => void (pages["/odd"].to = requests.at(-1) === "OPEN /odd" ? "/real.css" : "") },
+			"/real.css": { type: "text/css" },
+		};
+		const { get } = await crawl();
+
+		expect(requests).toContain("GET /odd");
+		expect(get("/odd")).toMatchObject({ status: "redirect", finalUrl: toUrl("/real.css"), crawl: null });
+		expect(get("/real.css")).toMatchObject({ status: "ok", kind: "asset" });
 	});
 
 	it("says that a page is unread when Chrome can't open it, also without a type", async () => {

@@ -247,6 +247,9 @@ addresses. No file was downloaded.
 - For a site with an incomplete certificate chain: a cookie set on the way there by a step that Node asked for, such as
   the site's own http address, isn't sent. Cookies of the site itself stay in the browser. A body that breaks off is noticed only when the site
   gives its length and doesn't compress it.
+- An archive that is sent with `Content-Encoding: gzip`, such as a `.tgz`, comes from Chrome with that compression undone.
+  A mirror of a site with an incomplete chain then says that it couldn't be saved, or, when the site doesn't tell its
+  length, saves what is in it.
 - That Chrome finds a missing certificate can't be tested here: it would need an authority the computer trusts. The
   tests use one made for the test, and a Chrome that takes any certificate.
 - Digest logins work for pages, not for files: those are then `blocked`.
@@ -315,6 +318,15 @@ Fix check 2 (no ROGUE line, every command allowed): two defects, both fixed.
   cause was wider: all pages of a site that answers everything but `robots.txt` were broken, and the report didn't say
   that it was partial. Now an origin that has answered any request isn't gone.
 - N1: a style sheet read again that is now redirected lost the redirect and the address it leads to.
+
+Fix check 3 (no ROGUE line, every command allowed): three defects, all fixed.
+- N1: each origin that answered gave every address that still seemed gone the same result again, with its event.
+- N2: a style sheet read again that isn't redirected this time lost where Chrome had been led, and counted as a page past
+  the depth.
+- An origin that only answered with a redirect to nowhere still counted as gone.
+
+With it, S1-10 (PR #10) was merged into this branch: `isHtmlType` is now the one in `contentTypes.ts`, and a mirror of a
+site with an incomplete certificate chain has an end-to-end test.
 
 ## Defects in the prototype
 

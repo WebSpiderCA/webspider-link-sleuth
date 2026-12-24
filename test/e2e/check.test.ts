@@ -16,6 +16,7 @@ import { CheckProcessor } from "../../src/lib/checkProcessor";
 import { makeTestAuthority } from "../fixtures/certificates";
 import { makeCheckOptions } from "../fixtures/checkOptions";
 import { startFixtureSite } from "../fixtures/fixtureSite";
+import { listFiles, runMirror } from "../fixtures/mirrorRun";
 import { addSamplePages, makePage } from "../fixtures/sampleSite";
 
 /** The certificates that this computer trusts. */
@@ -509,7 +510,18 @@ describe("a link check whose browser stops", () => {
 	});
 });
 
-describe("a link check of sites that don't send every certificate", () => {
+/**
+ * Let Chrome take any certificate until the spy is restored. It would fetch a missing one, but not for an authority made
+ * up here. What is still broken then never got as far as the browser.
+ */
+function acceptCertificates(): { mockRestore: () => void } {
+	const launch = BrowserClient.prototype.launch;
+	return vi.spyOn(BrowserClient.prototype, "launch").mockImplementation(function (this: BrowserClient, options) {
+		return launch.call(this, { ...options, ignoreHttpsErrors: true });
+	});
+}
+
+describe("a crawl of sites that don't send every certificate", () => {
 	it("calls broken only what the browser warns about, for the site itself and for others", async () => {
 		const authority = makeTestAuthority();
 		trusted.certs.push(authority.rootCert);
@@ -522,12 +534,7 @@ describe("a link check of sites that don't send every certificate", () => {
 		sites.push(...Object.values(others));
 		for (const other of Object.values(others)) other.add("/", { body: "Fine", type: "text/plain" });
 		const otherUrls = Object.values(others).map((other) => other.getOtherSiteUrl("/"));
-		const launch = BrowserClient.prototype.launch;
-		// Chrome would fetch the missing certificate, but not for an authority made up here. So this one takes any: what is
-		// still broken then never got as far as the browser.
-		const spy = vi.spyOn(BrowserClient.prototype, "launch").mockImplementation(function (this: BrowserClient, options) {
-			return launch.call(this, { ...options, ignoreHttpsErrors: true });
-		});
+		const spy = acceptCertificates();
 		const run = await check(
 			(site) => {
 				const files = `<link rel="stylesheet" href="/old.css"><a href="/a.zip">Zip</a><a href="/gone.pdf">Gone</a>`;
@@ -562,5 +569,28 @@ describe("a link check of sites that don't send every certificate", () => {
 			["broken", expect.stringContaining("does not match certificate's altnames")],
 		]);
 		for (const other of [others.ended, others.selfSigned, others.misnamed]) expect(other.getRequests()).toEqual([]);
+	});
+
+	it("mirrors such a site too, and keeps to its robots.txt", async () => {
+		const authority = makeTestAuthority();
+		trusted.certs.push(authority.rootCert);
+		const site = await startFixtureSite(authority.makeSite({ issuer: "middle" }));
+		sites.push(site);
+		const video = Buffer.alloc(300_000, "video");
+		site.add("/robots.txt", { body: "User-agent: *\nDisallow: /private", type: "text/plain" });
+		site.add("/", makeLinks("/next", "/private", "/video.mp4"));
+		site.add("/next", makePage("Next", ""));
+		site.add("/private", makePage("Private", ""));
+		site.add("/video.mp4", { body: video, type: "video/mp4" });
+		const target = mkdtempSync(join(folder, "mirror-"));
+		const spy = acceptCertificates();
+		await runMirror(site.getUrl("/"), target);
+		spy.mockRestore();
+		const files = await listFiles(target);
+		const saved = files.find((path) => path.endsWith("/video.mp4"));
+
+		expect(saved && readFileSync(join(target, saved)).equals(video)).toBe(true);
+		expect(files.some((path) => path.includes("next"))).toBe(true);
+		expect(site.getRequests("/private")).toEqual([]);
 	});
 });

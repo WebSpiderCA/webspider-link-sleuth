@@ -4,6 +4,7 @@ import type { SiteAnswer, SiteClient } from "./siteClient";
 
 import { findChallenge, judgeAnswer } from "./answerStatus";
 import { decodeText } from "./charset";
+import { isCssType, isHtmlType } from "./contentTypes";
 import { formatBytes } from "./format";
 import { readBytes } from "./httpClient";
 import { getUrlKey } from "./url";
@@ -17,11 +18,6 @@ const HTTP_TOO_MANY_REQUESTS = 429;
 
 /** The most of a style sheet to read. Even those of large frameworks have less than one of these. */
 const MAX_CSS_BYTES = 10 * 1024 * 1024;
-/** What a style sheet's answer says it is, and its `content-type` header as written. */
-const CSS_TYPE = "text/css";
-const CSS_TYPE_PATTERN = /^text\/css\s*(?:;|$)/i;
-/** A style sheet's address that answers with a page, such as "not found" with status 200, has no CSS in it. */
-const HTML_TYPE_PATTERN = /^(?:text\/html|application\/xhtml\+xml)/i;
 
 /** What came of an address, and its text when it is a style sheet. */
 type LinkAnswer = SiteAnswer<string>;
@@ -58,11 +54,11 @@ export class LinkChecker {
 		if (isCss) return this.readCss(url);
 		const timeoutMs = Math.min(HEAD_TIMEOUT_MS, this.timeoutMs);
 		const answer = await this.client.request<string>(url, { method: "HEAD", timeoutMs });
-		if (answer.contentType === CSS_TYPE && judgeAnswer(answer).status === "ok") return this.readCss(url);
+		if (isCssType(answer.contentType) && judgeAnswer(answer).status === "ok") return this.readCss(url);
 		if (isFinal(answer)) return answer;
 		// HEAD may not have said that it is a style sheet.
 		const read = async (got: HttpAnswer): Promise<string | null> =>
-			CSS_TYPE_PATTERN.test(got.headers["content-type"] ?? "") ? this.readCssText(url, got) : null;
+			isCssType(got.headers["content-type"] ?? "") ? this.readCssText(url, got) : null;
 		return this.client.request<string | null>(url, { method: "GET", read });
 	}
 
@@ -93,8 +89,9 @@ export class LinkChecker {
 	 */
 	private async readCssText(url: URL, { status, headers, openBody }: HttpAnswer): Promise<string> {
 		const contentType = headers["content-type"] ?? "";
-		// A redirect ends here when it leads to an app. Chrome doesn't give the body of one.
-		if (status >= HTTP_REDIRECT_MIN || HTML_TYPE_PATTERN.test(contentType)) return "";
+		// A redirect ends here when it leads to an app. Chrome doesn't give the body of one. And a page, such as "not
+		// found" with status 200, has no CSS in it.
+		if (status >= HTTP_REDIRECT_MIN || isHtmlType(contentType)) return "";
 		const bytes = await readBytes(openBody(), MAX_CSS_BYTES, this.timeoutMs);
 		if (bytes.length > MAX_CSS_BYTES) {
 			const limit = formatBytes(MAX_CSS_BYTES);

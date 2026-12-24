@@ -10,7 +10,8 @@ import type { FoundPlace, LinkEntry, LinkRecords } from "./linkRecords";
 
 import { judgeAnswer } from "./answerStatus";
 import { describeUrl } from "./checkReport";
-import { getAnswerResult, getRedirectResult, isHtmlAnswer, isHtmlType, makeResult } from "./checkResults";
+import { getAnswerResult, getRedirectResult, isHtmlAnswer, makeResult } from "./checkResults";
+import { isHtmlType } from "./contentTypes";
 import { getUrlKey, isAssetUrl } from "./url";
 
 /** The `tag` of an address another one leads to. */

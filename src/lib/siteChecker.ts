@@ -229,7 +229,7 @@ export class SiteChecker {
 		const answer = await this.linkChecker.confirm(new URL(entry.record.url));
 		// Chrome's own words, as for other pages.
 		if (answer.status === null) answer.error = error;
-		else this.addAnswered(answer);
+		this.addAnswered(answer);
 		if (answer.finalUrl === entry.record.url && isPageAnswer(entry, answer)) {
 			const result = getAnswerResult(answer, "request");
 			this.plan.settle(entry, { ...result, kind: "page", crawl: "failed", crawlError: error });
@@ -261,14 +261,14 @@ export class SiteChecker {
 			}
 		}
 		const answer = await this.linkChecker.check(url, isCss);
-		if (answer.status !== null) this.addAnswered(answer);
+		this.addAnswered(answer);
 		const refusal = await this.findRefusal(entry, answer);
 		// It was found as a page to open meanwhile, or another address led to it.
 		if (!isReadAgain && (entry.isPageQueued || entry.isSettled)) return;
 		entry.isCssRead ||= answer.content !== null;
-		// One that is read again has its result, which may be Chrome's: only a failure or another way there is news.
-		const isSameEnd = answer.finalUrl === (record.finalUrl ?? record.url);
-		if (!isReadAgain || !isSameEnd || judgeAnswer(answer).status !== "ok") {
+		// One that is read again has its result, which may be Chrome's: only a failure or a new address it leads to is news.
+		const isKnownEnd = answer.finalUrl === record.url || answer.finalUrl === record.finalUrl;
+		if (!isReadAgain || !isKnownEnd || judgeAnswer(answer).status !== "ok") {
 			this.addRedirect(entry, answer);
 			this.plan.settleAnswer(entry, answer, "request", refusal);
 		}
@@ -288,17 +288,20 @@ export class SiteChecker {
 	}
 
 	/**
-	 * Note that an address and those that led to it have answered. What counted as broken because its origin seemed to be
-	 * gone gets its result anew.
-	 * @param answer Its answer
+	 * Note which addresses have answered: those that led on, and the last one unless it gave no answer. What counted as
+	 * broken because its origin seemed to be gone gets its result anew.
+	 * @param answer The last answer
 	 */
-	private addAnswered({ finalUrl, redirects }: Pick<Answer, "finalUrl" | "redirects">): void {
-		for (const address of [finalUrl, ...redirects.map(({ url }) => url)]) {
+	private addAnswered({ finalUrl, redirects, status }: Pick<Answer, "finalUrl" | "redirects" | "status">): void {
+		const addresses = redirects.map(({ url }) => url);
+		if (status !== null) addresses.push(finalUrl);
+		for (const address of addresses) {
 			const { origin } = new URL(address);
 			if (this.answeredOrigins.has(origin)) continue;
 			this.answeredOrigins.add(origin);
-			const waiting = this.unanswered;
-			this.unanswered = [];
+			const isThere = ({ entry }: { entry: LinkEntry }): boolean => new URL(entry.record.url).origin === origin;
+			const waiting = this.unanswered.filter(isThere);
+			this.unanswered = this.unanswered.filter((refused) => !isThere(refused));
 			for (const { entry, decision } of waiting) this.settleRefused(entry, decision);
 		}
 	}
