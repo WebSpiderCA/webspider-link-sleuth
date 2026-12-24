@@ -99,8 +99,9 @@ export function getCheckVerdict(result: CheckResult): Verdict {
 		const soFar = isPartial ? " so far" : "";
 		return { text: `${countThings(count, "link needs", "links need")} repair${soFar}.`, tone: "bad" };
 	}
-	// Nothing was looked at, so nothing can be said about the links.
-	if (summary.ok + summary.redirect === 0) return { text: "No page could be checked.", tone: "warn" };
+	// No page was read, so nothing can be said about the links. A start page that is a file, such as a PDF, has none.
+	const hasReadNothing = summary.pagesCrawled + summary.assetsChecked === 0;
+	if (hasReadNothing || summary.ok + summary.redirect === 0) return { text: "No page could be checked.", tone: "warn" };
 	if (isPartial) return { text: "No broken links found, but not everything could be checked.", tone: "warn" };
 	if (summary.blocked) {
 		return { text: "No broken links found. Some links couldn't be checked.", tone: "warn" };

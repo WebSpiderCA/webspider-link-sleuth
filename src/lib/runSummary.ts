@@ -1,6 +1,6 @@
 import type { RunSummary } from "../types/commandLine";
 import type { MirrorOutcome, MirrorSummary } from "../types/mirror";
-import type { CheckSummary, StopReason } from "../types/report";
+import type { CheckReport, CheckSummary, StopReason } from "../types/report";
 import type { CheckOutcome } from "./checkProcessor";
 
 import { dirname } from "node:path";
@@ -29,6 +29,7 @@ type Count = readonly [count: number, name: string, plural?: string];
 export function getCheckSummary({ report, files }: CheckOutcome, failOnBroken: boolean): RunSummary {
 	const { summary, startUrls, durationMs, stopReason } = report;
 	const isBroken = failOnBroken && hasBrokenLinks(summary);
+	const isEmpty = hasReadNothing(report);
 	return {
 		lines: renderRows(`${stopReason ? "Check ended early" : "Check done"} after ${formatDuration(durationMs)}`, [
 			["Start", describeStart(startUrls)],
@@ -45,6 +46,7 @@ export function getCheckSummary({ report, files }: CheckOutcome, failOnBroken: b
 					]),
 			],
 			["Pages", `${summary.pagesCrawled} read`],
+			["Note", isEmpty ? "No page could be read, so the site's links weren't checked." : null],
 			[
 				"Also",
 				joinCounts([
@@ -57,7 +59,8 @@ export function getCheckSummary({ report, files }: CheckOutcome, failOnBroken: b
 			["JSON", files.json],
 		]),
 		json: { mode: report.mode, startUrls, stopReason, summary, output: dirname(files.json), files },
-		exitCode: getStopCode(stopReason) ?? (isBroken ? EXIT_CODES.brokenLinks : EXIT_CODES.ok),
+		exitCode:
+			getStopCode(stopReason) ?? (isBroken ? EXIT_CODES.brokenLinks : isEmpty ? EXIT_CODES.failed : EXIT_CODES.ok),
 	};
 }
 
@@ -116,6 +119,15 @@ export function renderSummaryJson(json: object): string {
 /** Check whether a check found something to repair, or couldn't look for it. A blocked link may well work. */
 function hasBrokenLinks({ broken, brokenAnchors, invalidLinks, pagesUnread }: CheckSummary): boolean {
 	return broken + brokenAnchors + invalidLinks + pagesUnread > 0;
+}
+
+/**
+ * Check whether a check read no page, whatever the reason. It can say nothing about the site's links then.
+ * @param report The check's report
+ * @return True when it read none. False also when a start address is a file that works, such as a PDF: it has no links
+ */
+function hasReadNothing({ summary, urls }: CheckReport): boolean {
+	return summary.pagesCrawled === 0 && !urls.some(({ status, kind }) => status === "ok" && kind === "asset");
 }
 
 /** Say what a user should know about a mirror besides its numbers. */

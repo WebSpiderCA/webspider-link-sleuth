@@ -54,6 +54,13 @@ describe("getCheckVerdict", () => {
 		expect(getCheckVerdict(makeCheckResult({ blocked: broken })).tone).toBe("warn");
 		expect(getCheckVerdict(makeCheckResult({}, { ok: 0 })).text).toBe("No page could be checked.");
 	});
+
+	it("says that no page was read, but not of a file that works", () => {
+		const none = { ok: 1, redirect: 1, pagesCrawled: 0, assetsChecked: 0 };
+		expect(getCheckVerdict(makeCheckResult({}, none)).text).toBe("No page could be checked.");
+		expect(getCheckVerdict(makeCheckResult({ partialReasons: ["Why."] }, none)).text).toBe("No page could be checked.");
+		expect(getCheckVerdict(makeCheckResult({}, { ...none, assetsChecked: 1 })).text).toBe("No broken links found.");
+	});
 });
 
 describe("getMirrorVerdict", () => {
