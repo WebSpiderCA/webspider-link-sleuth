@@ -10,13 +10,7 @@ const ADDRESS = "http://127.0.0.1:5000/#start=";
 
 /** A keyboard that a test presses Enter on. */
 class FakeInput extends EventEmitter {
-	public isTTY: boolean;
 	public pause = vi.fn();
-
-	public constructor(isTTY: boolean) {
-		super();
-		this.isTTY = isTTY;
-	}
 
 	/** Press Enter, and let what it starts begin. */
 	public async pressEnter(): Promise<void> {
@@ -36,7 +30,7 @@ beforeEach(() => {
 });
 
 /** Make a terminal, with an app whose addresses are numbered. */
-function makeTerminal(input: FakeInput): AppTerminal {
+function makeTerminal(input: FakeInput | null): AppTerminal {
 	let count = 0;
 	const app: Pick<RunningApp, "createStartAddress" | "openInBrowser"> = {
 		createStartAddress: () => ADDRESS + ++count,
@@ -47,13 +41,13 @@ function makeTerminal(input: FakeInput): AppTerminal {
 	return new AppTerminal(app, {
 		logger,
 		printAddress: (address) => addresses.push(address),
-		input: input as unknown as NodeJS.ReadStream,
+		input: input as unknown as NodeJS.ReadStream | null,
 	});
 }
 
 describe("AppTerminal", () => {
 	it("opens the app without showing its address", async () => {
-		await makeTerminal(new FakeInput(true)).start(true);
+		await makeTerminal(new FakeInput()).start(true);
 
 		expect(openInBrowser).toHaveBeenCalledOnce();
 		expect(addresses).toEqual([]);
@@ -63,7 +57,7 @@ describe("AppTerminal", () => {
 
 	it("shows the address when the browser can't be opened, and says what it is", async () => {
 		openInBrowser.mockRejectedValue(new Error("No browser."));
-		await makeTerminal(new FakeInput(false)).start(true);
+		await makeTerminal(null).start(true);
 
 		expect(addresses).toEqual([`${ADDRESS}1`]);
 		expect(messages).toContain("WARN: Your browser can't be opened: No browser.");
@@ -73,7 +67,7 @@ describe("AppTerminal", () => {
 	});
 
 	it("only shows the address when asked to", async () => {
-		await makeTerminal(new FakeInput(false)).start(false);
+		await makeTerminal(null).start(false);
 
 		expect(openInBrowser).not.toHaveBeenCalled();
 		expect(addresses).toEqual([`${ADDRESS}1`]);
@@ -81,7 +75,7 @@ describe("AppTerminal", () => {
 	});
 
 	it("opens the app again on Enter, one at a time, until it is stopped", async () => {
-		const input = new FakeInput(true);
+		const input = new FakeInput();
 		const terminal = makeTerminal(input);
 		await terminal.start(false);
 		let finish = (): void => {};

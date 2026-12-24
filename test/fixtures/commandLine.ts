@@ -49,6 +49,8 @@ type RunningProgram = {
 	result: Promise<ProgramResult>;
 	/** Wait until it has written a text to stderr. It rejects when the program ends without it. */
 	waitForText: (text: string) => Promise<void>;
+	/** Get what it has written to stdout so far. */
+	getStdout: () => string;
 };
 
 /** A program that runs in a terminal. */
@@ -82,14 +84,16 @@ export async function runProgram(
  * @param args The command line. Nothing in it may have a quote
  * @param cwd The folder to start it in, where it also keeps its temporary files
  * @param env Variables it gets besides this program's own
+ * @param programPath The program, when it isn't the one in `bin/`
  * @return The program
  */
 export function startInTerminal(
 	args: readonly string[],
 	cwd: string,
 	env: Record<string, string> = {},
+	programPath = PROGRAM_PATH,
 ): TerminalProgram {
-	const programArgs = [PROGRAM_PATH, ...args];
+	const programArgs = [programPath, ...args];
 	if (process.platform !== "win32") {
 		const child = spawn(process.execPath, programArgs, { cwd, env: { ...getEnv(cwd), ...env } });
 		return { ...watchProgram(child), pressCtrlC: () => void child.kill("SIGINT") };
@@ -132,5 +136,5 @@ function watchProgram(child: ChildProcess): RunningProgram {
 			child.once("close", () => reject(new Error(`It ended without writing "${text}": ${stdout}${stderr}`)));
 			look();
 		});
-	return { result, waitForText };
+	return { result, waitForText, getStdout: () => stdout };
 }

@@ -261,12 +261,34 @@ describe("the app", () => {
 		const results = await page.evaluate(attack, { address, secret, body, ownAddress: reportAddress });
 		expect(results).toEqual(results.map(() => "refused"));
 
-		// Neither side sees the other's cookies.
-		await page.evaluate(() => (document.cookie = "big=1; path=/"));
+		// Neither side sees the other's cookies, also not when they are meant for every name on this computer.
+		await page.evaluate(() => {
+			for (const scope of ["", "; domain=localhost", "; domain=.localhost"]) document.cookie = `big=1; path=/${scope}`;
+		});
 		const other = await page.context().newPage();
-		await other.goto(address);
-		expect(await other.evaluate(() => document.cookie)).toBe("");
+		for (const target of [address, reportAddress]) {
+			await other.goto(target);
+			expect(await other.evaluate(() => document.cookie)).toBe("");
+		}
 		expect((await app.read<{ jobs: unknown[] }>("/api/jobs")).jobs).toHaveLength(2);
+	});
+
+	it("shows a result to nobody who has its address but the user", async () => {
+		const { id } = await app.startJob(makeJob("mirror", "/"));
+		const copy = await open((await app.waitForEnd(id)).job.links?.main ?? "");
+		const picture = await copy.evaluate(() => document.querySelector("img")?.src ?? "");
+		site.add("/thief", makePage("Thief", ""));
+
+		const thief = await open(site.getUrl("/thief"));
+		const load = (url: string): Promise<string> =>
+			new Promise((resolve) => {
+				const image = new Image();
+				image.onload = () => resolve("loaded");
+				image.onerror = () => resolve("refused");
+				image.src = url;
+			});
+		expect(await copy.evaluate(load, picture)).toBe("loaded");
+		expect(await thief.evaluate(load, picture)).toBe("refused");
 	});
 
 	it("shows a second mirror into the same folder in place of the first", async () => {

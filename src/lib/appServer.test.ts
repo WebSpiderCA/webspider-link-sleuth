@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ask, startTestApp } from "../../test/fixtures/appClient";
 import { FakeJobs } from "../../test/fixtures/fakeJobs";
+import { StartPage } from "./startPage";
 
 // These attack the server over a connection. A real Chrome does it from another website in test/e2e/app.test.ts.
 
@@ -36,6 +37,7 @@ beforeEach(async () => {
 afterEach(async () => {
 	await app.getApp().stop();
 	await rm(dir, { recursive: true, force: true });
+	vi.restoreAllMocks();
 });
 
 /** Send a job as the page does, with some headers changed, and get the status and the error's code. */
@@ -153,10 +155,29 @@ describe("the app's server", () => {
 		expect(work.getRuns()).toHaveLength(0);
 	});
 
-	it("doesn't wait for a body that never comes", { timeout: 30_000 }, async () => {
-		const { reply, durationMs } = await talk(`${makeCommandHead("Content-Length: 100")}{`);
-		expect(reply).toMatch(/^HTTP\/1\.1 408 /);
-		expect(durationMs).toBeLessThan(20_000);
+	it("doesn't wait for a request that never comes, or only in part", { timeout: 30_000 }, async () => {
+		const [body, headers, nothing] = await Promise.all([
+			talk(`${makeCommandHead("Content-Length: 100")}{`),
+			talk("GET / HTTP/1.1\r\nHost: 127"),
+			talk(""),
+		]);
+		for (const { reply } of [body, headers]) expect(reply).toMatch(/^HTTP\/1\.1 408 /);
+		for (const { durationMs } of [body, headers, nothing]) expect(durationMs).toBeLessThan(20_000);
+	});
+
+	it("keeps no connection open for a request that it refuses", async () => {
+		const { host } = new URL(app.getApp().address);
+		const refused = [
+			`Host: ${host}\r\nOrigin: http://evil.test`,
+			"Host: evil.test",
+			`Host: ${host}\r\nX: ${"x".repeat(20_000)}`,
+		];
+		for (const headers of refused) {
+			const { reply, durationMs } = await talk(`GET /api/jobs HTTP/1.1\r\n${headers}\r\n\r\n`);
+			expect(reply).toMatch(/^HTTP\/1\.1 4\d\d [^]*Connection: close/);
+			// Node keeps one that is allowed for five seconds.
+			expect(durationMs).toBeLessThan(3000);
+		}
 	});
 
 	it("sends its page with strict rules, and nothing that isn't the page's", async () => {
@@ -232,6 +253,26 @@ describe("the app's server", () => {
 		expect(work.getRuns()[0].extras.signal.aborted).toBe(true);
 		expect(await readdir(join(dir, ".webspider-app", "jobs"))).toEqual([`${id}.json`]);
 		await expect(ask(address, "/")).rejects.toThrow("ECONNREFUSED");
+	});
+
+	it("opens itself in the browser with a new code each time, and leaves no file behind", async () => {
+		const opened: string[] = [];
+		vi.spyOn(StartPage.prototype, "show").mockImplementation((address) => {
+			opened.push(address);
+			return Promise.resolve();
+		});
+		await app.getApp().openInBrowser();
+		await app.getApp().openInBrowser();
+
+		expect(new Set(opened).size).toBe(2);
+		for (const address of opened) {
+			expect(address.startsWith(`${app.getApp().address}/#start=`)).toBe(true);
+			expect((await app.send("/api/session", { code: address.split("=")[1] })).status).toBe(200);
+		}
+		const { port } = new URL(app.getApp().address);
+		await writeFile(join(dir, ".webspider-app", `start-${port}.html`), "");
+		await app.getApp().stop();
+		expect(await readdir(join(dir, ".webspider-app"))).toEqual(["jobs"]);
 	});
 
 	it("uses the port it is given, and leaves nothing running when that is taken", async () => {

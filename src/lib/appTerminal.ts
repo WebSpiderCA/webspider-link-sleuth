@@ -5,7 +5,7 @@ import { START_CODE_MINUTES } from "./appSession";
 import { getErrorMessage } from "./errors";
 
 /** Where the user can press Enter. Tests replace it. */
-type TerminalInput = Pick<NodeJS.ReadStream, "isTTY" | "on" | "off" | "pause">;
+type TerminalInput = Pick<NodeJS.ReadStream, "on" | "off" | "pause">;
 
 /** What the terminal needs besides the app. */
 type TerminalTools = {
@@ -13,7 +13,8 @@ type TerminalTools = {
 	logger: Logger;
 	/** Prints a start address, and nothing else. It isn't a log: the address holds a code. */
 	printAddress: (address: string) => void;
-	input: TerminalInput;
+	/** Null when the program wasn't started in a terminal. */
+	input: TerminalInput | null;
 };
 
 /**
@@ -50,7 +51,7 @@ export class AppTerminal {
 		if (isOpened) await this.openApp();
 		else this.showAddress();
 		const { logger, input } = this.tools;
-		if (input.isTTY) {
+		if (input) {
 			// Each line is one Enter.
 			input.on("data", this.handleInput);
 			input.on("error", ignoreInputError);
@@ -64,9 +65,8 @@ export class AppTerminal {
 	/** Stop listening for Enter, which would keep the program running. */
 	public stop(): void {
 		const { input } = this.tools;
-		if (!input.isTTY) return;
-		input.off("data", this.handleInput);
-		input.pause();
+		input?.off("data", this.handleInput);
+		input?.pause();
 	}
 
 	/** Open the app in the browser. When that fails, the user gets the address instead. */
