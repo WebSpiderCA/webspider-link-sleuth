@@ -2,7 +2,6 @@ import type { BuildOptions, Metafile } from "esbuild";
 
 import { build } from "esbuild";
 
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -51,8 +50,8 @@ const PAGE_OPTIONS = {
 const PAGE_DIR = "bin/app";
 /** The same, for tests that show the page that was built. */
 export const BUILT_PAGE_DIR = join(PROJECT_ROOT, PAGE_DIR);
-/** The app's page. Until S1-12 has written it, a small one that only connects takes its place. */
-const PAGE_SOURCE = existsSync(join(PROJECT_ROOT, "src/app/index.html")) ? "src/app" : "test/fixtures/appPage";
+/** The app's page. */
+const PAGE_SOURCE = "src/app";
 
 /** What is built: the files the program and the app start from. S1-13 adds its own. */
 const BUNDLES: readonly Bundle[] = [

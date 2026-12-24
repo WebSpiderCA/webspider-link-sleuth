@@ -1,8 +1,8 @@
 import type { JobPlan } from "../../src/lib/jobRequest";
 import type { JobEnd, JobExtras, RunJob } from "../../src/lib/jobRunner";
-import type { MirrorResult } from "../../src/types/app";
 
 import { parseJobRequest } from "../../src/lib/jobRequest";
+import { makeCheckResult, makeMirrorResult } from "./appResults";
 
 /** One job's work, which goes on until the test ends it. */
 type FakeRun = {
@@ -20,9 +20,16 @@ type FakeRun = {
  */
 export class FakeJobs {
 	private runs: FakeRun[];
+	private isSlowToStop: boolean;
 
 	public constructor() {
 		this.runs = [];
+		this.isSlowToStop = false;
+	}
+
+	/** Leave the end of cancelled jobs to the test too. */
+	public waitAfterCancel(): void {
+		this.isSlowToStop = true;
 	}
 
 	/** Get what does the jobs' work. */
@@ -30,7 +37,11 @@ export class FakeJobs {
 		return (plan, extras) =>
 			new Promise<JobEnd>((resolve, reject) => {
 				const end = (changes: Partial<JobEnd> = {}): void => resolve(makeJobEnd(plan, changes));
-				extras.signal.addEventListener("abort", () => end({ stopReason: "cancelled" }), { once: true });
+				const partialReasons = ["The check was cancelled before it was done."];
+				const result =
+					plan.mode === "check" ? makeCheckResult({ partialReasons }) : makeMirrorResult({ stopReason: "cancelled" });
+				const cancel = (): void => void (this.isSlowToStop || end({ stopReason: "cancelled", result }));
+				extras.signal.addEventListener("abort", cancel, { once: true });
 				this.runs.push({ plan, extras, end, fail: reject });
 			});
 	}
@@ -50,8 +61,7 @@ export function makePlan(request: Record<string, unknown> = {}): JobPlan {
 function makeJobEnd(plan: JobPlan, changes: Partial<JobEnd>): JobEnd {
 	const isCheck = plan.mode === "check";
 	return {
-		// The server passes it on as it is.
-		result: { mode: plan.mode, isOldCopyKept: false } as MirrorResult,
+		result: isCheck ? makeCheckResult() : makeMirrorResult(),
 		stopReason: null,
 		stopError: null,
 		fileNames: isCheck ? ["report.html", "urls.csv"] : [],

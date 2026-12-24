@@ -268,9 +268,8 @@ Every reply that isn't a success is an `AppErrorReply`. `message` is written for
 - `app.js` is a plain script for browsers (not a module). It may import what has no Node code, such as
   `src/types/app.ts`, `src/lib/format.ts` and `src/lib/optionLimits.ts`; the build fails when something needs Node.
 - Other modules, and their tests, go beside them in `src/app/`. They aren't served by themselves.
-- **Until `src/app/index.html` exists,** the build takes a small page from `test/fixtures/appPage/` instead, which only
-  connects and says how many jobs there are. S1-12 removes that choice, the constant `PAGE_SOURCE` in
-  `scripts/bundles.ts`, and leaves the fixture: the server's own end-to-end tests use it.
+- **The server's own end-to-end tests** use a small page from `test/fixtures/appPage/`, which only connects and says how
+  many jobs there are.
 - **To try it:** `npm run build`, then `node bin/webspider.js gui`. The page is read once, when the app starts.
 - **In S1-12's end-to-end tests:** `startTestApp(outputDir, { pageDir: BUILT_PAGE_DIR })` from
   `test/fixtures/appClient.ts` serves the page that was built before the tests.
