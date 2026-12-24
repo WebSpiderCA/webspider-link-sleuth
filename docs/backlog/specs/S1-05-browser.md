@@ -245,3 +245,10 @@ Leftover nits (fix check 1):
 
 - `src/lib/pageLoader.ts`, `loadPage`: whether the time is up is looked at before `--wait`, not after it, so a page that
   comes during `--wait` gets the full waits only when the time wasn't up before it.
+
+**Fix check 2,** of 232b8c2: no defect. N1 and the rest of 10 are fixed.
+
+Leftover nits (fix check 2):
+
+- `src/lib/pageLoader.ts`, `getShownType`: when the next page came before the reading began, and its HTML doesn't all
+  arrive in time, the error says that the page is too busy, not that it didn't finish loading.
