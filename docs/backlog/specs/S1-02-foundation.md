@@ -68,3 +68,12 @@ SVG and `<template>` contents, and escapes new values. Four things S1-09 must ha
   need that download in CI.
 - `npm ci` in any working copy sets Git's `core.hooksPath` to `.husky/_` for the whole repository, worktrees included. A
   working copy without its own `npm ci` has no such folder, so its commits run no hook.
+
+## S1-02 review (PR #1)
+
+No defects, two nits, both fixed:
+
+| Finding | Outcome |
+|---|---|
+| `src/lib/appInfo.test.ts`: `PROJECT_ROOT`, `PRINT_APP_INFO` and `runFile` had no comment | Fixed: one line of JSDoc each |
+| `AGENTS.md`: the Prettier line left out `package-lock.json` and generated files | Fixed: both named |

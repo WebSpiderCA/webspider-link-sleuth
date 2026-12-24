@@ -58,7 +58,8 @@ New code should be indistinguishable from existing code.
 - **`tsx` runs `scripts/`, never code that drives a web page.** It adds a `__name` helper to named inner functions, and
   a function Playwright sends to a page then fails there with `__name is not defined`. Run the app from its esbuild
   bundle, in development too, and never turn on esbuild's `keepNames`. Vitest doesn't add the helper.
-- **Prettier** formats everything but Markdown and `tools/`; never hand-format against it. Markdown lines wrap at 120.
+- **Prettier** formats everything but Markdown, `tools/`, `package-lock.json` and generated files; never hand-format
+  against it. Markdown lines wrap at 120.
 - **ESLint** allows no warnings. Fix the cause; never disable a rule inline to get past one.
 - Keep the ignores in `eslint.config.js` and `.prettierignore` in sync.
 - **The pre-commit hook** (husky, lint-staged) formats and lints the staged files.

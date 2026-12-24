@@ -8,9 +8,12 @@ import { promisify } from "node:util";
 
 import { APP_NAME, VERSION } from "./appInfo";
 
+/** The repository's root, with a trailing slash: where package.json is, and where imports in test source start. */
 const PROJECT_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+/** A module that prints the name and version as `<name>|<version>`. */
 const PRINT_APP_INFO = `import { APP_NAME, VERSION } from "./src/lib/appInfo"; console.log(APP_NAME + "|" + VERSION);`;
 
+/** `execFile` as a promise. It rejects when the program fails. */
 const runFile = promisify(execFile);
 
 /**
