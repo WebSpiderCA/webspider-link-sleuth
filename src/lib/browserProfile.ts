@@ -2,6 +2,8 @@ import { closeSync, existsSync, openSync, readlinkSync, realpathSync, statSync }
 import { homedir, hostname } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
+import { getErrorMessage } from "./errors";
+
 /** Where the browsers keep the user's daily profile: below these folders. */
 const WINDOWS_DEFAULT_DIRS = ["Google/Chrome", "Microsoft/Edge", "Chromium"];
 const MACOS_DEFAULT_DIRS = ["Google/Chrome", "Microsoft Edge", "Chromium"];
@@ -33,7 +35,13 @@ export function checkProfileDir(dir: string, defaultDirs: readonly string[] = ge
 			`The profile "${dir}" is the browser's own, and Chrome doesn't let a tool use it. Give a new folder.`,
 		);
 	}
-	if (isInUse(path)) {
+	let isOpen: boolean;
+	try {
+		isOpen = isInUse(path);
+	} catch (err) {
+		throw new Error(`The profile "${dir}" can't be used: ${getErrorMessage(err)}`, { cause: err });
+	}
+	if (isOpen) {
 		throw new Error(`The profile "${dir}" is open in a browser. Close that browser first.`);
 	}
 }
@@ -89,15 +97,16 @@ function isInUse(dir: string): boolean {
 	return match === null || match[1] !== hostname() || isProcessRunning(Number(match[2]));
 }
 
-/** Check whether another program holds a file open for itself. A missing file isn't. */
+/** Check whether another program holds a file open for itself. A missing file isn't. It throws when it can't tell. */
 function isFileLocked(path: string): boolean {
 	if (!existsSync(path)) return false;
 	try {
 		closeSync(openSync(path, "r+"));
 		return false;
-	} catch {
-		// Windows refuses to open a file that is held.
-		return true;
+	} catch (err) {
+		// Windows refuses to open a file that is held. Other errors are about the file, such as one that is read-only.
+		if (err instanceof Error && "code" in err && err.code === "EBUSY") return true;
+		throw err;
 	}
 }
 

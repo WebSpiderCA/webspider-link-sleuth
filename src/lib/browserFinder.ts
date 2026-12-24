@@ -81,7 +81,8 @@ export function findBrowsers(search: BrowserSearch = getSystemSearch()): FoundBr
  * @return The path of its program
  */
 export function getBrowserPath(choice: string, search: BrowserSearch = getSystemSearch()): string {
-	const name = choice.trim().toLowerCase() || AUTO_CHOICE;
+	const path = choice.trim();
+	const name = path.toLowerCase() || AUTO_CHOICE;
 	if (name === AUTO_CHOICE) return getAutoPath(search);
 
 	// Names come first: a file that happens to be called "chrome" isn't what the user means.
@@ -91,8 +92,8 @@ export function getBrowserPath(choice: string, search: BrowserSearch = getSystem
 		if (browser) return browser.path;
 		throw new Error(`${BROWSER_NAMES[kind]} isn't installed. Choose another browser, or give its path.`);
 	}
-	if (search.isFile(choice)) return choice;
-	throw new Error(`No browser found at "${choice}". Use chrome, msedge, chromium, auto, or the path of its program.`);
+	if (search.isFile(path)) return path;
+	throw new Error(`No browser found at "${path}". Use chrome, msedge, chromium, auto, or the path of its program.`);
 }
 
 /**
@@ -101,8 +102,8 @@ export function getBrowserPath(choice: string, search: BrowserSearch = getSystem
  * @return The path of its program
  */
 function getAutoPath(search: BrowserSearch): string {
-	const variable = PATH_VARIABLES.find((name) => search.env[name]);
-	const path = variable && search.env[variable];
+	const variable = PATH_VARIABLES.find((name) => search.env[name]?.trim());
+	const path = variable && search.env[variable]?.trim();
 	if (path) {
 		if (search.isFile(path)) return path;
 		throw new Error(`${variable} names a browser that isn't there: "${path}". Correct it, or remove it.`);
@@ -136,8 +137,18 @@ function getSystemSearch(): BrowserSearch {
 		env: process.env,
 		homeDir: homedir(),
 		playwrightPath: getPlaywrightPath(),
-		isFile: (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false,
+		isFile,
 	};
+}
+
+/** Check whether there is a file at a path. One that can't be looked at, such as another user's, isn't. */
+function isFile(path: string): boolean {
+	try {
+		return statSync(path).isFile();
+	} catch {
+		// It is missing, or the system refuses to say. No browser can be started from there.
+		return false;
+	}
 }
 
 /** Get where Playwright's own Chromium would be, or "" when it has none for this system. */

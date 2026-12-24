@@ -62,6 +62,7 @@ does. `checkProfileDir` refuses, before anything starts:
 | A profile that is open in a browser | Chrome would open a window in that browser and end, without an answer |
 | The browser's own default folder, or one inside it | Chrome 136 and later doesn't allow it, and it holds the user's daily profile |
 | A file | |
+| On Windows, a profile whose lock file can't be opened for another reason, such as a read-only one | Chrome couldn't use it either, and the error says why |
 
 ### Pages
 
@@ -86,7 +87,15 @@ page never finished parsing).
 
 - **A page that sends the browser on** (a script, or a refresh of 0 seconds) counts as a redirect: its step has the
   page's own status, such as 200, and the result is about the page that came after. When that one doesn't open,
-  `loadPage` throws.
+  `loadPage` throws. This holds until `loadPage` returns: a page that comes during `--wait`, or while the last one is
+  read, gets the same waits. When the time is up already, the last page is read once all its HTML is there, and counts
+  as incomplete. One that never stops sending the browser on is an error.
+- **Known limit:** a page can still send the browser on just after that, while `extractPage` reads it. `extractPage`
+  then throws, or reads the next page, whose address is each link's `frameUrl`.
+- **The time limit** is for the page to load. One that is still loading then gets up to 5 seconds more to be read, and
+  `--wait` comes on top.
+- **Only 301, 302, 303, 307 and 308 with a `Location` are redirects.** Chrome shows the others, such as 300, as the
+  page.
 
 ### Links
 
@@ -203,3 +212,43 @@ await session.close(); // In a finally.
 | The fixture's second server listens on every network address | Read | |
 
 The prototype has no switch that hides automation or changes the browser's fingerprint, and none was added.
+
+## S1-05 review (PR #5)
+
+The first review, of 2bd0cfd, found four defects and eight nits. All were right in the main point and are fixed; each
+test was seen to fail before its fix, unless the row says otherwise. Nit 5 has none of its own: the older tests of a
+busy page and of an image that never arrives cover both sides of it.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | `loadPage` rejects when a page sends the browser on just as it is read | Fixed: the next page gets the same waits, until the time is up. The case after `loadPage` returns is a known limit (Loading) |
+| 2 | A 300 with a `Location` counts as a redirect, so `loadPage` throws | Fixed: only the five statuses Chrome follows. Without a body Chrome shows an empty HTML page, so `isHtml` is `true` there, as for an empty 200 |
+| 3 | When setting up and then closing the browser both fail, the first error is lost | Fixed |
+| 4 | The fixture site's test doesn't check which network address it listens on | Fixed: `getListenAddress()`. It listened on the right one, so the test passed at once |
+| 5 | Nit: reading a page gets the whole time limit again | Fixed: the time left, but at least 5 seconds (or the time limit, when shorter). Only the time left, as suggested, would lose every page with an image that never arrives |
+| 6 | Nit: a browser path that can't be looked at throws | Fixed: it counts as missing |
+| 7 | Nit: spaces around a path given to `--browser` | Fixed, for `CHROME_PATH` and `BROWSER_PATH` too |
+| 8 | Nit: a unit test needs an installed browser | Fixed: it is an end-to-end test now |
+| 9 | Nit: only one kind of Apple icon is tested | Fixed: the other three have a test. They worked, so it passed at once |
+| 10 | Nit: `AnswerLog`'s constructor adds listeners, and it matches answers to pages by address only | Fixed: `listenTo()`, and the answers themselves are matched. A page that reloads itself and gets a 204 or an empty error showed the difference |
+| 11 | Nit: a frame's address is read after its links | Fixed: the document gives its address with its links |
+| 12 | Nit: any lock file that can't be opened means "open in a browser" | Fixed: only one that is held does. Others give the system's reason |
+
+**Fix check 1,** of 2734f53: 1 to 9, 11 and 12 are fixed. What it found, each fixed with tests that failed before:
+
+| Finding | Outcome |
+|---|---|
+| N1. A page that is still loading when the time is up, and then sends the browser on once, fails as one that never stops | Fixed: the next page is read, with what is left of the time for reading. It also waits until all of that page's HTML is there, or links would be missed |
+| Rest of 10. A 204 or a download counts as the page once a script shows its address | Fixed: an answer whose request Chrome gave up is never the page |
+
+Leftover nits (fix check 1):
+
+- `src/lib/pageLoader.ts`, `loadPage`: whether the time is up is looked at before `--wait`, not after it, so a page that
+  comes during `--wait` gets the full waits only when the time wasn't up before it.
+
+**Fix check 2,** of 232b8c2: no defect. N1 and the rest of 10 are fixed.
+
+Leftover nits (fix check 2):
+
+- `src/lib/pageLoader.ts`, `getShownType`: when the next page came before the reading began, and its HTML doesn't all
+  arrive in time, the error says that the page is too busy, not that it didn't finish loading.

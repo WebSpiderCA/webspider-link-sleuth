@@ -103,7 +103,9 @@ export class BrowserClient {
 			const context = await browser.newContext(this.getContextOptions(options, userAgent));
 			return { browser, context, userAgent };
 		} catch (err) {
-			await this.closeBrowser(browser);
+			await this.closeBrowser(browser).catch(() => {
+				/* The first error says more, and Playwright ends the browser with this program. */
+			});
 			throw err;
 		}
 	}

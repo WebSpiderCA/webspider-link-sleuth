@@ -97,6 +97,11 @@ export class FixtureSite {
 		this.pages.set(path, page);
 	}
 
+	/** Get the network address the server listens on: "::" or "0.0.0.0" would be all of the computer's. */
+	public getListenAddress(): string {
+		return (this.server.address() as AddressInfo).address;
+	}
+
 	/** Get the full address of a path on the site. */
 	public getUrl(path: string): string {
 		return `http://${HOST}:${this.port}${path}`;

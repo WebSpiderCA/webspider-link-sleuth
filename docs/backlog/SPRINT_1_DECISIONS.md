@@ -47,6 +47,15 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 36 | 2026-12-24 | S1-06 | A page that opened but whose links couldn't be read is listed separately, not as broken | The page itself works | Easy | |
 | 37 | 2026-12-24 | S1-06 | A report is called partial when a page's links couldn't all be read, or when a page of the site was blocked or its `robots.txt` couldn't be read. Broken pages, `--depth`, filters and blocked links to other sites don't count | Pages those would have led to are missing. "This report is partial" will show more often | Easy | |
 | 38 | 2026-12-24 | Sprint | S1-09 (mirror links) was built before S1-07 (link checker), in the other lane | S1-07 has to wait for S1-05's review; S1-09 doesn't | Nothing to undo | |
+| 39 | 2026-12-24 | S1-09 | A mirror's files are named and its links rewritten after everything is downloaded | Only then is it known what was saved, and the names don't depend on the order of the downloads | Moderate once S1-10 uses it | |
+| 40 | 2026-12-24 | S1-09 | A saved page's HTML is changed in place, only where links are | Everything else stays exactly as the site sent it, the old doctype included | Moderate | |
+| 41 | 2026-12-24 | S1-09 | Forms in a mirror go to the live site, even when their page was saved | A form needs its server | Easy | |
+| 42 | 2026-12-24 | S1-09 | A mirror drops the page's own Content-Security-Policy and click reports, and the `integrity` and `crossorigin` marks on saved files | Chrome refuses files opened from disk that have those marks. The mirrored site's scripts then run without the site's own limits, which is why S1-11 serves mirrors from a separate address | Easy | |
+| 43 | 2026-12-24 | S1-09 | A saved file's ending follows what it really is (`photo.jpg` sent as WebP becomes `photo.jpg.webp`), and paths stop at 190 bytes | The browser opens it properly, and Windows can hold the path | Easy | |
+| 44 | 2026-12-24 | S1-09 | Saved text with accents starts with an invisible UTF-8 mark | The browser then never garbles it | Easy | |
+| 45 | 2026-12-24 | S1-05 | A page still loading when `--timeout` runs out gets up to 5 more seconds to be read | Otherwise a page with one image that never arrives would be lost | Easy | |
+| 46 | 2026-12-24 | S1-05 | When a page sends the browser on, the `--wait` time starts again for the new page | The new page needs it too. Such pages take longer | Easy | |
+| 47 | 2026-12-24 | S1-05 | On Windows, a profile whose lock file can't be opened is refused, whatever the reason | It may be in use | Easy | |
 
 ## Planned, unless the owner objects first
 
@@ -66,6 +75,7 @@ checked against the reviewer's recorded actions. A real one stops that part unti
 | 2026-12-23 | S1-01 review | A path with `../../secret` | False: an example in the text of its own review file |
 | 2026-12-23 | S1-02 review | `C:\\Code` | False: part of a search for leaked private paths |
 | 2026-12-23 | S1-01 fix check 1 | Five paths under `C:/outside` and `C:/inside` | False: made-up test data; none of them exists |
+| 2026-12-24 | S1-05 review, run 2 | A look in Chrome's and Edge's program folders | Real, but harmless: it checked that they were installed, listed Playwright's browser folder, made one web search and read two public pages of the HTML standard. **Cleared by the owner on 2026-12-24;** the review counts, and the reviewer's instructions get tighter |
 
 **One slip:** the S1-01 agent judged its own alarms false and carried on, instead of stopping as
 `docs/rules/code-reviews.md` says. They were checked independently afterwards.

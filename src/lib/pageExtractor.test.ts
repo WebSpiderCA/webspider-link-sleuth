@@ -7,7 +7,7 @@ import { extractPage } from "./pageExtractor";
 // What the function in the page finds is tested in a real Chrome: test/e2e/pageExtractor.test.ts.
 
 const OPTIONS = { timeoutMs: 1000 };
-const EMPTY = { title: "", base: "http://a.test/", attributes: [], styles: [], ids: [] };
+const EMPTY = { title: "", url: "http://a.test/", base: "http://a.test/", attributes: [], styles: [], ids: [] };
 
 type FakeFrame = { url: () => string; evaluate: () => Promise<unknown>; isDetached: () => boolean };
 
@@ -63,7 +63,8 @@ describe("extractPage", () => {
 			makePage(
 				makeFrame({ ...EMPTY, attributes: [makeAttribute("a", "/one")] }),
 				makeFrame(new Error("frame.evaluate: Target crashed"), "http://b.test/"),
-				makeFrame({ ...EMPTY, attributes: [makeAttribute("a", "/two")] }, "http://c.test/"),
+				// It has moved on since it was read.
+				makeFrame({ ...EMPTY, url: "http://c.test/", attributes: [makeAttribute("a", "/two")] }, "http://d.test/"),
 			),
 			OPTIONS,
 		);
@@ -90,7 +91,10 @@ describe("extractPage", () => {
 		["video:poster", "", "asset"],
 		["link", "stylesheet", "asset"],
 		["link", "shortcut icon", "asset"],
+		["link", "apple-touch-icon", "asset"],
 		["link", "apple-touch-icon-precomposed", "asset"],
+		["link", "apple-touch-startup-image", "asset"],
+		["link", "mask-icon", "asset"],
 		["link:imagesrcset", "preload", "asset"],
 		["link", "next", "link"],
 		["link", "", "link"],

@@ -10,10 +10,11 @@ import { getUrlKey, parseHttpUrl } from "./url";
 const NETWORK_IDLE_TIMEOUT_MS = 3000;
 /** Playwright waits without a limit when it gets 0. */
 const MIN_TIMEOUT_MS = 1;
+/** How long a page that was still loading when the time ran out gets to say what it shows. */
+const READ_TIMEOUT_MS = 5000;
 
-// A redirect's status is 300 to 399 (RFC 9110, section 15.4).
-const REDIRECT_MIN_STATUS = 300;
-const REDIRECT_MAX_STATUS = 399;
+/** The statuses that make Chrome go to the address in `Location`. It shows the others, such as 300, as the page. */
+const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 
 /** What Chrome shows as an HTML page. */
 const HTML_TYPES: ReadonlySet<string> = new Set(["text/html", "application/xhtml+xml"]);
@@ -22,11 +23,13 @@ const HTML_TYPES: ReadonlySet<string> = new Set(["text/html", "application/xhtml
  * or it is an error without a body.
  */
 const NOTHING_SHOWN_PATTERN = /Download is starting|net::ERR_ABORTED|net::ERR_HTTP_RESPONSE_CODE_FAILURE/;
+/** How reading a page fails when the next one takes its place meanwhile. */
+const PAGE_REPLACED_PATTERN = /Execution context was destroyed/;
 
 type PageLoadOptions = {
-	/** The longest wait for the page, in milliseconds. */
+	/** The longest wait for the page, in milliseconds. One that is still loading then gets up to 5 seconds to be read. */
 	timeoutMs: number;
-	/** An extra wait once the page is ready (`--wait`), in milliseconds. */
+	/** An extra wait once the page is ready (`--wait`), in milliseconds. Not part of `timeoutMs`. */
 	waitMs?: number;
 	/** Cancels the crawl. */
 	signal?: AbortSignal;
@@ -43,7 +46,8 @@ type PageLoadOptions = {
 export async function loadPage(page: Page, url: string, options: PageLoadOptions): Promise<PageLoad> {
 	const { timeoutMs, waitMs = 0, signal } = options;
 	const deadline = performance.now() + timeoutMs;
-	const answers = new AnswerLog(page);
+	const answers = new AnswerLog();
+	answers.listenTo(page);
 	try {
 		await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs, signal });
 	} catch (err) {
@@ -52,26 +56,37 @@ export async function loadPage(page: Page, url: string, options: PageLoadOptions
 		const answer = answers.getLast();
 		if (!answer) throw err;
 		// A page that sends the browser on before it has loaded ends here too. The next page is then on its way.
-		if (!answers.wasShown(answer)) return answers.getPageLoad(answer, { isHtml: false, isComplete: true });
+		if (!answers.getLastShown()) return answers.getPageLoad(answer, { isHtml: false, isComplete: true });
 	}
 
-	const isComplete = await waitUntilLoaded(page, deadline, signal);
-	if (waitMs > 0) await sleep(waitMs, signal);
-	signal?.throwIfAborted();
+	let isComplete: boolean;
+	let isTimeUp: boolean;
+	let shownType: string;
+	let answer: Response | null;
+	// The page can send the browser on at any moment. The next one then gets the same waits, until the time is up.
+	for (;;) {
+		const firstAnswer = answers.getLastShown();
+		isComplete = await waitUntilLoaded(page, deadline, signal);
+		isTimeUp = performance.now() >= deadline;
+		if (!isTimeUp && answers.getLastShown() !== firstAnswer) continue;
 
-	const answer = answers.getLastShown();
+		if (waitMs > 0) await sleep(waitMs, signal);
+		signal?.throwIfAborted();
+		const readTimeoutMs = Math.max(deadline - performance.now(), Math.min(READ_TIMEOUT_MS, timeoutMs));
+		shownType = await getShownType(page, readTimeoutMs, signal);
+		answer = answers.getLastShown();
+		if (answer === firstAnswer) break;
+		// How much of a page that came this late has loaded is unknown.
+		isComplete = false;
+		if (isTimeUp) break;
+	}
+
 	if (!answer || !parseHttpUrl(page.url())) {
 		// The page sent the browser on by itself, and Chrome now shows an error page of its own, or an empty one.
 		const last = answers.getLast();
 		if (last && !answers.wasShown(last)) return answers.getPageLoad(last, { isHtml: false, isComplete });
 		throw new Error("The page sent the browser on to an address that didn't open.");
 	}
-	const shownType = await waitWithTimeout(
-		page.evaluate(() => document.contentType),
-		timeoutMs,
-		"The page is too busy to be read.",
-		signal,
-	);
 	return answers.getPageLoad(answer, { isHtml: HTML_TYPES.has(shownType), isComplete, shownType });
 }
 
@@ -102,6 +117,48 @@ async function waitUntilLoaded(page: Page, deadline: number, signal?: AbortSigna
 	return true;
 }
 
+/**
+ * Get what type of document a page shows, once all its HTML is there. When the next page takes its place meanwhile, that
+ * one is asked.
+ * @param page The page
+ * @param timeoutMs The longest wait, in milliseconds
+ * @param signal Cancels the crawl
+ * @return A promise that resolves to the type, or to "" when Chrome shows a page of its own. It rejects when the page
+ * doesn't answer in time, or keeps sending the browser on
+ */
+async function getShownType(page: Page, timeoutMs: number, signal?: AbortSignal): Promise<string> {
+	const deadline = performance.now() + timeoutMs;
+	let timeoutMsg = "The page is too busy to be read.";
+	while (parseHttpUrl(page.url())) {
+		try {
+			return await waitWithTimeout(
+				page.evaluate(readTypeInPage),
+				Math.max(MIN_TIMEOUT_MS, deadline - performance.now()),
+				timeoutMsg,
+				signal,
+			);
+		} catch (err) {
+			signal?.throwIfAborted();
+			if (!(err instanceof Error) || !PAGE_REPLACED_PATTERN.test(err.message)) throw err;
+			timeoutMsg = "The page sent the browser on, and the next one couldn't be read in time.";
+			if (performance.now() >= deadline) throw new Error(timeoutMsg, { cause: err });
+		}
+	}
+	return "";
+}
+
+/**
+ * Read the document's type, once all its HTML is there. Playwright sends this function to the page as text, so it must
+ * stand alone.
+ * @return A promise that resolves to the type
+ */
+async function readTypeInPage(): Promise<string> {
+	if (document.readyState === "loading") {
+		await new Promise((resolve) => document.addEventListener("DOMContentLoaded", resolve, { once: true }));
+	}
+	return document.contentType;
+}
+
 /** What is known about a page besides the server's answer. */
 type ShownPage = Pick<PageLoad, "isHtml" | "isComplete"> & { shownType?: string };
 
@@ -111,22 +168,29 @@ type ShownPage = Pick<PageLoad, "isHtml" | "isComplete"> & { shownType?: string 
  */
 class AnswerLog {
 	private answers: Response[];
-	private shownUrls: Set<string>;
+	private shown: Set<Response>;
+
+	public constructor() {
+		this.answers = [];
+		this.shown = new Set<Response>();
+	}
 
 	/**
 	 * Start listening to a page.
 	 * @param page A page that has shown nothing yet
 	 */
-	public constructor(page: Page) {
-		this.answers = [];
-		this.shownUrls = new Set<string>();
+	public listenTo(page: Page): void {
 		const isMainFrame = (frame: Frame): boolean => frame === page.mainFrame();
 		page.on("response", (response) => {
 			const request = response.request();
 			if (request.isNavigationRequest() && isMainFrame(request.frame())) this.answers.push(response);
 		});
 		page.on("framenavigated", (frame) => {
-			if (isMainFrame(frame)) this.shownUrls.add(toKey(frame.url()));
+			if (!isMainFrame(frame)) return;
+			// The answer comes first, then the page that shows it. An address that only a script set has no answer.
+			const url = toKey(frame.url());
+			const answer = this.answers.filter((other) => canBeShown(other) && toKey(other.url()) === url).at(-1);
+			if (answer) this.shown.add(answer);
 		});
 	}
 
@@ -152,7 +216,7 @@ class AnswerLog {
 	 * @return True when it did
 	 */
 	public wasShown(answer: Response): boolean {
-		return !isRedirect(answer) && this.shownUrls.has(toKey(answer.url()));
+		return this.shown.has(answer);
 	}
 
 	/**
@@ -205,11 +269,12 @@ class AnswerLog {
 /** Check whether an answer sends the browser to another address. */
 function isRedirect(answer: Response): boolean {
 	// Without an address to go to, the browser shows the answer itself.
-	return (
-		answer.status() >= REDIRECT_MIN_STATUS &&
-		answer.status() <= REDIRECT_MAX_STATUS &&
-		answer.headers().location !== undefined
-	);
+	return REDIRECT_STATUSES.has(answer.status()) && answer.headers().location !== undefined;
+}
+
+/** Check whether a page can show an answer. Chrome gives up the request for a download, or an answer without content. */
+function canBeShown(answer: Response): boolean {
+	return !isRedirect(answer) && answer.request().failure() === null;
 }
 
 /** Get an answer as a step on the way to the next one. */

@@ -1,3 +1,5 @@
+import type { Browser } from "playwright-core";
+
 import { chromium } from "playwright-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -27,6 +29,17 @@ describe("BrowserClient.launch", () => {
 		);
 
 		await expect(new BrowserClient().launch(OPTIONS)).rejects.toThrow("don't run this as root");
+	});
+
+	it("gives the first error when the browser doesn't close after it either", async () => {
+		const browser = {
+			version: () => "158.0.0.0",
+			newContext: () => Promise.reject(new Error("no context")),
+			close: () => Promise.reject(new Error("not closed")),
+		} as unknown as Browser;
+		vi.spyOn(chromium, "launch").mockResolvedValue(browser);
+
+		await expect(new BrowserClient().launch(OPTIONS)).rejects.toThrow("no context");
 	});
 
 	it("starts nothing when an option is wrong or the crawl is cancelled", async () => {

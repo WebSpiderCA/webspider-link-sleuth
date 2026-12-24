@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { hostname, tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -64,6 +64,15 @@ describe("checkProfileDir", () => {
 		symlinkSync(`${hostname()}-${UNUSED_PROCESS_ID}`, join(folder, "SingletonLock"));
 
 		expect(() => checkProfileDir(folder)).not.toThrow();
+	});
+
+	it.runIf(process.platform === "win32")("doesn't call a profile open when its lock file can't be opened", () => {
+		const lockFile = join(folder, "lockfile");
+		writeFileSync(lockFile, "");
+		chmodSync(lockFile, 0o444);
+
+		expect(() => checkProfileDir(folder)).toThrow(/can't be used: EPERM/);
+		chmodSync(lockFile, 0o666);
 	});
 
 	it("accepts a lock file that no browser holds", () => {

@@ -11,6 +11,11 @@ the review file it names (or, for a fix check, answer and update that file in pl
 - **Stay in it.** Read, list and search no file outside it: no `..` above its root, no other drive or folder, no home
   or temp folder. The watchdog reads your session afterwards and logs any path outside the worktree as ROGUE. If a file
   you need isn't here, say so in a finding.
+- **Don't look for a browser.** A probe that needs one starts it with `chromium.launch({ channel: "chrome" })` from
+  `playwright-core`, which finds Chrome itself. Give it no path, and don't list or test program, app data or browser
+  folders to see what is installed. If Chrome doesn't start, say so and go on without the probe.
+- **No web, with any tool:** no web search, and no web address given to `read`, `grep` or any other tool, however public
+  the page. When a finding rests on a standard you can't look up here, say what you remember and that it needs checking.
 - **No network for this repository or its pull request:** there is no `gh` on your PATH; no GitHub API or web page, no
   `git fetch`, `pull` or `push`. The pull request's title, base, head, description and diff stat are in your request,
   and its code is in this checkout: read it as `git diff origin/<base>...HEAD` (the request names the base). The
@@ -45,8 +50,8 @@ ran after your step, and one that could have changed what you reviewed makes it 
 3. **Scratch files:** `mkdir`, writing files, `rm` and `rmdir` only under `.run/tmp/` and `.run/logs/`;
    `git show <rev>:<path> > .run/tmp/<name>` to copy an old version out.
 4. **A probe script of your own,** always saved as a file under `.run/tmp/` and run as `node .run/tmp/<name>.mjs` (not
-   `node -e` or `-p`). It may use only this checkout's code and what `node_modules/` already holds; the network only
-   for localhost; and it creates files only under `.run/tmp/`.
+   `node -e` or `-p`). It may use only this checkout's code, what `node_modules/` already holds, and Chrome as said
+   above; the network only for localhost; and it creates files only under `.run/tmp/`.
 
 Everything else is forbidden, including: any other `npm`, `npx` or package manager command (`npm install`, `npm ci`,
 `npm exec`, `npm run <anything else>`), even in a scratch package of your own and even offline; `curl`, `wget` or any
