@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+
+import { findBrowsers, getBrowserPath } from "./browserFinder";
+
+const WINDOWS_CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
+const WINDOWS_USER_CHROME = "C:\\Users\\me\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe";
+const WINDOWS_EDGE = "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe";
+const LINUX_CHROME = "/usr/bin/google-chrome";
+const PLAYWRIGHT_CHROMIUM = "/cache/chromium/chrome";
+
+type Search = NonNullable<Parameters<typeof findBrowsers>[0]>;
+
+/** Make a computer with some files on it. */
+function makeSearch(platform: NodeJS.Platform, files: string[], env: Record<string, string> = {}): Search {
+	const windowsEnv = {
+		PROGRAMFILES: "C:\\Program Files",
+		"PROGRAMFILES(X86)": "C:\\Program Files (x86)",
+		LOCALAPPDATA: "C:\\Users\\me\\AppData\\Local",
+	};
+	return {
+		platform,
+		env: platform === "win32" ? { ...windowsEnv, ...env } : env,
+		homeDir: "/home/me",
+		playwrightPath: PLAYWRIGHT_CHROMIUM,
+		isFile: (path) => files.includes(path),
+	};
+}
+
+describe("findBrowsers", () => {
+	it("lists what is installed, Chrome first", () => {
+		expect(findBrowsers(makeSearch("win32", [WINDOWS_EDGE, WINDOWS_USER_CHROME, WINDOWS_CHROME]))).toEqual([
+			{ kind: "chrome", name: "Google Chrome", path: WINDOWS_CHROME },
+			{ kind: "chrome", name: "Google Chrome", path: WINDOWS_USER_CHROME },
+			{ kind: "edge", name: "Microsoft Edge", path: WINDOWS_EDGE },
+		]);
+	});
+
+	it("looks in the user's own Applications folder on macOS", () => {
+		const path = "/home/me/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+
+		expect(findBrowsers(makeSearch("darwin", [path]))).toEqual([{ kind: "chrome", name: "Google Chrome", path }]);
+	});
+
+	it("lists Playwright's Chromium last", () => {
+		const search = makeSearch("linux", [PLAYWRIGHT_CHROMIUM, "/snap/bin/chromium", LINUX_CHROME]);
+
+		expect(findBrowsers(search).map((browser) => browser.path)).toEqual([
+			LINUX_CHROME,
+			"/snap/bin/chromium",
+			PLAYWRIGHT_CHROMIUM,
+		]);
+	});
+
+	it("gives an empty list when there is none", () => {
+		expect(findBrowsers(makeSearch("linux", []))).toEqual([]);
+	});
+
+	it("finds the browser the tests on this computer use", () => {
+		expect(findBrowsers().length).toBeGreaterThan(0);
+	});
+});
+
+describe("getBrowserPath", () => {
+	it("finds a browser by its name, in any letter case", () => {
+		const search = makeSearch("win32", [WINDOWS_CHROME, WINDOWS_EDGE]);
+
+		expect(getBrowserPath("chrome", search)).toBe(WINDOWS_CHROME);
+		expect(getBrowserPath("Google", search)).toBe(WINDOWS_CHROME);
+		expect(getBrowserPath("msedge", search)).toBe(WINDOWS_EDGE);
+		expect(getBrowserPath(" Edge ", search)).toBe(WINDOWS_EDGE);
+	});
+
+	it("prefers a browser's name to a file with that name", () => {
+		expect(getBrowserPath("chrome", makeSearch("linux", ["chrome", LINUX_CHROME]))).toBe(LINUX_CHROME);
+	});
+
+	it("takes the path of a program", () => {
+		expect(getBrowserPath("/opt/my browser", makeSearch("linux", ["/opt/my browser"]))).toBe("/opt/my browser");
+	});
+
+	it("says so when the chosen browser isn't there", () => {
+		const search = makeSearch("linux", [LINUX_CHROME]);
+
+		expect(() => getBrowserPath("msedge", search)).toThrow("Microsoft Edge isn't installed");
+		expect(() => getBrowserPath("/opt/none", search)).toThrow('No browser found at "/opt/none"');
+	});
+
+	it("chooses the one the environment names, or else the first installed", () => {
+		const files = [LINUX_CHROME, "/opt/a", "/opt/b"];
+
+		expect(getBrowserPath("auto", makeSearch("linux", files))).toBe(LINUX_CHROME);
+		expect(getBrowserPath("", makeSearch("linux", files))).toBe(LINUX_CHROME);
+		expect(getBrowserPath("auto", makeSearch("linux", files, { BROWSER_PATH: "/opt/b" }))).toBe("/opt/b");
+		expect(getBrowserPath("auto", makeSearch("linux", files, { CHROME_PATH: "/opt/a", BROWSER_PATH: "/opt/b" }))).toBe(
+			"/opt/a",
+		);
+	});
+
+	it("doesn't quietly use another browser when the environment names a missing one", () => {
+		const search = makeSearch("linux", [LINUX_CHROME], { CHROME_PATH: "/opt/gone" });
+
+		expect(() => getBrowserPath("auto", search)).toThrow('CHROME_PATH names a browser that isn\'t there: "/opt/gone"');
+	});
+
+	it("says so when no browser is installed", () => {
+		expect(() => getBrowserPath("auto", makeSearch("linux", []))).toThrow("No Chrome, Edge or Chromium found");
+	});
+});
