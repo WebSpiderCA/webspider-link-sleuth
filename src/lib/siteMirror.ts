@@ -145,6 +145,7 @@ export class SiteMirror {
 		if (visit.load === null) {
 			if (visit.isLost) this.plan.settle(item, { type: "failed", status: null, error: visit.error });
 			else await this.saver.saveSource(item, { pageProblem: visit.error, redirectRules });
+			this.warnUnread(item, visit.error);
 			return;
 		}
 		const { load, content } = visit;
@@ -163,11 +164,23 @@ export class SiteMirror {
 		const { target, capture } = content;
 		if (capture.html === null) {
 			await this.saver.saveSource(target, { pageProblem: capture.problem ?? "", redirectRules });
+			if (!capture.content) this.warnUnread(target, capture.problem ?? "");
 		} else {
 			if (!(await this.saver.saveShown(target, load, capture.html, capture.content))) return;
 			this.tools.reporter.addPageRead();
 		}
 		this.takePageLinks(target, capture);
+	}
+
+	/**
+	 * Warn about a page that was saved although Chrome couldn't read it: a copy without what it leads to looks finished.
+	 * @param item The page's address
+	 * @param problem Why it wasn't read
+	 */
+	private warnUnread(item: MirrorItem, problem: string): void {
+		if (item.result?.type !== "saved" && item.result?.type !== "moved") return;
+		const missing = "The files it uses and the pages it links to may be missing from the copy";
+		this.tools.logger.warn(`WARN: Chrome couldn't read ${item.url}: ${problem} ${missing}.`);
 	}
 
 	/**

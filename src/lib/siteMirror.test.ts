@@ -142,6 +142,27 @@ describe("SiteMirror", () => {
 		expect([...findings.redirects]).toEqual([[START, "https://www.site.test/"]]);
 	});
 
+	it("warns when it saves a page that Chrome couldn't read, since what that leads to is missing", async () => {
+		site[START] = {
+			links: [
+				["/busy", "link"],
+				["/lost", "link"],
+			],
+		};
+		site[`${START}busy`] = { capture: { html: null, problem: "It is too busy.", content: null } };
+		site[`${START}lost`] = { error: "It went nowhere.", isLost: true };
+		await run();
+		expect(LOGGER.warn.mock.calls).toEqual([
+			[expect.stringMatching(/couldn't read .*\/busy: It is too busy\. .*missing/)],
+		]);
+	});
+
+	it("warns when a page doesn't open in Chrome, and is saved as the site sent it", async () => {
+		site[START] = { error: "Timeout 1000ms exceeded." };
+		expect(getSaved(await run())).toEqual([`${START} sent`]);
+		expect(LOGGER.warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("Timeout 1000ms exceeded. The files"));
+	});
+
 	it("saves nothing of another site that the start address leads to, and warns", async () => {
 		site[START] = { to: "https://other.test/" };
 		site["https://other.test/"] = { links: [["/a", "link"]] };
