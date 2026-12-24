@@ -1,6 +1,8 @@
-/** The scheme whose requests get `Secure` cookies, and the hosts that get them without it, as Playwright has it. */
+import { isIPv4 } from "node:net";
+
+/** The scheme whose requests get `Secure` cookies, and the hosts that get them without it, as in Chrome: this computer. */
 const SECURE_PROTOCOL = "https:";
-const LOCAL_HOST_PATTERN = /^(?:.+\.)?localhost$/;
+const LOCAL_HOST_PATTERN = /^(?:(?:.+\.)?localhost|127(?:\.\d+){3}|\[::1\])$/;
 /** A `Max-Age` that counts: whole seconds. */
 const SECONDS_PATTERN = /^-?\d+$/;
 
@@ -69,9 +71,12 @@ function isCookieFor({ host, isHostOnly, path, isSecure }: RedirectCookie, url: 
 	return isHost && isPath && (!isSecure || isSecureUrl(url));
 }
 
-/** Check whether a host may set cookies for a domain: its own name, or one above it that isn't a whole ending (com). */
+/**
+ * Check whether a host may set cookies for a domain: its own name, or one above it that isn't a whole ending (com). An
+ * IP address has none above it.
+ */
 function isDomainAllowed(domain: string, hostname: string): boolean {
-	return hostname === domain || (domain.includes(".") && hostname.endsWith(`.${domain}`));
+	return hostname === domain || (domain.includes(".") && hostname.endsWith(`.${domain}`) && !isIPv4(hostname));
 }
 
 /** Check whether an address can set and get `Secure` cookies. */

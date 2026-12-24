@@ -256,6 +256,14 @@ One run, no ROGUE line, every command allowed.
 | 7f. Raw deflate and stacked compressions aren't undone | `deflate` isn't offered any more, so no server has to send it. Stacked ones: not worth it |
 | 7g. End-to-end tests that depend on timing | The `isShown` test doesn't any more. The 700 and 900 ms one is S1-05's: left for the leftover nits sweep |
 
+Fix check 1 (no ROGUE line, every command allowed): all fixed. Two new defects in `redirectCookies.ts`, both fixed:
+- N1: `Secure` cookies were refused over http on `127.0.0.1` and `[::1]`, where Chrome takes them.
+- N2: `127.0.0.1` could set a cookie for the domain `0.0.1`.
+
+Leftover nits (fix check 1):
+- `src/lib/redirectCookies.ts`, `updateCookies`: cookies are kept by name only, so one that is deleted takes along
+  another of the same name that has a different path or domain.
+
 ## Defects in the prototype
 
 **Run** = reproduced; **Read** = seen in the code. Each has a test, most of them in S1-07b.

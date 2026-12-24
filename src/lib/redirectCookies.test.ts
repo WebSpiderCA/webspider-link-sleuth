@@ -47,13 +47,25 @@ describe("the cookies set on the way", () => {
 		expect(getCookies(setCookie, `https://www.site.test${path}`)).toBe(isSent ? "a=1" : "");
 	});
 
+	it("takes no part of an IP address for a domain", () => {
+		const from = "http://127.0.0.1/";
+
+		expect(getCookies("a=1; Domain=127.0.0.1", from, { from })).toBe("a=1");
+		expect(getCookies("a=1; Domain=0.0.1", from, { from })).toBe("");
+	});
+
 	it("keeps Secure cookies to https, and to this computer", () => {
 		const secure = "a=1; Path=/; Secure";
 
 		expect(getCookies(secure, "https://www.site.test/")).toBe("a=1");
 		expect(getCookies(secure, "http://www.site.test/")).toBe("");
 		expect(getCookies(secure, "https://www.site.test/", { from: "http://www.site.test/" })).toBe("");
-		expect(getCookies(secure, "http://localhost/", { from: "http://localhost/" })).toBe("a=1");
+		for (const local of ["localhost", "app.localhost", "127.0.0.1", "127.0.0.2", "[::1]"]) {
+			expect(getCookies(secure, `http://${local}/`, { from: `http://${local}/` })).toBe("a=1");
+		}
+		for (const other of ["128.0.0.1", "127.site.test", "localhost.test"]) {
+			expect(getCookies(secure, `http://${other}/`, { from: `http://${other}/` })).toBe("");
+		}
 	});
 
 	it.each([

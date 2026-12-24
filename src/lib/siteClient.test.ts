@@ -169,7 +169,8 @@ describe("SiteClient.request", () => {
 		await makeClient({ getCookies }).request(new URL(site.getUrl("/r0")), { method: "GET" });
 
 		const sent = site.getRequests().map(({ headers }) => headers.cookie);
-		expect(sent).toEqual(["old=0", ...Array<string>(4).fill("old=0; a=1"), "a=1"]);
+		const both = "old=0; a=1; c=3";
+		expect(sent).toEqual(["old=0", "old=0; a=1", "old=0; a=1", both, both, "a=1; c=3"]);
 	});
 
 	it.each([
