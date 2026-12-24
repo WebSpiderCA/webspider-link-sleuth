@@ -1,5 +1,7 @@
 # S1-12: App screens
 
+**S1-15 (`S1-15-dashboard.md`) replaces the look and the layout below. All other rules here stay.**
+
 The page of the app: start a link check or a copy of a site, watch it, look at what it found, and find earlier ones. It
 talks to S1-11's server, whose spec has the API and "Rules for the page". S1-13 shows the same page in a window of its
 own.
