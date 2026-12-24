@@ -1,8 +1,8 @@
 # Sprint 1: leftover nits sweep
 
 The first close task (`docs/rules/sprint-close.md`): tests that sometimes fail, a secret that travels, a check that read
-nothing, and the nits that the reviews left. S1-13 and S1-14 were still in review when this began; their nits come at the
-end.
+nothing, and the nits that the reviews left. S1-13 and S1-14 were still in review when this began; their nits come at
+the end.
 
 ## Tests that sometimes fail
 
@@ -14,9 +14,9 @@ They failed on GitHub's Windows computers only: four cores, three test files at 
 - **Seen:** gaps of 575, 582 and 598 ms between two requests, with a delay of 700 ms.
 - **Not the cause:** `SiteDelay` never let a request go early. In over 100 crawls on one and two cores the shortest time
   between two turns was 700.0 ms. Its clock is monotonic, and it looks at it again after each timer.
-- **The cause:** a page's turn counted from when Chrome was told to open it. Chrome asks the site later: mostly 10 ms, on
-  a busy computer 60 to 150 ms, and over a second for its first page. The next request, by Node, leaves at once. So the
-  site saw less time between the two than it asks for: 637 ms in one of 32 crawls here.
+- **The cause:** a page's turn counted from when Chrome was told to open it. Chrome asks the site later: mostly 10 ms,
+  on a busy computer 60 to 150 ms, and over a second for its first page. The next request, by Node, leaves at once. So
+  the site saw less time between the two than it asks for: 637 ms in one of 32 crawls here.
 - **Fixed in the tool:** the delay counts again from when Chrome asks for the page (`SiteDelay.noteStart`, called by
   `PageVisitor`). Unit tests for both.
 - **Known limit:** Chrome says that it asks a moment before the request leaves, so a very busy computer can still make a
@@ -26,13 +26,14 @@ They failed on GitHub's Windows computers only: four cores, three test files at 
 ### 2. "sends the user's headers, cookies and name with every request": a defect
 
 - **Seen:** one request with the cookie, without `X-Key`, and with 16 headers.
-- **Which one:** Chrome's own request for `/favicon.ico`. With these settings it has 16 headers; a page has 17 without the
-  user's, and Node's requests have 7. Playwright stops the icon's request when it comes while the page is open.
-- **The cause:** a request waits in Chrome until the program has added the headers. When the page closes meanwhile, Chrome
-  lets it go as it is. On two cores 68 of 480 pages that closed soon after they loaded sent an icon request like that.
-- **Not only the icon:** a page that keeps asking for things lost the header in 41 of 10,500 requests of a whole check on
-  two cores. `--block-media` was passed over in the same way. Nobody reads those answers, but a site that lets in only who
-  sends the header sees somebody without it.
+- **Which one:** Chrome's own request for `/favicon.ico`. With these settings it has 16 headers; a page has 17 without
+  the user's, and Node's requests have 7. Playwright stops the icon's request when it comes while the page is open.
+- **The cause:** a request waits in Chrome until the program has added the headers. When the page closes meanwhile,
+  Chrome lets it go as it is. On two cores 68 of 480 pages that closed soon after they loaded sent an icon request like
+  that.
+- **Not only the icon:** a page that keeps asking for things lost the header in 41 of 10,500 requests of a whole check
+  on two cores. `--block-media` was passed over in the same way. Nobody reads those answers, but a site that lets in
+  only who sends the header sees somebody without it.
 - **Fixed in the tool:** a page that sends headers or blocks media stops its scripts and its loading before it is closed
   (`stopRequests`): 0 of 12,600 in the same check. It takes about 5 ms. The end-to-end test fails without it.
 - **Known limit:** Chrome asks for the icon at a moment of its own, so that one request can still go without the header.
@@ -41,17 +42,17 @@ They failed on GitHub's Windows computers only: four cores, three test files at 
 ### 3. "tells links that work, are broken, and are blocked apart": the test
 
 - **Seen:** the start page with `status: "ok"` and `crawl: "failed"`.
-- **The tool was right.** That is what a page gives that answers, but doesn't open in Chrome within `--timeout`: the link
-  works, the page couldn't be read, and the report says that it is partial. A page made slow on purpose gives the same
-  record, with "Timeout exceeded". No working link was called broken.
+- **The tool was right.** That is what a page gives that answers, but doesn't open in Chrome within `--timeout`: the
+  link works, the page couldn't be read, and the report says that it is partial. A page made slow on purpose gives the
+  same record, with "Timeout exceeded". No working link was called broken.
 - **The cause:** the test had a timeout of 8 seconds instead of 30, for one address that never answers HEAD. That wait
   ends after 10 seconds anyway. It has the usual timeout now, and takes 2 seconds longer.
 
 ### 4. "reads the whole page that comes when the time is already up": a timer
 
 - **Seen:** `isComplete: true` instead of `false`. The page was read whole, so nothing was missing.
-- **The cause:** a timer can end up to 1 ms early, because Node drops the fraction of a wait. The page's time was then "not
-  up yet" by 0.1 to 1 ms, and it got another round. It happened in 4 of 80 loads here.
+- **The cause:** a timer can end up to 1 ms early, because Node drops the fraction of a wait. The page's time was then
+  "not up yet" by 0.1 to 1 ms, and it got another round. It happened in 4 of 80 loads here.
 - **Fixed in the tool:** the last 2 ms count as up (`TIMER_ERROR_MS`). 400 of 400 loads gave the same result after that.
 
 ## A secret that travels
@@ -68,15 +69,17 @@ site and `localhost` as another one, and both `X-Pass` and `Authorization`:
 | What another site's frame asks of the user's site | Sent, and on to where a redirect leads | Not sent |
 | Cookies and the login | Not sent: Chrome keeps them to their site | The same |
 
-**The cause:** Playwright repeats the headers that `route.continue` sets on every step of a redirect, without asking again.
+**The cause:** Playwright repeats the headers that `route.continue` sets on every step of a redirect, without asking
+again.
 
-**The fix:** `addOwnHeaders` adds them itself, with a DevTools session of its own for each page (`session.newPage()`). There
-each step of a redirect is a request that is looked at. Playwright's look at each request stays as it was, so pages load as
-before: without the cache, and without media with `--block-media`. Decision 23 names the old limit; it is gone.
+**The fix:** `addOwnHeaders` adds them itself, with a DevTools session of its own for each page (`session.newPage()`).
+There each step of a redirect is a request that is looked at. Playwright's look at each request stays as it was, so
+pages load as before: without the cache, and without media with `--block-media`. Decision 23 names the old limit; it is
+gone.
 
 **Known limit:** a frame of another site runs apart from the page, so what it asks of the user's site goes without the
-headers. The alternative was to let them travel on from there. Windows that a page opens are closed at once, as before, and
-what they ask goes without the headers too.
+headers. The alternative was to let them travel on from there. Windows that a page opens are closed at once, as before,
+and what they ask goes without the headers too.
 
 ## A check that read no page
 
@@ -92,11 +95,12 @@ everything gave 0.
 | The start address is a file that works, such as a PDF | 0 | 0 |
 | Several start addresses, and one could be read | 0 | 0, or 1 |
 
-- **The report is the same.** The summary has one line more: "No page could be read, so the site's links weren't checked."
-- **A file as the start address** isn't a failure. The code calls it a file that works (`kind: "asset"`, `status: "ok"`),
-  not a page that couldn't be read, and it has no links to check.
-- **The app** said "No broken links found" for a start address that leads to another site, or a page that didn't open. It
-  says "No page could be checked." now, as it did when everything was blocked.
+- **The report is the same.** The summary has one line more: "No page could be read, so the site's links weren't
+  checked."
+- **A file as the start address** isn't a failure. The code calls it a file that works (`kind: "asset"`, `status:
+  "ok"`), not a page that couldn't be read, and it has no links to check.
+- **The app** said "No broken links found" for a start address that leads to another site, or a page that didn't open.
+  It says "No page could be checked." now, as it did when everything was blocked.
 
 ## The help's example
 
