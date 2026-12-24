@@ -127,8 +127,6 @@ export class MirrorSaver {
 		const target = plan.getTarget(item, answer.finalUrl);
 		plan.addRedirects(item, answer.redirects, answer.finalUrl);
 		const isPage = item.isOpened && isHtmlType(answer.contentType);
-		// It is that page then, unless it has a turn of its own, in which Chrome may show it.
-		if (isPage && !target.isPageQueued) target.isOpened = true;
 		await this.settleSaved(target, {
 			file: download.file,
 			contentType: answer.headers["content-type"] ?? "",
@@ -136,6 +134,7 @@ export class MirrorSaver {
 			// Never null: there was an answer.
 			status: answer.status ?? 0,
 			title: "",
+			isPage,
 			note: isPage ? `${SOURCE_NOTE}: ${pageProblem ?? DOWNLOAD_PROBLEM}` : undefined,
 		});
 		return true;

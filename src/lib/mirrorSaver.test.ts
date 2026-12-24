@@ -95,17 +95,15 @@ describe("MirrorSaver", () => {
 	it("saves a page that Chrome downloads as one, also from where it leads, and says why", async () => {
 		await setDownload("/new", "text/html", "<p>");
 		await saver.saveSource(addItem("/old", { isOpened: true }));
+		// A link to it still gives it a turn in Chrome.
+		plan.addPage(new URL("/new", START), 1);
+		expect(plan.takeLevel()).toMatchObject([{ url: `${START}new`, isOpened: false }]);
 		// One that a page only uses, such as in an <object>, is a file.
 		await setDownload("/part", "text/html", "<p>");
 		await saver.saveSource(addItem("/used"));
-		// This one has a turn of its own.
-		plan.addPage(new URL("/queued", START), 0);
-		await setDownload("/queued", "text/html", "<p>");
-		await saver.saveSource(addItem("/other", { isOpened: true }));
 		expect(plan.getFindings().saved).toMatchObject([
-			{ item: { url: `${START}new`, isOpened: true }, content: { note: expect.stringContaining("a download") } },
-			{ item: { url: `${START}part`, isOpened: false }, content: { note: undefined } },
-			{ item: { url: `${START}queued`, isOpened: false } },
+			{ item: { url: `${START}new` }, content: { isPage: true, note: expect.stringContaining("a download") } },
+			{ item: { url: `${START}part` }, content: { isPage: false, note: undefined } },
 		]);
 	});
 

@@ -252,11 +252,7 @@ export class MirrorFinisher {
 	}
 }
 
-/**
- * Count the links that lead to saved files.
- * @param files The files
- * @return How many there are, and in how many files
- */
+/** Count the links that lead to saved files, and the files that have one. */
 export function countLinks(files: readonly PlannedFile[]): { rewrittenFiles: number; rewrittenLinks: number } {
 	const counts = files.map(({ linkCount }) => linkCount ?? 0).filter((count) => count > 0);
 	return { rewrittenFiles: counts.length, rewrittenLinks: counts.reduce((sum, count) => sum + count, 0) };
@@ -308,12 +304,12 @@ function addRedirects(
  * @return The entry
  */
 function makeEntry(item: MirrorItem, content: SavedContent, relPath: string): MirrorEntry {
-	const { file, contentType, status, title, note } = content;
+	const { file, contentType, status, title, isPage, note } = content;
 	return {
 		url: item.url,
 		redirectedFrom: [],
 		relPath,
-		kind: item.isOpened && getTextKind(item, contentType) === "html" ? "page" : "asset",
+		kind: (item.isOpened || isPage) && getTextKind(item, contentType) === "html" ? "page" : "asset",
 		contentType: getNamingType(null, contentType),
 		status,
 		size: file.size,

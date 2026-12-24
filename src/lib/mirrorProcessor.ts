@@ -136,11 +136,11 @@ export class MirrorProcessor {
 			stopReason !== null && previous?.isFinished === true;
 		const saved = isKept(findings.stopReason) ? [] : findings.saved;
 		const mirror = await finisher.prepareFiles({ ...findings, saved });
-		const stopError = findings.stopError ?? mirror.stopError;
-		const stopReason = mirror.stopError === null ? findings.stopReason : "failed";
-		if (mirror.stopError !== null) logger.error(`ERROR: ${mirror.stopError} The mirror is incomplete.`);
+		// Asked again after the files are placed: the disk can fail then too.
+		const getStopReason = (): MirrorManifest["stopReason"] =>
+			mirror.stopError === null ? findings.stopReason : "failed";
 
-		const isOldCopyKept = isKept(stopReason);
+		const isOldCopyKept = isKept(getStopReason());
 		if (isOldCopyKept) mirror.files = [];
 		const skipped = [...findings.skipped, ...(isOldCopyKept ? getStopped(findings) : mirror.skipped)];
 		const build = (state: MirrorManifest["state"], oldFiles: MirrorManifest["oldFiles"]): MirrorManifest => {
@@ -148,8 +148,8 @@ export class MirrorProcessor {
 			const { files } = mirror;
 			const result = {
 				state,
-				stopReason,
-				stopError,
+				stopReason: getStopReason(),
+				stopError: findings.stopError ?? mirror.stopError,
 				entries: files.map(({ entry }) => entry),
 				errors: [...findings.errors, ...mirror.errors],
 				skipped,
@@ -172,9 +172,10 @@ export class MirrorProcessor {
 		}
 		const relPaths = mirror.files.map(({ entry }) => entry.relPath);
 		const manifest = build(
-			stopReason === null ? "finished" : "unfinished",
+			getStopReason() === null ? "finished" : "unfinished",
 			isOldCopyKept ? oldFiles : getOldFiles(previous, relPaths),
 		);
+		if (mirror.stopError !== null) logger.error(`ERROR: ${mirror.stopError} The mirror is incomplete.`);
 		if (!isOldCopyKept) await folder.writeManifest(manifest);
 		if (!isOldCopyKept) this.reportEnd(manifest);
 

@@ -242,12 +242,7 @@ export class SiteMirror {
 		return this.rules.getSkipReason(finalUrl, "linked");
 	}
 
-	/**
-	 * Say why a file isn't saved from where its address leads. It may lead to another site, such as a storage service.
-	 * @param item The address
-	 * @param finalUrl Where it leads
-	 * @return The reason, or null when it may be saved
-	 */
+	/** Say why a file isn't saved from where its address leads, or null. Another site is fine, such as a storage service. */
 	private getFileMoveProblem(item: MirrorItem, finalUrl: URL): MirrorSkipReason | null {
 		if (this.tools.scope.isStart(new URL(item.url))) return null;
 		const reason = this.rules.getSkipReason(finalUrl, item.isUsed ? "used" : "linked");

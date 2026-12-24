@@ -21,6 +21,8 @@ export type SavedContent = {
 	/** The answer's HTTP status. */
 	status: number;
 	title: string;
+	/** Whether it is the page an address led to that was opened. The page itself can still get a turn in Chrome. */
+	isPage?: boolean;
 	/** What a person should know about it. */
 	note?: string;
 };
@@ -237,7 +239,7 @@ export class MirrorPlan {
 		reporter.addResult({
 			url: item.url,
 			status: EVENT_STATUSES[result.type],
-			kind: item.isOpened ? "page" : "asset",
+			kind: item.isOpened || (result.type === "saved" && result.content.isPage) ? "page" : "asset",
 			httpStatus: getHttpStatus(result),
 			problem: describeResult(result),
 		});

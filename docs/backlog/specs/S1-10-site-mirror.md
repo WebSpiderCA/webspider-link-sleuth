@@ -234,3 +234,10 @@ file in 2 (a race) and the first two nits.
 | 10 | More than 10,000 skipped addresses can be listed | Fixed, in the manifest itself |
 | 11 | A crash leaves a work folder without an owner, or a temporary `mirror.json` in the copy | The second is fixed. The first is a known limit: taking the folder over could let two mirrors in |
 | Nits | "Saved 0 pages" when the old copy stays; the note on large scripts; a redirect target's depth | Fixed |
+
+Fix check 1, of 29dda60, found two defects in the fixes, both fixed with tests: a page saved as the site sent it, from where
+a redirect led, never got a turn in Chrome when a link to it came later; and a disk that failed while files were written
+again left a manifest that said "finished".
+
+Leftover nits (fix check 1): `mirrorPlan.ts`, `getTarget`: a page that already waits keeps its turn when a shorter way to it
+is found.

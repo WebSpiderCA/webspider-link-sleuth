@@ -195,12 +195,14 @@ describe("a mirror that ends early", () => {
 	it("links to the site for a file whose place is taken at the last moment, and still knows its own files", async () => {
 		site.add("/", makePage("Home", '<img src="/a.png">'));
 		let count = 0;
+		let isDiskFull = false;
 		// The third file is the page with its links changed: the others have their places by then.
 		const openFile = async (path: string): ReturnType<typeof open> => {
 			if (++count === 3) {
 				await mkdir(hostFolder);
 				await writeFile(join(hostFolder, "a.png"), "mine");
 			}
+			if (count > 3 && isDiskFull) throw Object.assign(new Error("full"), { code: "ENOSPC" });
 			return open(path, "wx");
 		};
 		const { manifest } = await runMirror(site.getUrl("/"), folder, {}, { openFile });
@@ -215,6 +217,15 @@ describe("a mirror that ends early", () => {
 		site.add("/", makePage("Home again", ""));
 		expect((await runMirror(site.getUrl("/"), folder)).manifest.errors).toEqual([]);
 		expect(await readHostFile("index.html")).toContain("Home again");
+
+		// The same, and the disk is full when the page is to be written again.
+		await rm(hostFolder, { recursive: true });
+		site.add("/", makePage("Home", '<img src="/a.png">'));
+		[count, isDiskFull] = [0, true];
+		await runMirror(site.getUrl("/"), folder, {}, { openFile });
+		const [stopError, note] = [/ENOSPC/, /couldn't be saved/].map((text) => expect.stringMatching(text) as string);
+		const end = { state: "unfinished", stopReason: "failed", stopError, entries: [{ note }] };
+		expect(await readManifest()).toMatchObject(end);
 	});
 
 	it("says so when the browser is gone", async () => {
