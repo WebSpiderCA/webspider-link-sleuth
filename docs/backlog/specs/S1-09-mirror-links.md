@@ -219,3 +219,10 @@ Leftover nits (fix check 1):
   `integrity`, `crossorigin` and `charset` are handled as in HTML (`src/lib/htmlRewriter.ts`, `getNewValues`, `getNewLink`).
   Browsers ignore such a `<link>`.
 - The end-to-end test of `@charset` doesn't close its page when it fails (`test/e2e/mirrorLinks.test.ts`).
+
+**Fix check 2,** of ccbc8fa: N1 and N2 are fixed, and nothing new was found. The two nits above stay.
+
+Leftover nits (fix check 2):
+
+- `<img crossorigin crossorigin=>` becomes `<img  crossorigin-duplicate=>`: valid, and browsers ignore the name, but the
+  duplicate's `=` stays (`src/lib/htmlRewriter.ts`, `getAttributeEdits`).
