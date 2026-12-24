@@ -4,8 +4,6 @@
 node_modules/
 /coverage/
 /bin/
-/electron/main.mjs
-/electron/preload.cjs
 /webspider-out/
 # Review scripts: PowerShell and bash, with their own tests.
 /tools/

@@ -44,12 +44,12 @@ Sizes are estimates of added lines, tests included.
 | S1-10 | **Site mirror:** the download itself, and `webspider mirror` | `mirrorProcessor`, `index` (mirror half) | 2,900 |
 | S1-11 | **App server:** the local server behind the app, with its security rebuilt | `guiServer`, `index` (gui half) | 2,400 |
 | S1-12 | **App screens**, in the WebSpider brand | `gui/` (page, styles, script) | 3,500 |
-| S1-13 | **Desktop window**, with the new icon | `electron/`, `scripts/make-icons` | 800 |
+| S1-13 | **Desktop window**, with the new icon | `electron/` | 800 |
 | S1-14 | **Docs:** `docs/README.md`, `docs/DESIGN.md`, checked against what was built | `README.md`, `DESIGN.md` | 1,200 |
 
 - `src/types/index.ts` isn't replaced whole: each part writes the types it uses. The checks in `test/run-tests.ts`
   are divided the same way, each rewritten with the feature it covers.
-- Generated files (`bin/`, `gui/app.js`, `electron/main.mjs`, `electron/preload.cjs`) are never committed.
+- Generated files (`bin/`) are never committed.
 
 ## Two builders in parallel
 

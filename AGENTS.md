@@ -27,7 +27,7 @@ Read the file whole at that point: these aren't loaded automatically.
   tests and the end-to-end tests). Run it before opening a PR and again after review fixes.
 - **A new working copy** (a clone or a git worktree) needs its own `npm ci` first.
 - **Running it:** `npm run build`, then `node bin/webspider.js check <address>`. `npm run dev -- check <address>` does
-  both.
+  both. `npm run gui` builds and opens the desktop window.
 - **Long output** goes to `.run/logs/<name>.log` (git-ignored); read its tail.
 
 # Coding standard
@@ -42,7 +42,7 @@ New code should be indistinguishable from existing code.
 | `src/lib/` | One class, or one group of related functions, per file. The file is camelCase, the class PascalCase (`fooClient.ts` → `FooClient`) |
 | `src/types/<area>.ts` | Types used by two or more files, one file per area. A type used by one file stays at the top of that file |
 | `src/app/` | The app's screens, which run in a browser. Built into `bin/app/` |
-| `electron/` | The app's desktop window |
+| `electron/` | The app's desktop window. Only `main.ts` imports Electron: elsewhere, that import downloads it |
 | `scripts/` | Development scripts, run with `tsx` |
 | `test/e2e/`, `test/fixtures/` | End-to-end tests, and what they use |
 | `tools/` | Review scripts (PowerShell and bash). ESLint and Prettier skip them |
@@ -52,7 +52,7 @@ New code should be indistinguishable from existing code.
 - **Client classes** wrap one external system and hold no business rules. **Processor classes** hold one workflow and
   depend on clients, never the reverse.
 - Split files by responsibility. One over about 400 lines probably has two.
-- Generated files are never committed or edited: `bin/`, `electron/main.mjs`, `electron/preload.cjs`.
+- Generated files are never committed or edited: `bin/`.
 
 ## Tools
 
