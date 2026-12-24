@@ -5,6 +5,8 @@ import type { Page } from "playwright-core";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { EventEmitter } from "node:events";
+
 import { LostPageError, loadPage } from "./pageLoader";
 import { PagePool } from "./pagePool";
 import { PageVisitor } from "./pageVisitor";
@@ -26,6 +28,8 @@ const load = vi.mocked(loadPage);
 let openedCount: number;
 let isRunning: boolean;
 let waits: number[];
+/** The time that `makeVisitor` works with. */
+let now: number;
 
 beforeEach(() => {
 	vi.clearAllMocks();
@@ -33,11 +37,11 @@ beforeEach(() => {
 	openedCount = 0;
 	isRunning = true;
 	waits = [];
+	now = 0;
 });
 
 /** Make a visitor with stand-in pages and a robots.txt. */
 function makeVisitor(robotsTxt = "", signal?: AbortSignal): PageVisitor {
-	let now = 0;
 	const wait = async (ms: number): Promise<void> => {
 		await new Promise((resolve) => setImmediate(resolve));
 		waits.push(ms);
@@ -47,7 +51,8 @@ function makeVisitor(robotsTxt = "", signal?: AbortSignal): PageVisitor {
 	const context = {
 		newPage: async () => {
 			openedCount++;
-			return { on: vi.fn(), close: async () => {} } as unknown as Page;
+			const page = Object.assign(new EventEmitter(), { close: async () => {} });
+			return page as unknown as Page;
 		},
 	};
 	const siteDelay = new SiteDelay(100, { getNow, sleep: wait });
@@ -95,6 +100,23 @@ describe("PageVisitor.visit", () => {
 		expect(await makeVisitor().visit(URL_A, async () => "read")).toMatchObject({ content: "read" });
 		expect(openedCount).toBe(2);
 		expect(waits).toEqual([1000]);
+	});
+
+	it("counts the site's delay from when the browser asks for the page", async () => {
+		const visitor = makeVisitor();
+		load.mockImplementation(async (page) => {
+			const browser = page as unknown as EventEmitter;
+			now += 40;
+			browser.emit("request");
+			now += 10;
+			// What the page uses doesn't count.
+			browser.emit("request");
+			return makeLoad();
+		});
+		await visitor.visit(URL_A, async () => "");
+		await visitor.visit(URL_A, async () => "");
+
+		expect(waits).toEqual([90]);
 	});
 
 	it("shows each page before it opens anything", async () => {

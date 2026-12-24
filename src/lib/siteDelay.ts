@@ -67,6 +67,15 @@ export class SiteDelay {
 	}
 
 	/**
+	 * Count a request from now on, instead of from when it was let go: the browser can take a while to send one. It holds
+	 * for every request that hasn't started yet.
+	 * @param url The address requested
+	 */
+	public noteStart(url: URL): void {
+		this.getSite(url).lastStartAt = this.getNow();
+	}
+
+	/**
 	 * Wait until a request may start. Requests to one site start in the order they asked.
 	 * @param url The address to request
 	 * @return A promise that resolves when the request may start, and rejects with the signal's reason when the crawl is
@@ -90,7 +99,7 @@ export class SiteDelay {
 	 */
 	private async takeTurn(site: Site): Promise<void> {
 		this.signal?.throwIfAborted();
-		// Again after each sleep: a timer can end a little early, and the crawl delay may have been raised meanwhile.
+		// Again after each sleep: a timer can end a little early, and `setCrawlDelay` or `noteStart` may have been called.
 		for (let waitMs = this.getWaitMs(site); waitMs > 0; waitMs = this.getWaitMs(site)) {
 			await this.sleep(waitMs, this.signal);
 		}
