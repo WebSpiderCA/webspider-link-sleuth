@@ -47,6 +47,12 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 36 | 2026-12-24 | S1-06 | A page that opened but whose links couldn't be read is listed separately, not as broken | The page itself works | Easy | |
 | 37 | 2026-12-24 | S1-06 | A report is called partial when a page's links couldn't all be read, or when a page of the site was blocked or its `robots.txt` couldn't be read. Broken pages, `--depth`, filters and blocked links to other sites don't count | Pages those would have led to are missing. "This report is partial" will show more often | Easy | |
 | 38 | 2026-12-24 | Sprint | S1-09 (mirror links) was built before S1-07 (link checker), in the other lane | S1-07 has to wait for S1-05's review; S1-09 doesn't | Nothing to undo | |
+| 39 | 2026-12-24 | S1-09 | A mirror's files are named and its links rewritten after everything is downloaded | Only then is it known what was saved, and the names don't depend on the order of the downloads | Moderate once S1-10 uses it | |
+| 40 | 2026-12-24 | S1-09 | A saved page's HTML is changed in place, only where links are | Everything else stays exactly as the site sent it, the old doctype included | Moderate | |
+| 41 | 2026-12-24 | S1-09 | Forms in a mirror go to the live site, even when their page was saved | A form needs its server | Easy | |
+| 42 | 2026-12-24 | S1-09 | A mirror drops the page's own Content-Security-Policy and click reports, and the `integrity` and `crossorigin` marks on saved files | Chrome refuses files opened from disk that have those marks. The mirrored site's scripts then run without the site's own limits, which is why S1-11 serves mirrors from a separate address | Easy | |
+| 43 | 2026-12-24 | S1-09 | A saved file's ending follows what it really is (`photo.jpg` sent as WebP becomes `photo.jpg.webp`), and paths stop at 190 bytes | The browser opens it properly, and Windows can hold the path | Easy | |
+| 44 | 2026-12-24 | S1-09 | Saved text with accents starts with an invisible UTF-8 mark | The browser then never garbles it | Easy | |
 
 ## Planned, unless the owner objects first
 
