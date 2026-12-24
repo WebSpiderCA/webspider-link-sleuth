@@ -66,6 +66,7 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 55 | 2026-12-24 | S1-07 | One check uses one login; start addresses with two different ones are refused | The browser can hold only one | Easy | |
 | 56 | 2026-12-24 | S1-07 | When a mail domain can't be looked up, its mail links are "not checked", and the report is partial | The lookup failed, not the address | Easy | |
 | 57 | 2026-12-24 | S1-09 | In a mirror, a form without an address goes to its page's live address, as it does online | A form needs its server | Easy | |
+| 58 | 2026-12-24 | S1-07 | Cookies set during redirects are handled by a small reader of our own, not a package | Few lines, and no new dependency. Known gap: it doesn't know two-part endings such as `co.uk` | Easy | |
 
 ## Planned, unless the owner objects first
 
