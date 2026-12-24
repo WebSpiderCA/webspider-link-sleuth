@@ -2,13 +2,17 @@ import type { AppServerOptions, RunningApp } from "../../src/lib/appServer";
 import type { AppEvent, JobDetail, JobRequest, JobView } from "../../src/types/app";
 import type { IncomingHttpHeaders } from "node:http";
 
+import { mkdtemp, rm } from "node:fs/promises";
 import { request as startRequest } from "node:http";
-import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { vi } from "vitest";
 
+import { buildPage } from "../../scripts/bundles";
 import { startAppServer } from "../../src/lib/appServer";
 
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
+/** The source of the page that a test's app has, unless the test gives another one. */
+const PAGE_SOURCE = "test/fixtures/appPage";
 const JSON_TYPE = "application/json";
 
 /** What came back. */
@@ -168,12 +172,13 @@ export class TestApp {
 export async function startTestApp(outputDir: string, options: Partial<AppServerOptions> = {}): Promise<TestApp> {
 	const log: string[] = [];
 	const add = (message: string): void => void log.push(message);
-	const app = await startAppServer({
-		logger: { info: add, debug: add, warn: add, error: add },
-		pageDir: `${ROOT}/gui`,
-		assetsDir: `${ROOT}/assets`,
-		outputDir,
-		...options,
-	});
-	return new TestApp(app, log);
+	const pageDir = await mkdtemp(join(tmpdir(), "webspider-page-"));
+	try {
+		if (options.pageDir === undefined) await buildPage(PAGE_SOURCE, pageDir);
+		const logger = { info: add, debug: add, warn: add, error: add };
+		return new TestApp(await startAppServer({ logger, pageDir, outputDir, ...options }), log);
+	} finally {
+		// The server has read it into memory.
+		await rm(pageDir, { recursive: true, force: true });
+	}
 }

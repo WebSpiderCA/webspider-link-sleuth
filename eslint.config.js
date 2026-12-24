@@ -12,7 +12,6 @@ export default [
 			"node_modules/**",
 			"coverage/**",
 			"bin/**",
-			"gui/app.js",
 			"electron/main.mjs",
 			"electron/preload.cjs",
 			"webspider-out/**",

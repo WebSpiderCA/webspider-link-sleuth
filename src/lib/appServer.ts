@@ -30,10 +30,8 @@ const API_PREFIX = "/api/";
 export type AppServerOptions = {
 	/** Gets what the person who started it should know. No addresses of checked sites, and no secrets. */
 	logger: Logger;
-	/** The folder of the page: `index.html`, `app.css` and `app.js`. Without the first, a small page stands in. */
+	/** The folder the page was built in: `bin/app`. */
 	pageDir: string;
-	/** The folder of the app's pictures. */
-	assetsDir: string;
 	/** The port, or 0 for a free one. */
 	port?: number;
 	/** The folder that jobs write in, and that has the app's own data. */
@@ -71,10 +69,10 @@ type AppParts = { api: AppApi; pageFiles: PageFiles; logger: Logger; isClosing: 
  * @return A promise that resolves when it can be used. It rejects, with nothing left running, when it can't be started
  */
 export async function startAppServer(options: AppServerOptions): Promise<RunningApp> {
-	const { logger, pageDir, assetsDir, port = 0, pickFolder } = options;
+	const { logger, pageDir, port = 0, pickFolder } = options;
 	const places = new OutputPlaces(resolve(options.outputDir ?? join(homedir(), DEFAULT_OUTPUT_NAME)));
 	places.open();
-	const pageFiles = await loadPageFiles({ pageDir, assetsDir });
+	const pageFiles = await loadPageFiles(pageDir);
 
 	const session = new AppSession();
 	const hub = new EventHub();
