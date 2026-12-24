@@ -56,6 +56,15 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 45 | 2026-12-24 | S1-05 | A page still loading when `--timeout` runs out gets up to 5 more seconds to be read | Otherwise a page with one image that never arrives would be lost | Easy | |
 | 46 | 2026-12-24 | S1-05 | When a page sends the browser on, the `--wait` time starts again for the new page | The new page needs it too. Such pages take longer | Easy | |
 | 47 | 2026-12-24 | S1-05 | On Windows, a profile whose lock file can't be opened is refused, whatever the reason | It may be in use | Easy | |
+| 48 | 2026-12-24 | S1-07 | The link checker is split into two pull requests: the shared crawl code first, then the check itself | Together they pass the 6,000-line limit | Nothing to undo | |
+| 49 | 2026-12-24 | S1-07 | Answers 401, 403, 429, 451 and 999, and known bot-check pages, count as "blocked", not "broken" | The link may work for a person. A page that is forbidden to everyone then also shows as blocked | Easy | |
+| 50 | 2026-12-24 | S1-07 | Pages and link checks run side by side, each up to `--concurrency` at once, so up to twice that number of requests can run | Faster. The delay per site still holds | Easy | |
+| 51 | 2026-12-24 | S1-07 | Links inside frames from other sites, such as adverts, are left out | They aren't yours to fix | Easy | |
+| 52 | 2026-12-24 | S1-07 | Links such as `#/page` and `#!page` aren't checked as places on a page | Single-page apps use them as addresses | Easy | |
+| 53 | 2026-12-24 | S1-07 | When a start address leads to the same name with or without `www.`, that host is crawled too and gets the `--header` values. Any other host only gives a warning | It is nearly always the same site | Easy | |
+| 54 | 2026-12-24 | S1-07 | After "too many requests" (429), the tool waits as long as the site says, up to 60 seconds, at most 3 times per host. Other sites get at most 2 requests at once | Polite, and it can't stall a check for long | Easy | |
+| 55 | 2026-12-24 | S1-07 | One check uses one login; start addresses with two different ones are refused | The browser can hold only one | Easy | |
+| 56 | 2026-12-24 | S1-07 | When a mail domain can't be looked up, its mail links are "not checked", and the report is partial | The lookup failed, not the address | Easy | |
 
 ## Planned, unless the owner objects first
 
