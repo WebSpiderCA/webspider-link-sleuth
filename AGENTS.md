@@ -12,6 +12,8 @@ This is the only doc in the root. Every other doc goes in `docs/`.
 | `docs/rules/code-reviews.md` | Before opening a pull request, and for every review step |
 | `docs/rules/sprint-close.md` and `docs/rules/versioning.md` | Before closing a sprint or changing the version |
 | `docs/backlog/` | Sprint plans, specs and the agents' brief |
+| `docs/README.md` | To use the tool. GitHub shows it as the front page. Change it with every option, message or limit it names |
+| `docs/DESIGN.md` | Before changing how the parts work together. Change it with them |
 
 Read the file whole at that point: these aren't loaded automatically.
 
