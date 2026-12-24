@@ -49,6 +49,11 @@ type RunningProgram = {
 	result: Promise<ProgramResult>;
 	/** Wait until it has written a text to stderr. It rejects when the program ends without it. */
 	waitForText: (text: string) => Promise<void>;
+	/**
+	 * Wait until it has written a whole line to stdout, and get that line. What it wrote to stderr later can arrive first: they
+	 * are two pipes. It rejects when the program ends without one.
+	 */
+	waitForLine: () => Promise<string>;
 };
 
 /** A program that runs in a terminal. */
@@ -82,14 +87,16 @@ export async function runProgram(
  * @param args The command line. Nothing in it may have a quote
  * @param cwd The folder to start it in, where it also keeps its temporary files
  * @param env Variables it gets besides this program's own
+ * @param programPath The program, when it isn't the one in `bin/`
  * @return The program
  */
 export function startInTerminal(
 	args: readonly string[],
 	cwd: string,
 	env: Record<string, string> = {},
+	programPath = PROGRAM_PATH,
 ): TerminalProgram {
-	const programArgs = [PROGRAM_PATH, ...args];
+	const programArgs = [programPath, ...args];
 	if (process.platform !== "win32") {
 		const child = spawn(process.execPath, programArgs, { cwd, env: { ...getEnv(cwd), ...env } });
 		return { ...watchProgram(child), pressCtrlC: () => void child.kill("SIGINT") };
@@ -123,14 +130,22 @@ function watchProgram(child: ChildProcess): RunningProgram {
 		child.once("error", reject);
 		child.once("close", (exitCode) => resolve({ exitCode, stdout, stderr }));
 	});
-	const waitForText = (text: string): Promise<void> =>
+	/** Look at what was written now, and each time more comes, until something is found. */
+	const waitUntilFound = <T>(find: () => T | undefined, name: string): Promise<T> =>
 		new Promise((resolve, reject) => {
 			const look = (): void => {
-				if (stderr.includes(text)) resolve();
+				const found = find();
+				if (found !== undefined) resolve(found);
 			};
-			child.stderr?.on("data", look);
-			child.once("close", () => reject(new Error(`It ended without writing "${text}": ${stdout}${stderr}`)));
+			for (const stream of [child.stdout, child.stderr]) stream?.on("data", look);
+			child.once("close", () => reject(new Error(`It ended without writing ${name}: ${stdout}${stderr}`)));
 			look();
 		});
-	return { result, waitForText };
+	return {
+		result,
+		waitForText: async (text) => {
+			await waitUntilFound(() => stderr.includes(text) || undefined, `"${text}"`);
+		},
+		waitForLine: () => waitUntilFound(() => /^(.*?)\r?\n/.exec(stdout)?.[1], "a line to stdout"),
+	};
 }

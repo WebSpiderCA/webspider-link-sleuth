@@ -3,6 +3,8 @@ import type { CommandName, Flag } from "../types/commandLine";
 const CHECK: readonly CommandName[] = ["check"];
 const MIRROR: readonly CommandName[] = ["mirror"];
 const BOTH: readonly CommandName[] = ["check", "mirror"];
+const GUI: readonly CommandName[] = ["gui"];
+const ALL: readonly CommandName[] = [...BOTH, ...GUI];
 
 /** The headings of the help, in its order. */
 export const FLAG_GROUPS = {
@@ -12,6 +14,7 @@ export const FLAG_GROUPS = {
 	speed: "Speed",
 	browser: "The browser",
 	login: "Signing in",
+	app: "The app",
 	messages: "Messages",
 };
 
@@ -313,6 +316,19 @@ export const FLAGS: readonly Flag[] = [
 		help: "Read cookies from a file, one a line",
 	},
 	{
+		name: "port",
+		value: "<n>",
+		commands: GUI,
+		group: FLAG_GROUPS.app,
+		help: "Use this port of your computer (default: 0, any free one)",
+	},
+	{
+		name: "no-open",
+		commands: GUI,
+		group: FLAG_GROUPS.app,
+		help: "Print the address that opens the app, instead of opening it",
+	},
+	{
 		name: "verbose",
 		commands: BOTH,
 		group: FLAG_GROUPS.messages,
@@ -333,14 +349,14 @@ export const FLAGS: readonly Flag[] = [
 	{
 		name: "help",
 		short: "h",
-		commands: BOTH,
+		commands: ALL,
 		group: FLAG_GROUPS.messages,
 		help: "Show this help",
 	},
 ];
 
 /** The names of the commands, for messages and suggestions. */
-export const COMMAND_NAMES: readonly CommandName[] = BOTH;
+export const COMMAND_NAMES: readonly CommandName[] = ALL;
 
 /** Get the options a command has. */
 export function getCommandFlags(command: CommandName): Flag[] {

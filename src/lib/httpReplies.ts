@@ -29,11 +29,15 @@ const ERROR_STATUSES: Readonly<Record<AppErrorCode, number>> = {
 };
 const SERVER_ERROR_TEXT = "Something went wrong in the app. Its log says what.";
 
-/** What every reply of both servers has: no guessing of types, no copy kept, and no address told to other sites. */
+/**
+ * What every reply of both servers has: no guessing of types, no copy kept, no address told to other sites, and no use of
+ * it as a part of theirs.
+ */
 export const COMMON_HEADERS: Readonly<Record<string, string>> = {
 	"X-Content-Type-Options": "nosniff",
 	"Cache-Control": "no-store",
 	"Referrer-Policy": "no-referrer",
+	"Cross-Origin-Resource-Policy": "same-origin",
 };
 
 /** AppError says why a request is refused, for the page and for the person at it. */
@@ -85,8 +89,7 @@ export function sendBody(
 	body: string | Buffer,
 	headers: OutgoingHttpHeaders,
 ): void {
-	// What is left of a refused body isn't read: the connection ends instead.
-	if (hasUnreadBody(response.req)) response.setHeader("Connection", "close");
+	endUnreadConnection(response);
 	response.writeHead(status, { ...COMMON_HEADERS, "Content-Length": Buffer.byteLength(body), ...headers });
 	response.end(body);
 }
@@ -95,6 +98,24 @@ export function sendBody(
 function hasUnreadBody(request: IncomingMessage): boolean {
 	const { "content-length": length, "transfer-encoding": encoding } = request.headers;
 	return !request.readableEnded && (encoding !== undefined || Number(length ?? 0) > 0);
+}
+
+/**
+ * End the connection once an answer is sent, when the request has a body that nobody has read: what is left of it isn't
+ * read either. Every answer needs this before its headers are written.
+ * @param response The answer
+ */
+export function endUnreadConnection(response: ServerResponse): void {
+	if (hasUnreadBody(response.req)) endConnection(response);
+}
+
+/**
+ * End the connection once a refusal is sent. Another website could otherwise keep all of them open with requests that are
+ * refused, and the app's own page would get none.
+ * @param response The answer, before it is sent
+ */
+export function endConnection(response: ServerResponse): void {
+	response.setHeader("Connection", "close");
 }
 
 /**
@@ -118,6 +139,7 @@ export function sendError(response: ServerResponse, err: unknown): void {
 		return;
 	}
 	const error = err instanceof AppError ? err : new AppError("server-error", SERVER_ERROR_TEXT);
+	endConnection(response);
 	sendJson(response, error.getStatus(), error.getReply());
 }
 

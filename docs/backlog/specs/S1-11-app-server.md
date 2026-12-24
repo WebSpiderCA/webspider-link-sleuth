@@ -17,12 +17,12 @@ under "Changes to the API".
 ## Two pull requests
 
 The whole part is about 6,500 added lines, over the limit of 6,000, so it is split. Both halves were written and tested
-together.
+together, with the servers taken out of the first one again.
 
 | | What | State |
 |---|---|---|
-| S1-11a | The jobs, without any connection: the API's types, and the rows with "a" under "Design" | In the first pull request |
-| S1-11b | The two servers, the API and the page: the rows with "b", and the end-to-end tests | Written; its pull request follows once the first is merged. The command `webspider gui` goes into it, once S1-08 is merged |
+| S1-11a | The jobs, without any connection: the API's types, and the rows with "a" under "Design" | Merged (PR #12) |
+| S1-11b | The two servers, the API and the page: the rows with "b", and the end-to-end tests | In the second pull request, with the command `webspider gui` |
 
 ## Two origins
 
@@ -49,8 +49,8 @@ made when the server starts, and is valid until it stops.
 
 **How the page gets it.** It is never in an address, in the page's HTML or in a cookie:
 
-1. The app is opened at a **start address**: `http://127.0.0.1:<port>/#start=<code>`. The code works once. What follows
-   `#` isn't sent to any server and is never a referrer.
+1. The app is opened at a **start address**: `http://127.0.0.1:<port>/#start=<code>`. The code works once, within ten
+   minutes. What follows `#` isn't sent to any server and is never a referrer.
 2. The page takes the code out of the address at once, with `history.replaceState(null, "", "/")`.
 3. It sends `POST /api/session` with `{ "code": "<code>" }` and gets `{ "secret": "<secret>" }`.
 4. It keeps the secret in `sessionStorage`, under `webspider-secret`: a reload of the tab finds it there, another tab or
@@ -229,7 +229,7 @@ Every reply that isn't a success is an `AppErrorReply`. `message` is written for
 | 400 | `bad-setting`, `bad-folder` | `field` says which part of the request is wrong |
 | 401 | `no-session` | The secret is missing or wrong, such as after the app was started again |
 | 403 | `forbidden` | The wrong `Host` or `Origin` |
-| 403 | `bad-code` | The start code was used already, or never existed |
+| 403 | `bad-code` | The start code was used already, is older than ten minutes, or never existed |
 | 404 | `not-found` | No such address or job |
 | 405, 415 | `wrong-method`, `wrong-type` | |
 | 409 | `wrong-status` | Cancelling a job that has ended, or removing one that hasn't |
@@ -248,10 +248,35 @@ Every reply that isn't a success is an `AppErrorReply`. `message` is written for
   'script'`). Put text on the page with `textContent`.
 - **Everything in a result is hostile text.** Links to crawled addresses go through `getSafeHref`, with
   `target="_blank"` and `rel="noopener noreferrer"`. So do the ones in `links`.
-- The files: `gui/index.html` at `/`, `gui/app.css` and `gui/app.js` under their own names, and `assets/` at
-  `/assets/<name>`. Nothing else is served. Until `gui/index.html` exists, the server has a small page of its own.
+- Only the page's own files are served: "The page's files" below.
 - Don't keep start addresses in `localStorage` before taking out user names and passwords, nor the secret settings at
   all.
+
+### The page's files (S1-12)
+
+**S1-12 adds three source files, and nothing else is needed to plug the page in.** `npm run build` finds them:
+
+| Source, by S1-12 | Built by `scripts/bundles.ts` | Served at |
+|---|---|---|
+| `src/app/index.html` | `bin/app/index.html`, copied as it is | `/` |
+| `src/app/app.ts`, with whatever it imports | `bin/app/app.js`, one file | `/app.js` |
+| `src/app/app.css`, with whatever it `@import`s | `bin/app/app.css`, one file | `/app.css` |
+| `assets/*.svg`, `*.png`, `*.ico`, which are there already | `bin/app/assets/`, copied | `/assets/<name>`, and `/favicon.ico` |
+
+- **All three must exist.** `index.html` names the built ones: `<link rel="stylesheet" href="/app.css">` and
+  `<script src="/app.js" defer></script>`. In the CSS, a picture is `url("/assets/<name>")`.
+- `app.js` is a plain script for browsers (not a module). It may import what has no Node code, such as
+  `src/types/app.ts`, `src/lib/format.ts` and `src/lib/optionLimits.ts`; the build fails when something needs Node.
+- Other modules, and their tests, go beside them in `src/app/`. They aren't served by themselves.
+- **Until `src/app/index.html` exists,** the build takes a small page from `test/fixtures/appPage/` instead, which only
+  connects and says how many jobs there are. S1-12 removes that choice, the constant `PAGE_SOURCE` in
+  `scripts/bundles.ts`, and leaves the fixture: the server's own end-to-end tests use it.
+- **To try it:** `npm run build`, then `node bin/webspider.js gui`. The page is read once, when the app starts.
+- **In S1-12's end-to-end tests:** `startTestApp(outputDir, { pageDir: BUILT_PAGE_DIR })` from
+  `test/fixtures/appClient.ts` serves the page that was built before the tests.
+- **S1-13** gives `startAppServer` the same folder, `bin/app`, as `pageDir`.
+- `AGENTS.md`, the ignore lists, `tsconfig.json` and `vitest.config.ts` name `src/app/` in place of `gui/` from S1-11b on:
+  S1-12 needn't change them.
 
 ### Changes to the API
 
@@ -316,10 +341,28 @@ Only additions that fit the types as they were:
 | `fileSender.ts` | `sendFile`: one file of a folder, or a part of it | b |
 | `mirrorSite.ts`, `contentServer.ts` | The results' origin: mirrored sites and reports, each on a name of its own | b |
 | `systemOpener.ts` | Shows a folder in the file manager; opens an address in the user's own browser | b |
+| `startPage.ts` | `StartPage`: opens the app in the browser without showing the code to other users | b |
 | `appServer.ts` | `startAppServer`: makes the parts, listens, stops everything | b |
+| `appTerminal.ts` | `AppTerminal`: `webspider gui` in the terminal: opens the browser, or prints the address | b |
 
 Settings, their defaults and limits come from S1-08's `runOptions.ts` and `optionLimits.ts`. Small changes elsewhere:
 `cleanLine` (`logger.ts`), `SYSTEM_NAMES` (`mirrorFolder.ts`) and `REPORT_FILE_NAMES` (`reportWriter.ts`) are exported.
+
+### `webspider gui`
+
+`webspider gui [--port <n>] [--no-open]`, as in the prototype. It goes where S1-08's "Design" says: the options in
+`commandFlags.ts`, the help in `commandHelp.ts`, `AppConfig` beside `CrawlConfig`, and `runApp` in `src/index.ts`.
+
+- **It opens the user's normal browser,** not a window of its own as the prototype did: that is the desktop app's.
+- **The start address isn't shown,** unless the browser can't be opened, or with `--no-open`. Then it is all there is on
+  stdout. What it is, that it works once, and that it isn't to be shared, is said on stderr, as are all other messages.
+- **Enter opens the app again,** with a new code: a tab that the user opens by hand isn't connected.
+- **Ctrl+C** ends the jobs, waits for their results and gives exit code 0, since it is the ordinary way to end the app. A
+  second one ends it at once, with 130. A port that is in use, or a job that doesn't stop within a minute, gives 3.
+- **No option for the folder:** jobs write in `WebSpiderOut` in the home folder.
+- **Everything it serves is in `bin/app`,** beside the program. A test runs a copy of `bin/` alone.
+- The terminal's input is only used when it is a terminal: on Windows, a pipe that another program reads from as well
+  stops a program that merely looks at it.
 
 ### How a request is judged
 
@@ -335,6 +378,10 @@ body is never read: the connection ends instead.
   names, and a mirror the paths of its `entries`. `sendFile` still follows every link and checks that the end is inside
   the job's folder.
 - The secret and the codes are compared by their hashes, in constant time.
+- **A refused request ends its connection.** Another website could otherwise keep all 100 busy with requests that are
+  refused, and the page would get none.
+- **No reply can be a part of another website** (`Cross-Origin-Resource-Policy`), results included, even when that
+  website knows the address.
 
 ### Jobs
 
@@ -360,6 +407,8 @@ body is never read: the connection ends instead.
   when somebody has put another file there. The report's other files are only saved, never shown.
 - **The top of a mirror's address** leads to the page of its first start address, as `homePath` does, read from the
   `mirror.json` on the disk. So it is right for an earlier copy that stayed, and after the mirror is brought up to date.
+  A path there that no mirror writes, such as one that starts with "/", is passed over: it could lead to another
+  website.
 - **Ranges** are answered, so a mirrored video can be wound.
 
 ### Limits
@@ -379,15 +428,15 @@ body is never read: the connection ends instead.
 ## How the callers use it
 
 ```ts
-const app = await startAppServer({ logger, pageDir, assetsDir, pickFolder, openFolder });
-await openAddress(app.createStartAddress()); // A new address each time the app is opened.
+const app = await startAppServer({ logger, pageDir, pickFolder, openFolder }); // pageDir is bin/app.
+await app.openInBrowser(); // Or load app.createStartAddress(): a new one each time the app is opened.
 await app.stop(); // Cancels the jobs, waits for their results, ends the browsers, frees the ports.
 ```
 
-- **`webspider gui`:** print the start address too, for when no browser opens. Give a new one when the user asks again:
-  each works once. `logger` gets no addresses and no secrets. Stop on Ctrl+C, and wait for `stop()`.
+- **`logger`** gets no start address and no secret. Print an address, if need be, by another way.
+- **Don't give `createStartAddress()` to a program as an argument:** `openInBrowser` is there for that.
 - **S1-13: load `createStartAddress()`** in the window. The page gets the secret by itself, so the window needs no
-  bridge to it (no preload script).
+  bridge to it (no preload script), and `startAppServer` doesn't give the secret to its caller.
 - **S1-13: `pickFolder`** shows `dialog.showOpenDialog` and gives the path, or null. **`openFolder`** gets the folder of
   a job, never a path from the page: check that it is a folder, then `shell.openPath`.
 - **S1-13: let the window go nowhere but `app.address`.** Every other address, those in `links` included, opens in the
@@ -395,14 +444,22 @@ await app.stop(); // Cancels the jobs, waits for their results, ends the browser
 - **S1-13: quitting** waits for `stop()`: hold `before-quit` until it is done.
 - **Don't use `runOptions` or the processors with anything from a request yourself:** `parseJobRequest` is the only way
   in.
-- The bundle mustn't use `keepNames`: the small page's script is sent as text.
 
 ## Known limits
 
 - **Safari** wasn't tried. It may not know names that end in `.localhost`, which Chrome, Edge and Firefox do: previews
   would then not open there. The report and the copy can be opened from their folder.
-- **Another program of the same user** can read the start address when the browser is started with it. The code in it
-  works once, so if somebody else uses it first, the user's own page says that it isn't connected.
+- **Another program of the same user** can read the start address on its way to the browser, or the app's memory. It can
+  do all that the user can, so nothing here stops it. The computer's other users can't see the address.
+- **Another program or user on this computer** can keep all 100 connections busy, and the page then gets none until they
+  stop. It learns nothing by that.
+- **A mirrored site's scripts can send requests to other servers on this computer** and its network, as any website could
+  before browsers began to ask the user first. For a page that comes from this computer itself, they don't ask. The
+  answers can't be read. Chrome 158 and Edge 159 know no header that changes it (`treat-as-public-address` was tried).
+- **On Windows, `webspider gui` can't tell that the browser didn't open:** the program that opens it (`rundll32`)
+  gives no result. `--no-open` prints the address instead.
+- **`webspider gui &`** on Linux and macOS stops at the first look at the keyboard. Add `< /dev/null`.
+- Browsers refuse some ports, such as 6000 and 6666. `--port` takes them.
 - **A mistake in the crawl's code that nobody catches** ends the whole app. A process for each job would prevent that,
   but needs a second program in the bundle.
 - **`keepLogins`:** the profile stays until its folder, `WebSpiderOut/.webspider-app/browser-profile`, is deleted. The
@@ -419,7 +476,27 @@ mirror, two jobs at once, a cancel, a browser that dies, a reload, the app closi
 real Chrome from another website, from a name that is made to lead here, and from a mirrored site, each even with the
 secret.
 
-The opening of folders and of the browser is tested without really opening anything.
+`test/e2e/gui.test.ts` runs `webspider gui` from a copy of `bin/`: the address that connects once, Ctrl+C with a job that
+runs, a port in use, and on Linux a stand-in for the program that opens the browser.
+
+The opening of folders and of the browser is tested without really opening anything. On Windows both were tried by hand:
+the page connected, and a folder with a comma and a space in its name was shown.
+
+### What was tried against it
+
+Each defence was switched off once, 43 in all, and a test had to fail without it. Four had none that did and have one now:
+the limits on idle connections and on their number, a body that nobody asked for, and mirrored pages in another website's
+frame. Not switched off: the rule that only the user can read the start file. Its test runs on Linux only.
+
+| Attacker | Tried |
+|---|---|
+| A website in the user's browser | Commands with every method, type and mode that a page can send, with and without the secret; reading replies; the page in a frame, as a script and as a picture; a result as a picture; refused requests to use up the connections |
+| DNS rebinding | Other names for this computer, two `Host` headers, none, a whole address in place of the path |
+| Another program or user here | No secret, a wrong one, in the address, in a cookie; a code twice, or after ten minutes; the start address in a program's arguments, the log, on the disk |
+| A mirrored site's scripts | The app, with the secret; another job's result; cookies for its own name and for all of `localhost` |
+| A hostile report, or folder | Files the job didn't make, links that lead out of the folder, another file in place of `report.html`, a type with a line break in it |
+| Requests that are too much | Too long, of unknown length, slow headers, half a body, none at all, a body on a read; a stream too many, and one that nobody reads |
+| A second tab | The same start address; the app's own address |
 
 ## Defects in the prototype
 
@@ -444,6 +521,20 @@ The opening of folders and of the browser is tested without really opening anyth
 | Earlier jobs are gone when the app is closed | Read |
 | A video in a preview can't be wound | Read |
 | On Windows, a folder with a comma in its path isn't shown | Read |
+
+## What S1-11b changed in its own code since it was first written
+
+Going through the list again as an attacker, and through S1-11a's review for the same mistakes:
+
+| Found | Now |
+|---|---|
+| The start address was an argument of the browser's program. On Linux and macOS every user of the computer can read those, and could use the code before the browser did | The browser gets a file that only the user can read, which leads to the app (`startPage.ts`) |
+| A start code that nobody used, such as one that was printed, worked until the app ended | Ten minutes |
+| A website could keep connections open with refused requests | A refusal ends the connection |
+| Results could be loaded as a part of another website that had learned their address | `Cross-Origin-Resource-Policy` for every reply |
+| A program that opens the browser and says that it failed counted as having worked | Its exit code is looked at |
+| Until there is a page, the server made one up. A page that was missing by mistake would have looked the same | The build puts one there; without it, the app doesn't start |
+| From the review: a limit that is only checked by what the request says; null taken for "left out"; fields nobody knows | The body is counted while it is read; every command refuses unknown fields; no more found here |
 
 ## S1-11a review (PR #12)
 
@@ -475,3 +566,18 @@ Leftover nits (fix check 1):
 - `outputPlaces.ts:199`: a name with too many bytes gets the message about 100 letters.
 - `outputPlaces.test.ts:164`: skipped only on Linux, so it would fail on a Mac whose disk tells letter case apart.
 - `outputPlaces.ts:222, 249, 270`: `isEmptyFolder`, `readStart` and `makeFolderError` have no `@param` and `@return`.
+
+## S1-11b review (PR #14)
+
+The first review, of 55d5478, found one defect of low severity and six smaller points. `src/types/app.ts`, what the page
+sends and how it is built in are unchanged.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | The top of a mirror's address leads wherever `mirror.json` says: with a path such as `/other.site/x` to that website, with `..` back to itself without an end | Fixed; seen in a real Chrome before, and gone after. Only with a `mirror.json` that no mirror wrote. Entries whose path isn't names with "/" between them are passed over. Beside it: `//`, `a//b`, `a/`, `./b`, an empty path; the next page is then the first one |
+| 2 | `RunningApp` gives the secret to whoever starts the server, though only tests use it | Fixed: neither it nor `AppSession` gives the secret without a start code. The tests get it as the page does |
+| 3 | `webspider gui` prints its messages without taking out secrets and line breaks | Fixed. All of them are fixed texts, so there is nothing that a test could see |
+| 4 | On Windows nobody notices that the browser didn't open | Recorded under "Known limits": what `rundll32` calls returns nothing, so its exit code says nothing |
+| 5 | JSDoc without `@param` or `@return` in 13 places | Fixed where the function is more than a small helper. `AGENTS.md` allows one line for the others: `getHost`, `getBearer`, `getWindowsProgram` |
+| 6 | A file or an event stream keeps the connection when the request has a body that nobody read | Fixed, with the check that the other answers have. Beside it: a range, a range that doesn't exist, a body of unknown length; a request without a body keeps its connection |
+| 7 | A new `mirror.json` with the size and time of the old one isn't noticed | Fixed: its number on the disk counts too, and its time in full |

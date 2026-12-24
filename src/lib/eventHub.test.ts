@@ -13,6 +13,7 @@ const LINE: JobLogLine = { at: "2026-01-02T03:04:05.000Z", level: "info", text: 
 
 /** An answer that keeps what is written to it. */
 class FakeResponse extends EventEmitter {
+	public req: { headers: Record<string, string>; readableEnded: boolean } = { headers: {}, readableEnded: false };
 	public writableLength = 0;
 	public isEnded = false;
 	public isDestroyed = false;
