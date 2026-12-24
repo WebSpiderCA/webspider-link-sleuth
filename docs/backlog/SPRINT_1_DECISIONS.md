@@ -76,6 +76,11 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 65 | 2026-12-24 | S1-10 | `mirror.json` has new fields: no folder path, one entry for each file, and a code for why something wasn't saved | Easier for the app to read, and it gives away less about your computer | Moderate once S1-11 uses it | |
 | 66 | 2026-12-24 | S1-07 | When a site's security certificate is incomplete, its addresses are checked through Chrome for the rest of the crawl; expired, self-signed and wrong-name certificates still count as broken | Chrome repairs the first kind by itself, so those links work for visitors. The tests can't show Chrome's own repair, so try it once on a real site | Easy | |
 | 67 | 2026-12-24 | S1-07 | Those checks get their own set of browser pages, up to `--concurrency` more | With one shared set, the crawl could hang | Easy, but not advised | |
+| 68 | 2026-12-24 | S1-10 | In a mirror, `--max-urls` counts an address and where it redirects to as one | Otherwise a site with endless redirects would have no limit | Easy | |
+| 69 | 2026-12-24 | S1-10 | `--no-parent` and the filters also apply to where a file redirects, so a file that leads outside the folder is left out | That is what the option promises | Easy | |
+| 70 | 2026-12-24 | S1-10 | While a mirror is being saved, its pages, styles and scripts are on the disk twice; the second copy goes at the end | Links can then be put right when a file can't be saved | Moderate | |
+| 71 | 2026-12-24 | S1-10 | A leftover work folder that doesn't say who made it is refused, with a message naming what to delete | Two mirrors could otherwise write into one folder at once | Easy | |
+| 72 | 2026-12-24 | Sprint | S1-08 adds both commands, `check` and `mirror`, instead of S1-10 adding `mirror` later | S1-10 is merged before S1-08 starts | Nothing to undo | |
 
 ## Planned, unless the owner objects first
 
