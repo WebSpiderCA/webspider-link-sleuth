@@ -64,6 +64,12 @@ describe("readTags", () => {
 		]);
 	});
 
+	it("knows HTML in and after SVG", () => {
+		const tags = readTags("<svg><foreignObject><img></foreignObject><g><div><a><template><svg></template><a>");
+		expect(tags.filter(({ isForeign }) => isForeign).map(({ name }) => name)).toEqual(["foreignobject", "g"]);
+		expect(tags.at(-1)!.isInTemplate).toBe(false);
+	});
+
 	it("gives the text of a <style>, decoded in SVG", () => {
 		const [, style, empty] = readTags("<svg><style>a &gt; b <![CDATA[&lt;]]></style><style/>text</svg>");
 

@@ -93,6 +93,7 @@ and mistakes in the markup.
 | `integrity`, `crossorigin` and `charset` of a `<link>` or `<script>` that leads to a saved file | Removed: Chrome refuses files from disk with either of the first two, and saved text is UTF-8 |
 | `crossorigin` of `<img>`, `<video>`, `<audio>` | Removed, for the same reason. The online ones load without it too |
 | `ping`; `csp` of `<iframe>` | Removed: reports clicks to the site; blocks the saved page |
+| A second attribute with the name of a removed one | Gets `-duplicate` after its name, or browsers would use it instead |
 | Character set labels | Say `utf-8` |
 
 ### Character sets
@@ -108,8 +109,14 @@ read properly from disk too.
 
 ### Tests
 
-Unit tests per module, a test of 300 hostile addresses against the rules above, and one end-to-end test: a rewritten
-page is written to disk and opened in Chrome with the network off.
+Unit tests per module, a test of over 300 hostile addresses against the rules above, and end-to-end tests: a rewritten
+site is written to disk and opened in Chrome with the network off, and `decodeText` picks the same character set as
+Chrome for 17 pages.
+
+**Also tried by hand:** 300,000 random pieces of broken HTML, before and after rewriting, read by Chrome. The page was
+the same but for its links, which led to the right place. The differences left were in markup no real page has: a
+`<plaintext>` or `<title>` inside a `<select>`, and a CDATA section that isn't closed. A page of 5 MB with 180,000 links
+takes about 3 seconds.
 
 ## What the callers must do
 
@@ -140,7 +147,9 @@ page is written to disk and opened in Chrome with the network off.
 - Addresses inside scripts, JSON, import maps, `data-src` and SVG files of their own aren't rewritten.
 - A page in an older character set can have non-ASCII text in a link's query. A browser sends that in the page's own set;
   this tool reads it as UTF-8, so such a link may stay online.
-- On a crafted set of files the names stay unique, but which one gets the plain name can change when files are added.
+- When two addresses want one name, which gets the plain one can change when the crawl finds other files.
+- Chrome guesses the character set of a long page without any label from its text. Here such a page is windows-1252.
+- Forms filled in offline need the site: they are sent there, as online.
 
 ## Defects in the prototype
 
@@ -152,17 +161,19 @@ page is written to disk and opened in Chrome with the network off.
 | Rewritten CSS keeps its old integrity hash. Chrome refuses any file from disk with one, changed or not | Run |
 | `crossorigin` on scripts, styles and images makes Chrome refuse them from disk | Run |
 | Pages in older character sets are saved as UTF-8 but labelled as the old one | Run |
-| A Content-Security-Policy in the page blocks its own files offline | Read |
-| Names depend on which download finishes first | Read |
-| `/a.html` and `/a.html/b` want a file and a folder of the same name, so one can't be saved | Read |
-| Names that differ only in Unicode form share a file on macOS | Read |
-| `COM¹`, `CONIN$` and `NUL .txt` are device names too | Read |
-| Long folders make paths Windows can't open | Read |
-| An image sent with another type than its ending, or plain text at an address ending in `.html`, opens wrongly | Read |
-| A site's own `mirror.json` is overwritten with `--no-host-dirs` | Read |
-| `<base href="/">` with `<a href="#part">`: the link stays on the page, although it leads to the home page | Read |
-| Removing `<base>` loses its `target` | Read |
-| Links in `srcdoc`, `imagesrcset`, `formaction` and `<noscript>` in the head aren't handled | Read |
-| `rel="canonical"` is turned into a local path | Read |
-| A password in the start address goes into the saved pages' links | Read |
-| Everything is written back by the HTML library, which changes markup that has nothing to do with links | Read |
+| A Content-Security-Policy in the page blocks its own files offline | Run |
+| Names depend on which download finishes first | Run |
+| `/a.html` and `/a.html/b` want a file and a folder of the same name, so one can't be saved | Run |
+| Names that differ only in Unicode form share a file on macOS | Run |
+| `COM¹`, `CONIN$` and `NUL .txt` are device names too | Run |
+| Long folders make paths Windows can't open | Run |
+| An image sent with another type than its ending, or plain text at an address ending in `.html`, opens wrongly | Run |
+| A site's own `mirror.json` is overwritten with `--no-host-dirs` | Run |
+| `<base href="/">` with `<a href="#part">`: the link stays on the page, although it leads to the home page | Run |
+| Removing `<base>` loses its `target` | Run |
+| Links in `srcdoc`, `formaction` and `<noscript>` in the head aren't handled | Run |
+| `rel="canonical"` is turned into a local path | Run |
+| A password in a page's address goes into its saved links | Run |
+| The old doctype becomes `<!DOCTYPE html>`, which can change how the page looks | Run |
+| `LONGNA~1.HTM` can be the short name Windows gave another file, which is then overwritten | Read |
+| Everything is written back by the HTML library, which changes markup that has nothing to do with links | Run |

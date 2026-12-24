@@ -1,6 +1,6 @@
 import type { DefaultTreeAdapterMap, Token } from "parse5";
 
-import { Parser } from "parse5";
+import { ErrorCodes, foreignContent, Parser } from "parse5";
 
 /** An attribute of a tag. */
 export type HtmlAttribute = {
@@ -16,7 +16,7 @@ export type HtmlAttribute = {
 export type HtmlTag = {
 	/** The name in lower case. */
 	name: string;
-	/** Whether it stands inside SVG or MathML. The `<svg>` tag itself doesn't. */
+	/** Whether it is a part of SVG or MathML. The `<svg>` tag itself isn't, nor is HTML inside a `<foreignObject>`. */
 	isForeign: boolean;
 	isInTemplate: boolean;
 	start: number;
@@ -24,6 +24,8 @@ export type HtmlTag = {
 	end: number;
 	/** The attributes by name, in lower case. When a name is there twice, browsers use the first. */
 	attributes: Map<string, HtmlAttribute>;
+	/** Where the names of attributes end whose name was there before. They only count when the first is removed. */
+	duplicateNameEnds: number[];
 	/** Where the next tag starts. Up to there is the text of a `<style>` or a `<noscript>`. */
 	textEnd: number;
 	/** That text with character references decoded. Only for a `<style>` in SVG: elsewhere there are none in it. */
@@ -38,18 +40,24 @@ class TagReader extends Parser<DefaultTreeAdapterMap> {
 	private tags: HtmlTag[];
 	/** The tag whose text is being read, until the next tag. */
 	private currentTag: HtmlTag | null;
-	/** How many `<template>`s are open. */
-	private templateDepth: number;
+	/** The duplicate attributes of the tag that is being read. */
+	private duplicateNameEnds: number[];
 
 	/**
 	 * Create a reader for one page.
 	 * @param isScriptingOn Whether a `<noscript>` is only text
 	 */
 	public constructor(isScriptingOn: boolean) {
-		super({ sourceCodeLocationInfo: true, scriptingEnabled: isScriptingOn });
+		super({
+			sourceCodeLocationInfo: true,
+			scriptingEnabled: isScriptingOn,
+			onParseError: ({ code, startOffset }) => {
+				if (code === ErrorCodes.duplicateAttribute) this.duplicateNameEnds.push(startOffset);
+			},
+		});
 		this.tags = [];
 		this.currentTag = null;
-		this.templateDepth = 0;
+		this.duplicateNameEnds = [];
 	}
 
 	/**
@@ -72,27 +80,30 @@ class TagReader extends Parser<DefaultTreeAdapterMap> {
 			const place = location.attrs?.[name];
 			if (place) attributes.set(name, { value, start: place.startOffset, end: place.endOffset });
 		}
+		// A tag such as <div> ends the SVG it is in, and one in a <foreignObject> is HTML again.
+		const isForeign = this.shouldProcessStartTagTokenInForeignContent(token) && !foreignContent.causesExit(token);
 		this.currentTag = {
 			name: token.tagName,
-			isForeign: this.currentNotInHTML,
-			isInTemplate: this.templateDepth > 0,
+			isForeign,
+			isInTemplate: this.openElements.tmplCount > 0,
 			start: location.startOffset,
 			end: location.endOffset,
 			attributes,
+			duplicateNameEnds: this.duplicateNameEnds,
 			textEnd: location.endOffset,
 			text: "",
 		};
 		this.tags.push(this.currentTag);
-		if (token.tagName === "template" && !this.currentNotInHTML) this.templateDepth++;
+		this.duplicateNameEnds = [];
 		// Only in SVG and MathML does "/>" end the element, so that the text after it isn't its own.
-		if (token.selfClosing && this.currentNotInHTML) this.currentTag = null;
+		if (token.selfClosing && isForeign) this.currentTag = null;
 		super.onStartTag(token);
 	}
 
 	/** End the text before an end tag. */
 	public override onEndTag(token: Token.TagToken): void {
 		this.endText(token.location!.startOffset);
-		if (token.tagName === "template" && !this.currentNotInHTML && this.templateDepth > 0) this.templateDepth--;
+		this.duplicateNameEnds = [];
 		super.onEndTag(token);
 	}
 

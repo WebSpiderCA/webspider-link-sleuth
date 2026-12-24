@@ -84,6 +84,12 @@ describe("rewriteHtml", () => {
 		).toBe('<link rel=stylesheet href="../a.css"  ><script src="../a.js" >');
 	});
 
+	it("doesn't let a second attribute with the same name take over", () => {
+		expect(rewrite("<script crossorigin src=/a.js CrossOrigin=x data-crossorigin async crossorigin></script>")).toBe(
+			'<script  src="../a.js" CrossOrigin-duplicate=x data-crossorigin async crossorigin-duplicate></script>',
+		);
+	});
+
 	it("keeps the checks of a script that is still online", () => {
 		const html = '<script src="https://cdn.test/x.js" integrity="sha256-x" crossorigin></script>';
 		expect(rewrite(html)).toBe(html);
@@ -191,6 +197,14 @@ describe("rewriteHtml", () => {
 				'<rect fill=url(#g) mask="url(&quot;../a.png#m&quot;)" />' +
 				`<style>a{b:url(&quot;${SITE}/a.png?x=1&amp;y&quot;)} b &gt; c {}</style></svg>`,
 		);
+	});
+
+	it("treats HTML inside SVG as HTML", () => {
+		expect(
+			rewrite(
+				"<svg><foreignObject><style>a > b{c:url(/a.png)}</style><img crossorigin src=/a.png></foreignObject></svg>",
+			),
+		).toBe('<svg><foreignObject><style>a > b{c:url("../a.png")}</style><img  src="../a.png"></foreignObject></svg>');
 	});
 
 	it("can't be made to write markup by an address", () => {

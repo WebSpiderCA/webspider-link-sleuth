@@ -1,5 +1,5 @@
 import type { RewriteContext, RewriteResult } from "../types/mirror";
-import type { HtmlAttribute, HtmlTag } from "./htmlTags";
+import type { HtmlTag } from "./htmlTags";
 
 import { isUtf8Label, setContentTypeCharset, setXmlCharset } from "./charset";
 import { replaceCssLinks } from "./css";
@@ -97,6 +97,9 @@ const CHECKED_TAGS: ReadonlySet<string> = new Set(["link", "script"]);
  */
 const CHECK_ATTRIBUTES: readonly string[] = ["integrity", "crossorigin", "charset"];
 
+/** Makes a name no browser knows of an attribute that must not count. */
+const DUPLICATE_SUFFIX = "-duplicate";
+
 /** The `type`s of a `<style>` that browsers read as CSS. */
 const CSS_TYPES: ReadonlySet<string> = new Set(["", "text/css"]);
 const HTML_SPACES_PATTERN = /[\t\n\f\r ]+/;
@@ -168,10 +171,13 @@ class HtmlRewriter {
 				continue;
 			}
 			for (const [name, value] of this.getNewValues(tag, base, depth)) {
-				edits.push(makeAttributeEdit(html, name, tag.attributes.get(name)!, value));
+				for (const edit of getAttributeEdits(html, tag, name, value)) edits.push(edit);
 			}
 			if (tag.name === "style") edits.push(...this.getStyleEdits(html, tag, base));
-			if (tag.name === "noscript" && !tag.isForeign) edits.push(...this.getNoscriptEdits(html, tag, base, depth));
+			if (tag.name === "noscript" && !tag.isForeign) {
+				// Not push(...edits): there can be more of them than a function can take arguments.
+				for (const edit of this.getNoscriptEdits(html, tag, base, depth)) edits.push(edit);
+			}
 		}
 		return edits;
 	}
@@ -352,17 +358,24 @@ function getNewFormAddress(raw: string, base: URL): string | null {
 }
 
 /**
- * Make the change of one attribute.
+ * Get the changes that give an attribute a new value, or remove it.
  * @param html The page
+ * @param tag The attribute's tag
  * @param name The attribute's name
- * @param attribute The attribute
  * @param value Its new value. Null removes it
- * @return The change. The space before the attribute stays, so its neighbours can't grow together
+ * @return The changes. The space before the attribute stays, so its neighbours can't grow together
  */
-function makeAttributeEdit(html: string, name: string, { start, end }: HtmlAttribute, value: string | null): Edit {
-	if (value === null) return { start, end, text: "" };
-	const writtenName = html.slice(start, start + name.length);
-	return { start, end, text: `${writtenName}="${escapeHtml(value)}"` };
+function getAttributeEdits(html: string, tag: HtmlTag, name: string, value: string | null): Edit[] {
+	const { start, end } = tag.attributes.get(name)!;
+	if (value !== null) {
+		const writtenName = html.slice(start, start + name.length);
+		return [{ start, end, text: `${writtenName}="${escapeHtml(value)}"` }];
+	}
+	// Browsers would now use a second attribute with this name, so that gets another one.
+	const duplicates = tag.duplicateNameEnds
+		.filter((nameEnd) => html.slice(nameEnd - name.length, nameEnd).toLowerCase() === name)
+		.map((nameEnd) => ({ start: nameEnd, end: nameEnd, text: DUPLICATE_SUFFIX }));
+	return [{ start, end, text: "" }, ...duplicates];
 }
 
 /**
