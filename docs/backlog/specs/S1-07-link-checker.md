@@ -204,7 +204,8 @@ try {
 ## Measured
 
 A crawl of 50,000 addresses (10,000 pages with 70 links and 200 ids each, 40,000 files of 5 MB), 16 at once:
-MEASURED
+6.5 minutes. This program held 124 MB at most (293 MB with everything Node adds), growing by about 2 MB for each 1,000
+addresses. No file was downloaded.
 
 ## The second half
 
