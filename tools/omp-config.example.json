@@ -1,0 +1,5 @@
+{
+  "exe": "<full path of omp's executable>",
+  "model": "<provider>/<model id, as omp's model list shows it>",
+  "thinking": "<thinking level>"
+}
