@@ -161,6 +161,7 @@ None of these holds up the sprint: the recommendation is used unless the owner s
 | 2026-12-23 | The owner: no `pi` reviews this sprint. The review-pi stage and the `pi fixes` pull requests are skipped, and merges don't wait for them. |
 | 2026-12-23 | The owner: two builders in parallel. This replaces "one item at a time" and stacking in `docs/rules/backlog-run.md` for this sprint. |
 | 2026-12-23 | The owner: for this sprint, Claude may push `backlog-sprint-1` and merge parts into it without asking each time, once `omp` has confirmed them and their checks pass. `main` stays the owner's call. |
+| 2026-12-23 | The owner: run unattended. When in doubt, take the recommended option and record it in `SPRINT_1_DECISIONS.md` for review later. |
 
 ## Not in this sprint
 
