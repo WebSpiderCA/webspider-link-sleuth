@@ -7,7 +7,16 @@ import { extractPage } from "./pageExtractor";
 // What the function in the page finds is tested in a real Chrome: test/e2e/pageExtractor.test.ts.
 
 const OPTIONS = { timeoutMs: 1000 };
-const EMPTY = { title: "", url: "http://a.test/", base: "http://a.test/", attributes: [], styles: [], ids: [] };
+const EMPTY = {
+	title: "",
+	url: "http://a.test/",
+	base: "http://a.test/",
+	attributes: [],
+	styles: [],
+	ids: [],
+	robots: [],
+	canonical: null,
+};
 
 type FakeFrame = { url: () => string; evaluate: () => Promise<unknown>; isDetached: () => boolean };
 

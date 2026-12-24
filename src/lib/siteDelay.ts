@@ -6,6 +6,8 @@ type Site = {
 	crawlDelayMs: number;
 	/** When the latest request started, on the injected clock, or null before the first one. */
 	lastStartAt: number | null;
+	/** Until when no request may start, on the injected clock. */
+	pausedUntil: number;
 	/** Resolves when the latest waiter has had its turn, or has been cancelled. */
 	turn: Promise<void>;
 };
@@ -55,6 +57,16 @@ export class SiteDelay {
 	}
 
 	/**
+	 * Let no request to a site start for a while. It holds for every request that hasn't started yet.
+	 * @param url An address on the site
+	 * @param ms How long from now, in milliseconds. A pause that ends earlier than the present one changes nothing
+	 */
+	public pause(url: URL, ms: number): void {
+		const site = this.getSite(url);
+		site.pausedUntil = Math.max(site.pausedUntil, this.getNow() + ms);
+	}
+
+	/**
 	 * Wait until a request may start. Requests to one site start in the order they asked.
 	 * @param url The address to request
 	 * @return A promise that resolves when the request may start, and rejects with the signal's reason when the crawl is
@@ -91,8 +103,9 @@ export class SiteDelay {
 	 * @return Whole milliseconds, 0 or less when it may start now
 	 */
 	private getWaitMs(site: Site): number {
-		if (site.lastStartAt === null) return 0;
-		return Math.ceil(site.lastStartAt + Math.max(this.delayMs, site.crawlDelayMs) - this.getNow());
+		const nextStartAt =
+			site.lastStartAt === null ? -Infinity : site.lastStartAt + Math.max(this.delayMs, site.crawlDelayMs);
+		return Math.ceil(Math.max(nextStartAt, site.pausedUntil) - this.getNow());
 	}
 
 	/**
@@ -103,7 +116,7 @@ export class SiteDelay {
 	private getSite(url: URL): Site {
 		let site = this.sites.get(url.hostname);
 		if (!site) {
-			site = { crawlDelayMs: 0, lastStartAt: null, turn: Promise.resolve() };
+			site = { crawlDelayMs: 0, lastStartAt: null, pausedUntil: -Infinity, turn: Promise.resolve() };
 			this.sites.set(url.hostname, site);
 		}
 		return site;

@@ -188,4 +188,30 @@ describe("SiteDelay", () => {
 		// The first request started a moment before `start`.
 		expect(performance.now() - start).toBeGreaterThan(20);
 	});
+
+	it("holds back a site's requests during a pause, the first one too, and no other site's", async () => {
+		const time = new FakeTime();
+		const siteDelay = new SiteDelay(100, { getNow: time.getNow, sleep: time.sleep });
+		const startedAt = time.getNow();
+		siteDelay.pause(PAGE, 5000);
+		siteDelay.pause(PAGE, 2000);
+		await siteDelay.wait(new URL("https://other.test/"));
+
+		expect(time.getNow() - startedAt).toBe(0);
+		await siteDelay.wait(PAGE);
+		expect(time.getNow() - startedAt).toBe(5000);
+		expect(await getStarts(siteDelay, time, [PAGE, PAGE])).toEqual([0, 100]);
+	});
+
+	it("notices a pause that begins while a request waits for its turn", async () => {
+		const time = new FakeTime();
+		const siteDelay = new SiteDelay(100, { getNow: time.getNow, sleep: time.sleep });
+		await siteDelay.wait(PAGE);
+		const startedAt = time.getNow();
+		const waiting = siteDelay.wait(PAGE);
+		siteDelay.pause(PAGE, 3000);
+		await waiting;
+
+		expect(time.getNow() - startedAt).toBe(3000);
+	});
 });

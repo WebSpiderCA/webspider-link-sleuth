@@ -1,6 +1,7 @@
 import type { BrowserContext, Page } from "playwright-core";
 
-import { waitOrCancel, waitWithTimeout } from "./cancel";
+import { waitWithTimeout } from "./cancel";
+import { PlaceLimit } from "./placeLimit";
 
 /** Opening and closing a page take well under a second, unless the browser hangs. */
 const OPEN_TIMEOUT_MS = 30_000;
@@ -11,10 +12,8 @@ const CLOSE_TIMEOUT_MS = 10_000;
  */
 export class PagePool {
 	private context: Pick<BrowserContext, "newPage">;
-	private maxPages: number;
+	private places: PlaceLimit;
 	private signal: AbortSignal | undefined;
-	private openCount: number;
-	private waiters: Array<() => void>;
 
 	/**
 	 * Create the pool for one crawl. It opens no page yet.
@@ -24,11 +23,9 @@ export class PagePool {
 	 */
 	public constructor(context: Pick<BrowserContext, "newPage">, maxPages: number, signal?: AbortSignal) {
 		this.context = context;
-		// Written this way round so that NaN becomes 1 too.
-		this.maxPages = maxPages >= 1 ? Math.floor(maxPages) : 1;
+		// A task has its place before its page is there, so that no other task takes the same place meanwhile.
+		this.places = new PlaceLimit(maxPages, signal);
 		this.signal = signal;
-		this.openCount = 0;
-		this.waiters = [];
 	}
 
 	/**
@@ -38,12 +35,7 @@ export class PagePool {
 	 * @return A promise that resolves to the task's result when the page is closed
 	 */
 	public async run<T>(task: (page: Page) => Promise<T>): Promise<T> {
-		await this.takePlace();
-		try {
-			return await this.runInPage(task);
-		} finally {
-			this.givePlace();
-		}
+		return this.places.run(() => this.runInPage(task));
 	}
 
 	/**
@@ -73,41 +65,6 @@ export class PagePool {
 		} finally {
 			await Promise.all([page, ...popups].map((openPage) => closePage(openPage)));
 		}
-	}
-
-	/**
-	 * Wait until there is room for a page, and take it.
-	 * @return A promise that resolves when the page may be opened, and rejects with the signal's reason when the crawl
-	 * is cancelled
-	 */
-	private async takePlace(): Promise<void> {
-		this.signal?.throwIfAborted();
-		if (this.openCount < this.maxPages) {
-			// Counted before the page is there, so that no other task takes the same place meanwhile.
-			this.openCount++;
-			return;
-		}
-		let takeOver = (): void => {};
-		const place = new Promise<void>((resolve) => {
-			takeOver = resolve;
-		});
-		this.waiters.push(takeOver);
-		try {
-			await waitOrCancel(place, this.signal);
-		} catch (err) {
-			const index = this.waiters.indexOf(takeOver);
-			if (index !== -1) this.waiters.splice(index, 1);
-			// It was given the place just as the crawl was cancelled.
-			else this.givePlace();
-			throw err;
-		}
-	}
-
-	/** Give a place to the task that has waited longest, or make it free. */
-	private givePlace(): void {
-		const takeOver = this.waiters.shift();
-		if (takeOver) takeOver();
-		else this.openCount--;
 	}
 }
 

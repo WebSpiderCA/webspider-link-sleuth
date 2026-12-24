@@ -23,6 +23,10 @@ const HTML_TYPES: ReadonlySet<string> = new Set(["text/html", "application/xhtml
  * or it is an error without a body.
  */
 const NOTHING_SHOWN_PATTERN = /Download is starting|net::ERR_ABORTED|net::ERR_HTTP_RESPONSE_CODE_FAILURE/;
+/** How a request ends that Chrome gave up: for a file or an answer without content, or for another page. */
+const GIVEN_UP_PATTERN = /net::ERR_ABORTED/;
+/** Time for a script's next request to come after Chrome gave up its last one. Both come at once in practice. */
+const NEXT_REQUEST_WAIT_MS = 200;
 /** How reading a page fails when the next one takes its place meanwhile. */
 const PAGE_REPLACED_PATTERN = /Execution context was destroyed/;
 
@@ -34,6 +38,12 @@ type PageLoadOptions = {
 	/** Cancels the crawl. */
 	signal?: AbortSignal;
 };
+
+/**
+ * LostPageError says that a page opened, but then sent the browser on to where nothing opens. So the link to it leads
+ * nowhere, although the server answers.
+ */
+export class LostPageError extends Error {}
 
 /**
  * Open an address in a page, and wait until it has loaded and its network is quiet.
@@ -49,7 +59,8 @@ export async function loadPage(page: Page, url: string, options: PageLoadOptions
 	const answers = new AnswerLog();
 	answers.listenTo(page);
 	try {
-		await page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs, signal });
+		const opening = page.goto(url, { waitUntil: "domcontentloaded", timeout: timeoutMs, signal });
+		await Promise.race([opening, answers.waitUntilCutOff()]);
 	} catch (err) {
 		signal?.throwIfAborted();
 		if (!(err instanceof Error) || !NOTHING_SHOWN_PATTERN.test(err.message)) throw err;
@@ -66,7 +77,10 @@ export async function loadPage(page: Page, url: string, options: PageLoadOptions
 	// The page can send the browser on at any moment. The next one then gets the same waits, until the time is up.
 	for (;;) {
 		const firstAnswer = answers.getLastShown();
-		isComplete = await waitUntilLoaded(page, deadline, signal);
+		isComplete = await Promise.race([
+			waitUntilLoaded(page, deadline, signal),
+			answers.waitUntilCutOff().then(() => false),
+		]);
 		isTimeUp = performance.now() >= deadline;
 		if (!isTimeUp && answers.getLastShown() !== firstAnswer) continue;
 
@@ -85,7 +99,7 @@ export async function loadPage(page: Page, url: string, options: PageLoadOptions
 		// The page sent the browser on by itself, and Chrome now shows an error page of its own, or an empty one.
 		const last = answers.getLast();
 		if (last && !answers.wasShown(last)) return answers.getPageLoad(last, { isHtml: false, isComplete });
-		throw new Error("The page sent the browser on to an address that didn't open.");
+		throw new LostPageError("The page sent the browser on to an address that didn't open.");
 	}
 	return answers.getPageLoad(answer, { isHtml: HTML_TYPES.has(shownType), isComplete, shownType });
 }
@@ -129,6 +143,7 @@ async function waitUntilLoaded(page: Page, deadline: number, signal?: AbortSigna
 async function getShownType(page: Page, timeoutMs: number, signal?: AbortSignal): Promise<string> {
 	const deadline = performance.now() + timeoutMs;
 	let timeoutMsg = "The page is too busy to be read.";
+	let isSentOn = false;
 	while (parseHttpUrl(page.url())) {
 		try {
 			return await waitWithTimeout(
@@ -139,9 +154,12 @@ async function getShownType(page: Page, timeoutMs: number, signal?: AbortSignal)
 			);
 		} catch (err) {
 			signal?.throwIfAborted();
-			if (!(err instanceof Error) || !PAGE_REPLACED_PATTERN.test(err.message)) throw err;
+			if (!(err instanceof Error)) throw err;
+			const isLost = isSentOn && err.message === timeoutMsg;
+			if (!PAGE_REPLACED_PATTERN.test(err.message)) throw isLost ? new LostPageError(timeoutMsg) : err;
+			isSentOn = true;
 			timeoutMsg = "The page sent the browser on, and the next one couldn't be read in time.";
-			if (performance.now() >= deadline) throw new Error(timeoutMsg, { cause: err });
+			if (performance.now() >= deadline) throw new LostPageError(timeoutMsg, { cause: err });
 		}
 	}
 	return "";
@@ -162,6 +180,13 @@ async function readTypeInPage(): Promise<string> {
 /** What is known about a page besides the server's answer. */
 type ShownPage = Pick<PageLoad, "isHtml" | "isComplete"> & { shownType?: string };
 
+/** A page Chrome stopped loading, because a script went to an address that has nothing to show. */
+type CutOffPage = {
+	answer: Response;
+	/** Whether the rest of its HTML is missing, not only pictures and such. */
+	isHtmlCut: boolean;
+};
+
 /**
  * AnswerLog keeps the server's answers for the page itself, not for what it uses, and which of them the page showed. A
  * page can send the browser on by itself, so there can be more than one.
@@ -169,10 +194,25 @@ type ShownPage = Pick<PageLoad, "isHtml" | "isComplete"> & { shownType?: string 
 class AnswerLog {
 	private answers: Response[];
 	private shown: Set<Response>;
+	/** The answers whose HTML has all been read, and those of which everything has loaded. */
+	private parsed: Set<Response>;
+	private loaded: Set<Response>;
+	/** The address the main frame shows. */
+	private address: string;
+	/** The main frame's requests that have no end yet. */
+	private pending: Set<Request>;
+	private cutOff: CutOffPage | null;
+	private cutOffWaiters: Array<() => void>;
 
 	public constructor() {
 		this.answers = [];
 		this.shown = new Set<Response>();
+		this.parsed = new Set<Response>();
+		this.loaded = new Set<Response>();
+		this.address = "";
+		this.pending = new Set<Request>();
+		this.cutOff = null;
+		this.cutOffWaiters = [];
 	}
 
 	/**
@@ -181,12 +221,23 @@ class AnswerLog {
 	 */
 	public listenTo(page: Page): void {
 		const isMainFrame = (frame: Frame): boolean => frame === page.mainFrame();
+		const isForPage = (request: Request): boolean => request.isNavigationRequest() && isMainFrame(request.frame());
+		page.on("request", (request) => {
+			if (isForPage(request)) this.pending.add(request);
+		});
+		page.on("requestfinished", (request) => this.pending.delete(request));
+		page.on("requestfailed", (request) => {
+			if (!this.pending.delete(request)) return;
+			if (GIVEN_UP_PATTERN.test(request.failure()?.errorText ?? "")) void this.findCutOff();
+		});
+		page.on("domcontentloaded", () => this.addShownTo(this.parsed));
+		page.on("load", () => this.addShownTo(this.loaded));
 		page.on("response", (response) => {
-			const request = response.request();
-			if (request.isNavigationRequest() && isMainFrame(request.frame())) this.answers.push(response);
+			if (isForPage(response.request())) this.answers.push(response);
 		});
 		page.on("framenavigated", (frame) => {
 			if (!isMainFrame(frame)) return;
+			this.address = frame.url();
 			// The answer comes first, then the page that shows it. An address that only a script set has no answer.
 			const url = toKey(frame.url());
 			const answer = this.answers.filter((other) => canBeShown(other) && toKey(other.url()) === url).at(-1);
@@ -220,6 +271,16 @@ class AnswerLog {
 	}
 
 	/**
+	 * Wait until Chrome has stopped loading the page it shows, without another one to take its place. It does so when a
+	 * script goes to another address, before it knows that there is only a file to download, or no content.
+	 * @return A promise that resolves then. When the page loads as it should, it never does
+	 */
+	public waitUntilCutOff(): Promise<void> {
+		if (this.cutOff && this.cutOff.answer === this.getLastShown()) return Promise.resolve();
+		return new Promise((resolve) => this.cutOffWaiters.push(resolve));
+	}
+
+	/**
 	 * Describe an answer, and how the browser got there.
 	 * @param answer The answer
 	 * @param shown What is known about the page
@@ -240,8 +301,31 @@ class AnswerLog {
 			],
 			isHtml,
 			isComplete,
+			isCutOff: this.cutOff?.answer === answer && this.cutOff.isHtmlCut,
+			// The browser's own error page has no answer.
+			isShown: () => this.getLastShown() === answer && parseHttpUrl(this.address) !== null,
 			response: answer,
 		};
+	}
+
+	/**
+	 * Check whether the request that Chrome gave up leaves the page it shows cut off, and tell those who wait for it.
+	 * @return A promise that resolves when that is known. It never rejects
+	 */
+	private async findCutOff(): Promise<void> {
+		await sleep(NEXT_REQUEST_WAIT_MS);
+		const answer = this.getLastShown();
+		if (!answer || this.loaded.has(answer)) return;
+		// Another page is on its way, for which the request was given up.
+		if ([...this.pending].some((request) => request !== answer.request())) return;
+		this.cutOff = { answer, isHtmlCut: !this.parsed.has(answer) };
+		for (const resolve of this.cutOffWaiters.splice(0)) resolve();
+	}
+
+	/** Add the answer the page shows now to a set. */
+	private addShownTo(answers: Set<Response>): void {
+		const answer = this.getLastShown();
+		if (answer) answers.add(answer);
 	}
 
 	/** Get the answers the page showed, in order. */

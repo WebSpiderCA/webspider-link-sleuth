@@ -174,6 +174,7 @@ export class BrowserClient {
 			userAgent,
 			viewport: VIEWPORT,
 			locale: options.locale,
+			httpCredentials: options.login,
 			ignoreHTTPSErrors: options.ignoreHttpsErrors ?? false,
 			acceptDownloads: false,
 			// One could answer from its cache for a page that is broken on the server.

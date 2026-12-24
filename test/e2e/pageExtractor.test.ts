@@ -211,10 +211,43 @@ outer.querySelector("div").attachShadow({ mode: "open" }).innerHTML = '<a href="
 		expect([...ids]).toEqual(["one", "é", "form", "two"]);
 	});
 
+	it.each([
+		["", "", { isNoindex: false, canonicalUrl: null }],
+		[
+			`<meta name="Robots" content="NOFOLLOW, NoIndex"><link rel="Canonical" href="../main?a=1#part">`,
+			"",
+			{ isNoindex: true, canonicalUrl: "/main?a=1" },
+		],
+		[
+			`<base href="/base/"><meta name="robots" content="follow"><link rel="canonical alternate" href=" main ">`,
+			"",
+			{ isNoindex: false, canonicalUrl: "/base/main" },
+		],
+		[
+			`<link rel="canonical" href="http://"><meta name="googlebot" content="noindex">`,
+			"",
+			{ isNoindex: false, canonicalUrl: null },
+		],
+		["", `<svg><meta name="robots" content="none"/></svg>`, { isNoindex: true, canonicalUrl: null }],
+	])("reads what the page tells search engines: %s", async (head, body, expected) => {
+		const { isNoindex, canonicalUrl } = await extractHtml(body, head);
+
+		expect({ isNoindex, canonicalUrl: canonicalUrl?.replace(site.getUrl(""), "") ?? null }).toEqual(expected);
+	});
+
+	it("gives the address the document has when it is read", async () => {
+		expect((await extractHtml("", "<script>history.pushState({}, '', '/shown#x');</script>")).url).toBe(
+			site.getUrl("/shown#x"),
+		);
+	});
+
 	it("gives empty lists for an empty page", async () => {
 		site.add("/empty.html", "");
 
 		expect(await extract("/empty.html")).toEqual({
+			url: site.getUrl("/empty.html"),
+			isNoindex: false,
+			canonicalUrl: null,
 			title: "",
 			baseUrl: site.getUrl("/empty.html"),
 			links: [],
