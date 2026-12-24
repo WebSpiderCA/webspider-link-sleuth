@@ -26,6 +26,7 @@ Crawls a site, saves its pages and the files they use, and makes the copy work o
 |---|---|
 | `mirrorProcessor.ts` | `MirrorProcessor`: the whole workflow, from the folder check to the finished copy |
 | `siteMirror.ts` | `SiteMirror`: the crawl: opens pages level by level, downloads files beside them |
+| `mirrorSaver.ts` | `MirrorSaver`: saves one page or file, from Chrome or from the site, and records what came of it |
 | `mirrorPlan.ts` | `MirrorPlan`: every address found, what happens to it, and what came of it |
 | `mirrorRules.ts` | `MirrorRules`: which addresses a mirror takes, and why not |
 | `pageCapture.ts` | `capturePage`: a page's HTML and links, or why Chrome can't give them whole |
@@ -34,10 +35,13 @@ Crawls a site, saves its pages and the files they use, and makes the copy work o
 | `downloadStore.ts` | `DownloadStore`: writes downloads to temporary files as they come, within the size limits |
 | `mirrorFolder.ts` | `MirrorFolder`: the output folder: whose files are in it, one mirror at a time, nothing outside it |
 | `mirrorFinisher.ts` | `MirrorFinisher`: names the files, rewrites the links, puts the files in their places |
+| `mirrorTexts.ts` | `convertText`: a page, style sheet or script as it is saved: in UTF-8, its links rewritten |
+| `contentTypes.ts` | What a `Content-Type` header says: page, style sheet, script |
 | `mirrorManifest.ts` | `buildManifest`, `parseManifest`: `mirror.json` |
 
 Changed in shared files: `PageVisitor.visit` takes an `onOpen` that gets each page before it opens anything;
-`HttpAnswer.openBody` can leave the compression as it is; `safeFile.ts` exports `replaceFile` and `describeFailure`.
+`HttpAnswer.openBody` can leave the compression as it is, and a body with a broken compression that nobody reads yet no
+longer ends the program; `safeFile.ts` exports `replaceFile`, `getErrorCode` and `getErrorHint`.
 
 ### What a mirror takes
 
@@ -120,6 +124,88 @@ is saved, but its links aren't rewritten, and its `note` says so: rewriting need
 
 A cancel during the last phase is too late: the copy is finished in a moment.
 
-## Tests
+## `mirror.json`
 
-Unit tests per module. End to end: mirror the fixture site, then open the copy from disk in Chrome with the network off.
+Types: `MirrorManifest` in `src/types/mirror.ts`. The prototype's fields stay, but for these:
+
+| Field | Why |
+|---|---|
+| `outputDir` is gone | The file is in that folder, and its path tells who made the copy |
+| `entries` has saved files only, each once. `finalUrl`, `alias` and `baseUrl` are gone, `redirectedFrom` is new | A redirect was listed as a second file. What wasn't saved is in `errors` and `skipped` |
+| `entries[].hash`, `oldFiles` | Which files are ours, for the next mirror into the folder |
+| `entries[].note` | Such as: the page as the site sent it, and why |
+| `state`, `stopReason`, `stopError` | An unfinished copy says so |
+| `errors[].result` | "blocked" isn't "failed" |
+| `skipped[].reason` is a code, `detail` is for people. `hasMoreSkipped` | Every reason is recorded now, not only `robots.txt` and the size. At most 10,000 are listed |
+
+It holds no user name, password, header, cookie, user agent or path. Addresses are whole, tokens in their query
+included, as in a report (S1-03).
+
+## What the callers must do
+
+```ts
+const processor = new MirrorProcessor(logger, options, { signal, onEvent });
+const { manifest, manifestPath, homePath, isOldCopyKept } = await processor.runMirrorAction();
+```
+
+- **S1-08: `MirrorOptions`** wants every setting. The prototype's defaults: depth 5, concurrency 4, delay 100 ms,
+  timeout 30 s, 5,000 addresses, `maxFileBytes` 100 MB; new: `maxTotalBytes` 5 GB (`--max-total-size`, read with
+  `parseSize`). `accept` and `reject` are lists of single extensions: split `--accept png,jpg` at its commas.
+- **S1-08, S1-11: cancel** by aborting the signal, then wait: the copy is still finished. When the browser hadn't
+  started yet, it rejects with the signal's reason. `manifest.stopReason` tells how it ended.
+- **S1-08, S1-11: `isOldCopyKept`** means that the folder still has the earlier, finished copy: say so. The manifest
+  given back is then this run's, and isn't on the disk.
+- **S1-08, S1-11: `homePath`** is the file to open first. It is `null` when the start address wasn't saved.
+- **S1-11: `result` events** hold whole addresses: don't log them. "ok" is saved, "redirect" leads to another address.
+- **S1-11: previewing a copy** serves the paths of its `entries` only, from an address of its own (the plan's security
+  rules). A module script or `<use>` of another file works there, not from disk (S1-09's known limits).
+- **S1-14, for the docs:** a mirror made with a login, cookies or a browser profile holds what that person can see. Keep
+  and share it like those pages. It holds nothing about the login itself, but pages can have private data in them, such
+  as a name, or tokens in forms and links. Filters such as `--include` hold for pictures and styles too.
+
+## Known limits
+
+- A page's scripts run again when the copy is opened. One that builds a part of the page can build it twice, and what it
+  fetches with `fetch` isn't in the copy. Addresses inside scripts aren't changed.
+- Video in pieces that a script puts together (HLS, DASH) isn't saved.
+- What only Chrome's own view of the page has is lost: open shadow roots, canvas drawings, text typed into fields.
+- When a site doesn't say how long a file is and closes the connection to end it, a connection that broke looks the
+  same.
+- Our own requests have no `Referer`. A site that wants one refuses scripts, styles or video to them: these are then
+  `blocked`. Pictures and fonts come from Chrome.
+- Two mirrors that clean up the same left-behind work folder in the same moment aren't kept apart.
+- Which of two links finds a file first can differ from run to run, and with it the character set a script without one
+  is read in, when pages in different ones use it.
+
+## Tests and measurements
+
+Unit tests per module. End to end (`test/e2e/mirror.test.ts`, `mirrorAgain.test.ts`): the copy is opened from disk in
+Chrome with the network off: pages, pictures, styles from another site, a frame, old character sets and links, and the
+video is compared byte by byte. Also XHTML, a page cut off by its own download, a login, the limits, a second mirror
+into the same folder, a cancel, a full disk (an injected writer), a browser that is gone, and a junction in the folder.
+
+A page with 300 pictures of 1 MB and two files of 600 MB took 12 seconds. The program's memory grew by 82 MB at most.
+
+## Defects in the prototype
+
+**Run** = reproduced; **Read** = seen in the code. Each has a test here.
+
+| Defect | How |
+|---|---|
+| Video sent in pieces is saved as its first piece only | Run |
+| Files are held in memory whole, and all that a page loaded at once | Read |
+| A script or style sheet in an older character set is saved from Chrome's decoded copy or as it came, though its page is now UTF-8 | Read |
+| Files a page only links to are downloaded from any site, and past `robots.txt` and `--no-parent` | Read |
+| Existing files in the folder are overwritten, whoever made them | Read |
+| A link or junction in the folder leads files out of it | Read |
+| A failed or cancelled mirror leaves files without a manifest, or none of the links working | Read |
+| Two mirrors into one folder at the same time mix | Read |
+| A site can fill the disk: only single files have a limit | Read |
+| A page cut off by its own download isn't saved, or without its end | Read |
+| A frame on a page at the last level isn't saved | Read |
+| `--no-parent` and the site's own host don't follow a start address to `www.` | Read |
+| `robots.txt` isn't asked about where a redirect ends | Read |
+| A site that turns the tool away counts as an error like any other | Read |
+| A redirect and its target are listed as two files | Read |
+| Most reasons for leaving something out aren't in the manifest | Read |
+| `mirror.json` holds the full path of the folder | Read |

@@ -1,6 +1,6 @@
 import type { RedirectHop } from "../types/browser";
 import type { UrlStatus } from "../types/report";
-import type { MirrorError, MirrorOptions, MirrorSkipReason, MirrorSkipped } from "../types/mirror";
+import type { MirrorEntry, MirrorError, MirrorOptions, MirrorSkipReason, MirrorSkipped } from "../types/mirror";
 import type { CrawlReporter } from "./crawlProgress";
 import type { CrawlScope } from "./crawlScope";
 import type { StoredFile } from "./downloadStore";
@@ -138,9 +138,9 @@ export class MirrorPlan {
 		const known = this.items.get(key);
 		if (known && (known.isPageQueued || (known.result?.type === "saved" && !isSavedHtml(known.result)))) return;
 		const reason = this.tools.rules.getSkipReason(url, "linked");
-		if (reason) return this.skip(key, reason);
-		if (this.options.depth !== null && depth > this.options.depth) return this.skip(key, "depth");
-		const item = known ?? this.addItem(key, depth);
+		if (reason) return this.skip(key, reason, "page");
+		if (this.options.depth !== null && depth > this.options.depth) return this.skip(key, "depth", "page");
+		const item = known ?? this.addItem(key, depth, "page");
 		if (!item) return;
 		item.depth = depth;
 		this.queuePage(item);
@@ -156,10 +156,10 @@ export class MirrorPlan {
 		const key = getUrlKey(url);
 		const reason = this.tools.rules.getSkipReason(url, use);
 		if (reason) {
-			this.skip(key, reason);
+			this.skip(key, reason, "asset");
 			return null;
 		}
-		const item = this.items.get(key) ?? this.addItem(key, depth);
+		const item = this.items.get(key) ?? this.addItem(key, depth, "asset");
 		if (!item) return null;
 		if (use === "used") item.isUsed = true;
 		if (isCss) item.isCss = true;
@@ -275,12 +275,13 @@ export class MirrorPlan {
 	 * Add a new address, when there is room.
 	 * @param key The address, as its key
 	 * @param depth Its clicks from a start address
+	 * @param kind What it is, as far as is known
 	 * @return The item, or null when `--max-urls` is reached
 	 */
-	private addItem(key: string, depth: number): MirrorItem | null {
+	private addItem(key: string, depth: number, kind: MirrorEntry["kind"]): MirrorItem | null {
 		if (this.items.size >= this.options.maxUrls) {
 			this.isTruncated = true;
-			this.skip(key, "max-urls");
+			this.skip(key, "max-urls", kind);
 			return null;
 		}
 		return this.getItem(key, depth);
@@ -312,8 +313,9 @@ export class MirrorPlan {
 	 * Note that an address is left out, unless it is taken for another reason.
 	 * @param key The address, as its key
 	 * @param reason Why
+	 * @param kind What it is, as far as is known
 	 */
-	private skip(key: string, reason: MirrorSkipReason): void {
+	private skip(key: string, reason: MirrorSkipReason, kind: MirrorEntry["kind"]): void {
 		if (this.items.has(key) || this.skipped.has(key)) return;
 		if (this.skipped.size >= MAX_SKIPPED) {
 			this.hasMoreSkipped = true;
@@ -323,7 +325,7 @@ export class MirrorPlan {
 		const { reporter } = this.tools;
 		reporter.addFound();
 		const problem = describeSkipReason(reason);
-		reporter.addResult({ url: key, status: "skipped", kind: "asset", httpStatus: null, problem });
+		reporter.addResult({ url: key, status: "skipped", kind, httpStatus: null, problem });
 	}
 }
 

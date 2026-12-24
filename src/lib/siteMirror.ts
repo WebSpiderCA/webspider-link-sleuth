@@ -353,10 +353,14 @@ export class SiteMirror {
 		const { session, logger } = this.tools;
 		if (session.signal.aborted) return;
 		const message = getErrorMessage(err);
-		if (err instanceof StoreError) this.stopError = message;
-		else if (!session.isBrowserRunning()) this.stopError = "The browser stopped unexpectedly";
-		if (this.stopError !== null) {
+		if (err instanceof StoreError) {
+			this.stopError = message;
+			logger.error(`ERROR: ${message} The mirror ends here.`);
+		} else if (!session.isBrowserRunning()) {
+			this.stopError = "The browser stopped unexpectedly";
 			logger.error(`ERROR: ${this.stopError}. The mirror ends here: ${message}`);
+		}
+		if (this.stopError !== null) {
 			session.stop(new Error(this.stopError));
 			return;
 		}
