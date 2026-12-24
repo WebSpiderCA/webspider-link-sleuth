@@ -52,7 +52,7 @@ export class AppScreen {
 	 * @param prepare Does something with the page before it is loaded
 	 * @return A promise that resolves to the page
 	 */
-	public async open(options: BrowserContextOptions = {}, prepare?: (page: Page) => Promise<void>): Promise<Page> {
+	public async open(options: BrowserContextOptions = {}, prepare?: (page: Page) => Promise<unknown>): Promise<Page> {
 		const page = await (await this.browser.newContext(options)).newPage();
 		page.on("pageerror", (err) => this.mistakes.push(String(err)));
 		page.on("console", (message) => {
@@ -90,7 +90,7 @@ export async function startAppScreen(browser: Browser, options: Partial<AppServe
 export async function startFromForm(page: Page, address: string, button = "Check the links"): Promise<void> {
 	await page.getByLabel("Address of the website").fill(address);
 	await page.getByRole("button", { name: button, exact: true }).click();
-	await page.getByRole("heading", { level: 1, name: / of / }).waitFor();
+	await page.getByRole("heading", { level: 1, name: /^(Link check|Copy) of / }).waitFor();
 }
 
 /** Get the badge that says how the job on the page goes. */

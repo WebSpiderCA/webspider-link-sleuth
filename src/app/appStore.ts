@@ -105,7 +105,7 @@ export class AppStore {
 	}
 
 	/**
-	 * Go to another place.
+	 * Go to another place, and draw it at once: what is typed until then would go into the form that is left.
 	 * @param place Where. The details of a job come with `setDetail`
 	 */
 	public setPlace(place: Place): void {
@@ -113,7 +113,7 @@ export class AppStore {
 		this.state.actionError = "";
 		this.state.shown = place.kind === "job" ? makeShownJob(place.id) : null;
 		this.heldEvents = [];
-		this.scheduleDrawing();
+		this.draw();
 	}
 
 	/**
@@ -216,11 +216,15 @@ export class AppStore {
 	private scheduleDrawing(): void {
 		if (this.timer !== null) return;
 		const waitMs = Math.max(0, this.drawnAt + DRAW_INTERVAL_MS - performance.now());
-		this.timer = setTimeout(() => {
-			this.timer = null;
-			this.drawnAt = performance.now();
-			for (const listener of this.listeners) listener(this.state);
-		}, waitMs);
+		this.timer = setTimeout(() => this.draw(), waitMs);
+	}
+
+	/** Call the listeners now. */
+	private draw(): void {
+		if (this.timer !== null) clearTimeout(this.timer);
+		this.timer = null;
+		this.drawnAt = performance.now();
+		for (const listener of this.listeners) listener(this.state);
 	}
 }
 

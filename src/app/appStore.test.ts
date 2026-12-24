@@ -84,8 +84,8 @@ describe("AppStore", () => {
 		vi.useFakeTimers();
 		try {
 			const listener = vi.fn();
-			store.subscribe(listener);
 			store.setPlace({ kind: "job", id: "job1" });
+			store.subscribe(listener);
 			store.setDetail(makeDetail());
 			for (let seq = 11; seq < 10_011; seq++) {
 				store.applyEvent(makeLog(seq));

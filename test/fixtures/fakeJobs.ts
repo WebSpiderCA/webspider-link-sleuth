@@ -1,8 +1,8 @@
 import type { JobPlan } from "../../src/lib/jobRequest";
 import type { JobEnd, JobExtras, RunJob } from "../../src/lib/jobRunner";
-import type { MirrorResult } from "../../src/types/app";
 
 import { parseJobRequest } from "../../src/lib/jobRequest";
+import { makeCheckResult, makeMirrorResult } from "./appResults";
 
 /** One job's work, which goes on until the test ends it. */
 type FakeRun = {
@@ -50,8 +50,7 @@ export function makePlan(request: Record<string, unknown> = {}): JobPlan {
 function makeJobEnd(plan: JobPlan, changes: Partial<JobEnd>): JobEnd {
 	const isCheck = plan.mode === "check";
 	return {
-		// The server passes it on as it is.
-		result: { mode: plan.mode, isOldCopyKept: false } as MirrorResult,
+		result: isCheck ? makeCheckResult() : makeMirrorResult(),
 		stopReason: null,
 		stopError: null,
 		fileNames: isCheck ? ["report.html", "urls.csv"] : [],

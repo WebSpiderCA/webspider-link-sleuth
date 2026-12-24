@@ -60,7 +60,8 @@ and a link at the top leads to it.
 ## Design
 
 State is in one place, `AppStore`. Events change it, and views read it. What changed is drawn at most ten times a second,
-and only where a text or a row is different.
+and only where a text or a row is different. Another place is drawn at once: text typed before that would go into the
+form that is left.
 
 ```text
 ApiClient ── EventFeed ──> AppStore ──> views (StartView, JobPage, JobList, Announcer)
@@ -75,6 +76,7 @@ ApiClient ── EventFeed ──> AppStore ──> views (StartView, JobPage, J
 | `appStore.ts` | `AppStore`: jobs, the job that is shown, the connection. Knows which event is newer than which reply |
 | `appActions.ts` | `AppActions`: what buttons do, and where the page is |
 | `settingFields.ts` | The table of settings: labels, help, kind, group |
+| `settingTexts.ts` | The settings of a job that aren't the usual ones, as text |
 | `formValues.ts` | From settings to the texts of a form, and back, with a message for each wrong field |
 | `jobTexts.ts`, `problemTexts.ts` | The words for jobs, numbers, problems and reasons |
 | `repairs.ts` | Groups what is broken, one entry for each repair |
@@ -91,14 +93,15 @@ ApiClient ── EventFeed ──> AppStore ──> views (StartView, JobPage, J
 - **Events and replies cross.** A reply has the number of the last event in it. The store drops older events, keeps
   newer ones, and holds back those of a job while its details are on the way.
 - **Many events:** each costs a little work in the store and none on the page. The page shows the first 100 problems and
-  the last 500 lines of the log.
+  the last 500 lines of the log. The server tells only the first 100 problems too, so the count comes from the progress.
 - **What is typed in a secret field** goes to the server in the request, and nowhere else: not into storage, an address
   or a message. After the start the form is made anew.
 
 ## Tests
 
 Unit tests for the modules without a page: the client, the feed, the store, the form's values, the words, the groups, the
-palette. There is no browser in the unit tests, so the views are tested in a real Chrome (`test/e2e/app*.test.ts`)
+palette. `jobTexts.test.ts` also covers `problemTexts.ts`, `repairs.ts` and `announcer.ts`. There is no page in the unit
+tests, and no package that stands in for one, so the views are tested in a real Chrome (`test/e2e/app*.test.ts`)
 against the real server: whole jobs on the fixture site, and each state with jobs that the test ends itself. Every one of
 those tests fails when the page logs an error or breaks its Content-Security-Policy.
 
@@ -116,3 +119,22 @@ those tests fails when the page logs an error or breaks its Content-Security-Pol
 | Only one job can be seen; earlier ones can't be found | `appJobs` |
 | Tabs that can't be used with the arrow keys, though they say they are tabs | `appForm` |
 | Colours are set in the script, so there is no light theme | `palette` |
+| The numbers while a job runs are read out of the log's text | `appStore`, `appJobs` |
+
+## Known limits
+
+- The list of a result shows at most three places for a broken link: the server sends no more. The report has them.
+- "In place of the earlier report" can be chosen only in the form. "Check again" always makes a new report, so that the
+  two can be compared.
+- The app shows its own words for settings, but a few sentences from the server name the command line's options, such as
+  `--max-urls` in the reasons for a partial result. `getPartialReasons` (`src/lib/checkReport.ts`) writes them for both.
+- Firefox and Safari weren't tried.
+
+## For later parts
+
+- **S1-13:** the page needs nothing from the window: no preload script and no bridge. Folders are picked and opened
+  through the API. With `pickFolder`, the form has one more choice, "Another folder". Links have `target="_blank"`, so
+  the window gets them as new windows, and must open them in the user's browser.
+- **S1-13:** "Open the app again" is shown when the window is reloaded after the server was started anew. The window then
+  loads a new start address.
+- **S1-14:** the words of the form are in `settingFields.ts`; the docs should use the same ones.
