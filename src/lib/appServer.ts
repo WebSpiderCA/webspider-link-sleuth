@@ -20,6 +20,7 @@ import { JobStore } from "./jobStore";
 import { getLocalAddress, startLocalServer } from "./localServer";
 import { OutputPlaces } from "./outputPlaces";
 import { checkSource, parseTarget } from "./requestGuard";
+import { StartPage } from "./startPage";
 import { openFolder } from "./systemOpener";
 
 /** The folder in the user's home folder that jobs write in, unless the user chose another. */
@@ -50,8 +51,13 @@ export type RunningApp = {
 	address: string;
 	/** What every command needs. Never log it or put it in an address. */
 	secret: string;
-	/** Get an address that opens the app connected, once. */
+	/** Get an address that opens the app connected, once. Never log it. */
 	createStartAddress: () => string;
+	/**
+	 * Open the app in the user's own browser, connected.
+	 * @return A promise that resolves when the browser is starting. It rejects when none can be started
+	 */
+	openInBrowser: () => Promise<void>;
 	/**
 	 * End everything: jobs are cancelled and write what they found, their browsers end, and the ports are free again. Calling
 	 * it again gives the same promise.
@@ -94,6 +100,10 @@ export async function startAppServer(options: AppServerOptions): Promise<Running
 		throw err;
 	}
 
+	const address = getLocalAddress(server.port).origin;
+	const createStartAddress = (): string => `${address}/#start=${session.createCode()}`;
+	// Two apps that write in the same folder have different ports.
+	const startPage = new StartPage(places.getDataDir(), `start-${server.port}`);
 	const stop = async (): Promise<void> => {
 		isClosing = true;
 		try {
@@ -101,15 +111,15 @@ export async function startAppServer(options: AppServerOptions): Promise<Running
 		} finally {
 			// After the jobs, so that the page sees how they ended.
 			hub.close();
-			await Promise.all([server.close(), sites.close()]);
+			await Promise.all([server.close(), sites.close(), startPage.remove()]);
 		}
 	};
 	let stopping: Promise<void> | null = null;
-	const address = getLocalAddress(server.port).origin;
 	return {
 		address,
 		secret: session.getSecret(),
-		createStartAddress: () => `${address}/#start=${session.createCode()}`,
+		createStartAddress,
+		openInBrowser: () => startPage.show(createStartAddress()),
 		stop: () => (stopping ??= stop()),
 	};
 }

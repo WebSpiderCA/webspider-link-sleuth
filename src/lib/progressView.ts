@@ -1,4 +1,4 @@
-import type { CommandName } from "../types/commandLine";
+import type { CrawlCommand } from "../types/commandLine";
 import type { CrawlEvent, CrawlPhase, CrawlProgress } from "../types/crawl";
 import type { Logger } from "../types/logger";
 
@@ -22,7 +22,7 @@ const MS_PER_SECOND = 1000;
 const MS_PER_MINUTE = 60_000;
 
 /** What each phase is called. */
-const PHASE_TEXTS: Readonly<Record<CommandName, Readonly<Record<CrawlPhase, string>>>> = {
+const PHASE_TEXTS: Readonly<Record<CrawlCommand, Readonly<Record<CrawlPhase, string>>>> = {
 	check: { starting: "Starting the browser", crawling: "Checking", writing: "Writing the report" },
 	mirror: { starting: "Starting the browser", crawling: "Saving", writing: "Finishing the copy" },
 };
@@ -48,7 +48,7 @@ export function getProgressMode(
  */
 export class ProgressView {
 	private stream: ProgressStream;
-	private command: CommandName;
+	private command: CrawlCommand;
 	private mode: ProgressMode;
 	private startedMs: number;
 	private phase: CrawlPhase | null;
@@ -62,7 +62,7 @@ export class ProgressView {
 	 * @param command What runs
 	 * @param mode How to show it
 	 */
-	public constructor(stream: ProgressStream, command: CommandName, mode: ProgressMode) {
+	public constructor(stream: ProgressStream, command: CrawlCommand, mode: ProgressMode) {
 		this.stream = stream;
 		this.command = command;
 		this.mode = mode;

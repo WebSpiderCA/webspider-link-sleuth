@@ -17,3 +17,11 @@ export const EXIT_CODE_TEXTS: ReadonlyArray<readonly [code: number, text: string
 	[EXIT_CODES.failed, "Something went wrong, such as a browser that didn't start"],
 	[EXIT_CODES.cancelled, "Cancelled, such as with Ctrl+C"],
 ];
+
+/** The same for the app, which Ctrl+C is the ordinary way to end. */
+export const APP_EXIT_CODE_TEXTS: ReadonlyArray<readonly [code: number, text: string]> = [
+	[EXIT_CODES.ok, "Ended with Ctrl+C, and every result is written"],
+	[EXIT_CODES.wrongUsage, "The command line is wrong. Nothing was started"],
+	[EXIT_CODES.failed, "Something went wrong, such as a port that is in use"],
+	[EXIT_CODES.cancelled, "Ended at once, with a second Ctrl+C"],
+];

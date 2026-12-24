@@ -29,11 +29,15 @@ const ERROR_STATUSES: Readonly<Record<AppErrorCode, number>> = {
 };
 const SERVER_ERROR_TEXT = "Something went wrong in the app. Its log says what.";
 
-/** What every reply of both servers has: no guessing of types, no copy kept, and no address told to other sites. */
+/**
+ * What every reply of both servers has: no guessing of types, no copy kept, no address told to other sites, and no use of
+ * it as a part of theirs.
+ */
 export const COMMON_HEADERS: Readonly<Record<string, string>> = {
 	"X-Content-Type-Options": "nosniff",
 	"Cache-Control": "no-store",
 	"Referrer-Policy": "no-referrer",
+	"Cross-Origin-Resource-Policy": "same-origin",
 };
 
 /** AppError says why a request is refused, for the page and for the person at it. */
@@ -98,6 +102,15 @@ function hasUnreadBody(request: IncomingMessage): boolean {
 }
 
 /**
+ * End the connection once a refusal is sent. Another website could otherwise keep all of them open with requests that are
+ * refused, and the app's own page would get none.
+ * @param response The answer, before it is sent
+ */
+export function endConnection(response: ServerResponse): void {
+	response.setHeader("Connection", "close");
+}
+
+/**
  * Answer a request with JSON.
  * @param response The answer
  * @param status Its HTTP status
@@ -118,6 +131,7 @@ export function sendError(response: ServerResponse, err: unknown): void {
 		return;
 	}
 	const error = err instanceof AppError ? err : new AppError("server-error", SERVER_ERROR_TEXT);
+	endConnection(response);
 	sendJson(response, error.getStatus(), error.getReply());
 }
 

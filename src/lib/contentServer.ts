@@ -8,7 +8,7 @@ import { extname } from "node:path";
 
 import { getErrorMessage } from "./errors";
 import { makeMissingError, sendFile } from "./fileSender";
-import { AppError, sendBody } from "./httpReplies";
+import { AppError, endConnection, sendBody } from "./httpReplies";
 import { startLocalServer } from "./localServer";
 import { MirrorSite } from "./mirrorSite";
 import { REPORT_FILE_NAMES } from "./reportWriter";
@@ -139,6 +139,7 @@ export class ContentServer {
 			}
 			const [status, text] =
 				err instanceof AppError ? [err.getStatus(), err.message] : [500, "This file can't be read."];
+			endConnection(response);
 			sendBody(response, status, text, { "Content-Type": "text/plain; charset=utf-8" });
 		}
 	}

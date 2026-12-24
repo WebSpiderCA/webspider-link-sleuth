@@ -23,16 +23,25 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	vi.unstubAllEnvs();
+	vi.restoreAllMocks();
 	await rm(folder, { recursive: true, force: true });
 });
 
-/** Make the next program start, or fail to. */
-function mockStart(event: "spawn" | "error"): void {
+/** Make the next program start, or fail to. With an exit code, it ends with that right away. */
+function mockStart(event: "spawn" | "error", exitCode?: number): void {
 	spawn.mockImplementationOnce(() => {
 		const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
-		setImmediate(() => child.emit(event, Object.assign(new Error("no"), { code: "ENOENT" })));
+		setImmediate(() => {
+			child.emit(event, Object.assign(new Error("no"), { code: "ENOENT" }));
+			if (exitCode !== undefined) setImmediate(() => child.emit("exit", exitCode));
+		});
 		return child;
 	});
+}
+
+/** Be on another system until the test ends. */
+function mockPlatform(platform: NodeJS.Platform): void {
+	vi.spyOn(process, "platform", "get").mockReturnValue(platform);
 }
 
 describe("getFolderCommand", () => {
@@ -40,9 +49,13 @@ describe("getFolderCommand", () => {
 		expect(getFolderCommand("C:\\out\\a, b", "win32")).toEqual({
 			program: "C:\\Windows\\explorer.exe",
 			args: ['"C:\\out\\a, b"'],
+			hasExitCode: false,
 		});
-		expect(getFolderCommand("/out/x.app", "darwin")).toEqual({ program: "open", args: ["-a", "Finder", "/out/x.app"] });
-		expect(getFolderCommand("/out/a", "linux")).toEqual({ program: "xdg-open", args: ["/out/a"] });
+		expect(getFolderCommand("/out/x.app", "darwin")).toMatchObject({
+			program: "open",
+			args: ["-a", "Finder", "/out/x.app"],
+		});
+		expect(getFolderCommand("/out/a", "linux")).toMatchObject({ program: "xdg-open", args: ["/out/a"] });
 	});
 });
 
@@ -51,15 +64,23 @@ describe("getAddressCommand", () => {
 		expect(getAddressCommand(ADDRESS, "win32")).toEqual({
 			program: "C:\\Windows\\System32\\rundll32.exe",
 			args: ["url.dll,FileProtocolHandler", ADDRESS],
+			hasExitCode: false,
 		});
-		expect(getAddressCommand(ADDRESS, "darwin")).toEqual({ program: "open", args: [ADDRESS] });
-		expect(getAddressCommand(ADDRESS, "linux")).toEqual({ program: "xdg-open", args: [ADDRESS] });
+		expect(getAddressCommand(ADDRESS, "darwin")).toMatchObject({ program: "open", args: [ADDRESS] });
+		expect(getAddressCommand(ADDRESS, "linux")).toEqual({ program: "xdg-open", args: [ADDRESS], hasExitCode: true });
 	});
 });
 
 describe("openFolder", () => {
 	it("starts the file manager", async () => {
-		mockStart("spawn");
+		mockStart("spawn", 0);
+		await openFolder(folder);
+		expect(spawn).toHaveBeenCalledOnce();
+	});
+
+	it("doesn't mind how Explorer ends: with 1, also when it worked", async () => {
+		mockPlatform("win32");
+		mockStart("spawn", 1);
 		await openFolder(folder);
 		expect(spawn).toHaveBeenCalledOnce();
 	});
@@ -76,5 +97,22 @@ describe("openAddress", () => {
 	it("says so when the computer has nothing to open it with", async () => {
 		mockStart("error");
 		await expect(openAddress(ADDRESS)).rejects.toThrow("can't open it: ENOENT");
+		mockPlatform("linux");
+		mockStart("spawn", 3);
+		await expect(openAddress(ADDRESS)).rejects.toThrow("can't open it: xdg-open ended with 3.");
+	});
+
+	it("doesn't wait for a browser to be closed", async () => {
+		mockPlatform("linux");
+		vi.useFakeTimers({ toFake: ["setTimeout"] });
+		try {
+			mockStart("spawn");
+			const opening = openAddress(ADDRESS);
+			await vi.waitFor(() => expect(vi.getTimerCount()).toBe(1));
+			await vi.advanceTimersByTimeAsync(3000);
+			await opening;
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 });

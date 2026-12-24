@@ -44,9 +44,8 @@ const PAGE_POLICY = [
 const PAGE_HEADERS: Readonly<Record<string, string>> = {
 	"Content-Security-Policy": PAGE_POLICY,
 	"X-Frame-Options": "DENY",
-	// A window that was opened from here can't reach back, and other sites can't load these files.
+	// A window that was opened from here can't reach back.
 	"Cross-Origin-Opener-Policy": "same-origin",
-	"Cross-Origin-Resource-Policy": "same-origin",
 };
 
 /**

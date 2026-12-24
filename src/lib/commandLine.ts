@@ -58,12 +58,14 @@ function parseCommand(typed: string): CommandName {
 	const command = COMMAND_NAMES.find((name) => name === typed);
 	if (command) return command;
 	if (typed.startsWith("-")) {
-		throw new Error('The first word must be a command: check or mirror, as in "webspider check https://example.com/".');
+		throw new Error(
+			'The first word must be a command: check, mirror or gui, as in "webspider check https://example.com/".',
+		);
 	}
 	const nearest = findNearestName(typed, COMMAND_NAMES);
 	const hint = nearest
 		? `Did you mean ${nearest}?`
-		: 'Use check or mirror, as in "webspider check https://example.com/".';
+		: 'Use check, mirror or gui, as in "webspider check https://example.com/".';
 	throw new Error(`There is no command ${quoteValue(typed)}. ${hint}`);
 }
 

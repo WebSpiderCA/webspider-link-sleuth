@@ -4,6 +4,12 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 const SECRET_BYTES = 32;
 /** The most start codes that wait to be used. Beyond it the oldest one stops working. */
 const MAX_CODES = 10;
+/** How long a start code can be used. A browser needs seconds; the rest is for a person who copies the address. */
+export const START_CODE_MINUTES = 10;
+const START_CODE_LIFETIME_MS = START_CODE_MINUTES * 60_000;
+
+/** A code that nobody has used yet. */
+type StartCode = { text: string; createdMs: number };
 
 /**
  * AppSession holds the secret that every command needs, and the codes that a page gets it with. Both live only in memory.
@@ -11,12 +17,17 @@ const MAX_CODES = 10;
 export class AppSession {
 	private secret: string;
 	/** Oldest first. */
-	private codes: string[];
+	private codes: StartCode[];
+	private getNow: () => number;
 
-	/** Create a session with a new secret. */
-	public constructor() {
+	/**
+	 * Create a session with a new secret.
+	 * @param getNow Gets the time in milliseconds, from any start. Tests replace it
+	 */
+	public constructor(getNow = () => performance.now()) {
 		this.secret = makeSecret();
 		this.codes = [];
+		this.getNow = getNow;
 	}
 
 	/** Get the secret. Never log it or put it in an address. */
@@ -33,23 +44,23 @@ export class AppSession {
 		return isSameText(text, this.secret);
 	}
 
-	/** Make a code that gives the secret once. */
+	/** Make a code that gives the secret once, within `START_CODE_MINUTES`. */
 	public createCode(): string {
-		const code = makeSecret();
-		this.codes = [...this.codes, code].slice(-MAX_CODES);
-		return code;
+		const text = makeSecret();
+		this.codes = [...this.codes, { text, createdMs: this.getNow() }].slice(-MAX_CODES);
+		return text;
 	}
 
 	/**
 	 * Use a code. It never works again.
 	 * @param text The code that came with a request
-	 * @return The secret, or null when there is no such code
+	 * @return The secret, or null when there is no such code, or it is too old
 	 */
 	public useCode(text: string): string | null {
-		const left = this.codes.filter((code) => !isSameText(text, code));
-		if (left.length === this.codes.length) return null;
-		this.codes = left;
-		return this.secret;
+		const now = this.getNow();
+		const codes = this.codes.filter(({ createdMs }) => now - createdMs < START_CODE_LIFETIME_MS);
+		this.codes = codes.filter((code) => !isSameText(text, code.text));
+		return this.codes.length < codes.length ? this.secret : null;
 	}
 }
 

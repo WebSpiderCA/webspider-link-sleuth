@@ -1,8 +1,10 @@
 import type { CheckOptions } from "./crawl";
 import type { MirrorOptions } from "./mirror";
 
-/** What the program can do. S1-11 adds "gui". */
-export type CommandName = "check" | "mirror";
+/** The commands that crawl a site. */
+export type CrawlCommand = "check" | "mirror";
+/** What the program can do. */
+export type CommandName = CrawlCommand | "gui";
 
 /** An option of the command line. */
 export type Flag = {
@@ -43,10 +45,22 @@ export type OutputConfig = {
 	isVerbose: boolean;
 };
 
-/** Everything a run needs to know, checked. */
-export type RunConfig = { output: OutputConfig } & (
+/** Everything a check or a mirror needs to know, checked. */
+export type CrawlConfig = { output: OutputConfig } & (
 	{ command: "check"; options: CheckOptions; failOnBroken: boolean } | { command: "mirror"; options: MirrorOptions }
 );
+
+/** The same for the app. */
+export type AppConfig = {
+	command: "gui";
+	/** The port of its server, or 0 for a free one. */
+	port: number;
+	/** Whether to open it in the user's browser. Otherwise its address is printed. */
+	isOpened: boolean;
+};
+
+/** Everything a command needs to know. */
+export type RunConfig = CrawlConfig | AppConfig;
 
 /** How a run ended, for the terminal. */
 export type RunSummary = {

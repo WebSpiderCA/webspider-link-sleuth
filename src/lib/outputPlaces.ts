@@ -71,7 +71,7 @@ export class OutputPlaces {
 	public open(): void {
 		try {
 			mkdirSync(this.baseDir, { recursive: true });
-			mkdirSync(join(this.baseDir, DATA_FOLDER_NAME, JOBS_FOLDER_NAME), { recursive: true, mode: PRIVATE_MODE });
+			mkdirSync(this.getJobsDir(), { recursive: true, mode: PRIVATE_MODE });
 			// Links on the way to it are the user's own choice. Below it, none is followed.
 			this.places = [{ id: BASE_PLACE, path: realpathSync.native(this.baseDir) }];
 		} catch (err) {
@@ -84,14 +84,19 @@ export class OutputPlaces {
 		return this.places.map((place) => ({ ...place }));
 	}
 
+	/** Get the folder of the app's own data. */
+	public getDataDir(): string {
+		return join(this.baseDir, DATA_FOLDER_NAME);
+	}
+
 	/** Get the folder of the browser profile that keeps logins. */
 	public getProfileDir(): string {
-		return join(this.baseDir, DATA_FOLDER_NAME, PROFILE_FOLDER_NAME);
+		return join(this.getDataDir(), PROFILE_FOLDER_NAME);
 	}
 
 	/** Get the folder of the list of jobs. */
 	public getJobsDir(): string {
-		return join(this.baseDir, DATA_FOLDER_NAME, JOBS_FOLDER_NAME);
+		return join(this.getDataDir(), JOBS_FOLDER_NAME);
 	}
 
 	/**
