@@ -142,6 +142,23 @@ describe("extractPage", () => {
 		expect(content.unreadableFrames).toEqual([]);
 	});
 
+	it("gives each link the address of the document it was in, although its frame moves on meanwhile", async () => {
+		// Asking for its title starts it. The main page takes longer to read than the frame takes to move.
+		const slowly = "get() { const end = Date.now() + 1000; while (Date.now() < end); return 'Page'; }";
+		const moving = "get() { setTimeout(() => { location.href = '/moved.html'; }); return 'Frame'; }";
+		const otherUrl = site.getOtherSiteUrl("/moving.html");
+		site.add("/moved.html", makePage("Moved", ""));
+		site.add(
+			"/moving.html",
+			makePage("Moving", `<a href="x">X</a><script>Object.defineProperty(document, "title", { ${moving} });</script>`),
+		);
+		const { links } = await extractHtml(
+			`<iframe src="${otherUrl}"></iframe><script>Object.defineProperty(document, "title", { ${slowly} });</script>`,
+		);
+
+		expect(links[1]).toMatchObject({ raw: "x", base: otherUrl, frameUrl: otherUrl });
+	});
+
 	it("names a frame that can't be read", async () => {
 		site.add("/private.html", { body: makePage("Private", ""), headers: { "x-frame-options": "DENY" } });
 		const content = await extractHtml('<iframe src="/private.html"></iframe><a href="/a">A</a>');

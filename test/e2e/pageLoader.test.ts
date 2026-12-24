@@ -33,9 +33,9 @@ afterAll(async () => {
 });
 
 /** Open a path of the site in a page of its own. */
-async function load(path: string, timeoutMs = TIMEOUT_MS): Promise<PageLoad & { title: string }> {
+async function load(path: string, timeoutMs = TIMEOUT_MS, waitMs = 0): Promise<PageLoad & { title: string }> {
 	return pool.run(async (page: Page) => {
-		const result = await loadPage(page, site.getUrl(path), { timeoutMs });
+		const result = await loadPage(page, site.getUrl(path), { timeoutMs, waitMs });
 		return { ...result, title: await page.title() };
 	});
 }
@@ -77,7 +77,7 @@ describe("loadPage", () => {
 		url.password = "test";
 		const result = await pool.run((page) => loadPage(page, url.href, { timeoutMs: TIMEOUT_MS }));
 
-		expect(result).toMatchObject({ finalUrl: site.getUrl("/login.html"), status: 200, isHtml: true });
+		expect(result).toMatchObject({ finalUrl: site.getUrl("/login.html"), status: 200, isHtml: true, redirects: [] });
 	});
 
 	it("lists the redirects before the page", async () => {
@@ -91,6 +91,20 @@ describe("loadPage", () => {
 				{ url: site.getUrl("/r1"), status: 301 },
 				{ url: site.getUrl("/r2"), status: 302 },
 			],
+		});
+	});
+
+	it.each([
+		["with a body", makePage("Choices", "")],
+		["without a body", undefined],
+	])("doesn't take a status that Chrome doesn't follow for a redirect, %s", async (_name, body) => {
+		site.add("/choices", { status: 300, headers: { location: "/next.html" }, body });
+
+		expect(await load("/choices")).toMatchObject({
+			finalUrl: site.getUrl("/choices"),
+			status: 300,
+			redirects: [],
+			isHtml: true,
 		});
 	});
 
@@ -124,6 +138,57 @@ describe("loadPage", () => {
 		site.add("/lost.html", makePage("Lost", "<script>location.href = '/dropped';</script><a href='/a'>A</a>"));
 
 		await expect(load("/lost.html")).rejects.toThrow("didn't open");
+	});
+
+	it("follows a page that sends the browser on while it is being read", async () => {
+		// Asking for the page's type starts it, and gets no answer before the next page is there.
+		const getter = "get() { location.href = '/next.html'; return new Promise(() => {}); }";
+		const script = `<script>Object.defineProperty(document, "contentType", { ${getter} });</script>`;
+		site.add("/reading.html", makePage("Reading", script));
+
+		expect(await load("/reading.html")).toMatchObject({
+			finalUrl: site.getUrl("/next.html"),
+			title: "Next",
+			isHtml: true,
+			isComplete: true,
+			redirects: [{ url: site.getUrl("/reading.html"), status: 200 }],
+		});
+	});
+
+	it("waits for the page that comes during the extra wait", async () => {
+		const fetching = "<script>fetch('/slow').then(() => { document.title = 'Ready'; })</script>";
+		site.add("/slow", { type: "text/plain", body: "", delayMs: 700 });
+		site.add("/slow.html", makePage("Not ready", fetching));
+		site.add(
+			"/late.html",
+			makePage("Late", "<script>setTimeout(() => { location.href = '/slow.html'; }, 900)</script>"),
+		);
+
+		expect(await load("/late.html", TIMEOUT_MS, 700)).toMatchObject({
+			finalUrl: site.getUrl("/slow.html"),
+			title: "Ready",
+			isComplete: true,
+		});
+	});
+
+	it("fails when a page never stops sending the browser on", async () => {
+		const getter = "get() { location.reload(); return new Promise(() => {}); }";
+		const script = `<script>Object.defineProperty(document, "contentType", { ${getter} });</script>`;
+		site.add("/endless.html", makePage("Endless", script));
+
+		await expect(load("/endless.html", 1500)).rejects.toThrow("keeps sending the browser on");
+	});
+
+	it.each([
+		["stays when the next answer has no content", 204, { status: 200, isHtml: true, redirects: [] }],
+		["is gone when the next answer is an error without a body", 410, { status: 410, isHtml: false }],
+	])("tells two answers for one address apart: the page %s", async (_name, status, expected) => {
+		let count = 0;
+		site.add("/again.html", () =>
+			count++ === 0 ? makePage("Again", "<script>onload = () => location.reload();</script>") : { status },
+		);
+
+		expect(await load("/again.html")).toMatchObject({ finalUrl: site.getUrl("/again.html"), ...expected });
 	});
 
 	it("keeps the address of a page that only changes what the address bar shows", async () => {

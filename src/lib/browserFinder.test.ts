@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { findBrowsers, getBrowserPath } from "./browserFinder";
 
 const WINDOWS_CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
@@ -54,10 +57,6 @@ describe("findBrowsers", () => {
 	it("gives an empty list when there is none", () => {
 		expect(findBrowsers(makeSearch("linux", []))).toEqual([]);
 	});
-
-	it("finds the browser the tests on this computer use", () => {
-		expect(findBrowsers().length).toBeGreaterThan(0);
-	});
 });
 
 describe("getBrowserPath", () => {
@@ -74,8 +73,19 @@ describe("getBrowserPath", () => {
 		expect(getBrowserPath("chrome", makeSearch("linux", ["chrome", LINUX_CHROME]))).toBe(LINUX_CHROME);
 	});
 
-	it("takes the path of a program", () => {
-		expect(getBrowserPath("/opt/my browser", makeSearch("linux", ["/opt/my browser"]))).toBe("/opt/my browser");
+	it("takes the path of a program, without the spaces around it", () => {
+		const search = makeSearch("linux", ["/opt/my browser"], { CHROME_PATH: "/opt/my browser " });
+
+		expect(getBrowserPath("/opt/my browser", search)).toBe("/opt/my browser");
+		expect(getBrowserPath(" /opt/my browser ", search)).toBe("/opt/my browser");
+		expect(getBrowserPath("auto", search)).toBe("/opt/my browser");
+	});
+
+	it("takes a path that can't be looked at for a missing one", () => {
+		// Linux says that a file isn't a folder; every system refuses a zero character.
+		const paths = [join(fileURLToPath(import.meta.url), "chrome"), "chrome\0"];
+
+		for (const path of paths) expect(() => getBrowserPath(path)).toThrow("No browser found at");
 	});
 
 	it("says so when the chosen browser isn't there", () => {

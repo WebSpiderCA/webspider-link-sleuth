@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { VERSION } from "../../src/lib/appInfo";
+import { findBrowsers } from "../../src/lib/browserFinder";
 import { startFixtureSite } from "../fixtures/fixtureSite";
 import { makePage } from "../fixtures/sampleSite";
 import { startTestBrowser } from "../fixtures/testBrowser";
@@ -59,6 +60,12 @@ async function open(session: BrowserSession, url: string): Promise<void> {
 	await page.goto(url);
 	await page.close();
 }
+
+describe("findBrowsers", () => {
+	it("finds the browser the tests on this computer use", () => {
+		expect(findBrowsers().length).toBeGreaterThan(0);
+	});
+});
 
 describe("BrowserClient", () => {
 	it("calls itself Chrome with our name, and doesn't hide that it is automated", async () => {

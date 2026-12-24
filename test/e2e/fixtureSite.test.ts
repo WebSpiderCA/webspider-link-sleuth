@@ -25,6 +25,7 @@ describe("FixtureSite", () => {
 	});
 
 	it("listens only on this computer's own address", () => {
+		expect(site.getListenAddress()).toBe("127.0.0.1");
 		expect(new URL(site.getUrl("/")).hostname).toBe("127.0.0.1");
 		expect(new URL(site.getOtherSiteUrl("/")).hostname).toBe("localhost");
 	});

@@ -52,6 +52,8 @@ type FoundAttribute = Pick<PageLink, "tag" | "text" | "rel"> & { value: string }
 /** What one document holds. */
 type DocumentContent = {
 	title: string;
+	/** Its address when it was read: its frame may have moved on since. */
+	url: string;
 	base: string;
 	attributes: FoundAttribute[];
 	styles: Array<Pick<PageStyle, "css" | "isAttribute">>;
@@ -84,20 +86,19 @@ export async function extractPage(page: Page, options: PageReadOptions): Promise
 	const content: ExtractedPage = {
 		title: main.title,
 		baseUrl: main.base,
-		links: getLinks(main, mainFrame.url()),
-		styles: getStyles(main, mainFrame.url()),
+		links: getLinks(main),
+		styles: getStyles(main),
 		ids: new Set(main.ids),
 		unreadableFrames: [],
 	};
-	for (const [index, child] of children.entries()) {
+	for (const child of children) {
 		if (child === null) continue;
 		if ("error" in child) {
 			content.unreadableFrames.push(child);
 			continue;
 		}
-		const frameUrl = childFrames[index].url();
-		content.links.push(...getLinks(child, frameUrl));
-		content.styles.push(...getStyles(child, frameUrl));
+		content.links.push(...getLinks(child));
+		content.styles.push(...getStyles(child));
 	}
 	return content;
 }
@@ -146,10 +147,9 @@ async function readChildFrame(
 /**
  * Work out a document's links from its attributes.
  * @param content What the document holds
- * @param frameUrl The document's address
  * @return The links
  */
-function getLinks({ attributes, base }: DocumentContent, frameUrl: string): PageLink[] {
+function getLinks({ attributes, base, url: frameUrl }: DocumentContent): PageLink[] {
 	return attributes.flatMap(({ value, tag, text, rel }) => {
 		const kind = findLinkKind(tag, rel);
 		if (!kind) return [];
@@ -185,7 +185,7 @@ function findLinkKind(tag: string, rel: string): PageLinkKind | null {
 }
 
 /** Add to a document's styles where they are. */
-function getStyles({ styles, base }: DocumentContent, frameUrl: string): PageStyle[] {
+function getStyles({ styles, base, url: frameUrl }: DocumentContent): PageStyle[] {
 	return styles.map((style) => ({ ...style, base, frameUrl }));
 }
 
@@ -267,6 +267,8 @@ function readDocumentInPage(): DocumentContent {
 	return {
 		// In the same way, `document.title` can be an element with that name.
 		title: typeof document.title === "string" ? document.title : "",
+		// Not `document.URL`, which can be an element too.
+		url: location.href,
 		base: document.documentElement?.baseURI ?? document.URL,
 		attributes,
 		styles: styles.filter((style) => style.css.trim()),
