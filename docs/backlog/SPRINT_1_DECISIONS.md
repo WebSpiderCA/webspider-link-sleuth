@@ -53,6 +53,9 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 42 | 2026-12-24 | S1-09 | A mirror drops the page's own Content-Security-Policy and click reports, and the `integrity` and `crossorigin` marks on saved files | Chrome refuses files opened from disk that have those marks. The mirrored site's scripts then run without the site's own limits, which is why S1-11 serves mirrors from a separate address | Easy | |
 | 43 | 2026-12-24 | S1-09 | A saved file's ending follows what it really is (`photo.jpg` sent as WebP becomes `photo.jpg.webp`), and paths stop at 190 bytes | The browser opens it properly, and Windows can hold the path | Easy | |
 | 44 | 2026-12-24 | S1-09 | Saved text with accents starts with an invisible UTF-8 mark | The browser then never garbles it | Easy | |
+| 45 | 2026-12-24 | S1-05 | A page still loading when `--timeout` runs out gets up to 5 more seconds to be read | Otherwise a page with one image that never arrives would be lost | Easy | |
+| 46 | 2026-12-24 | S1-05 | When a page sends the browser on, the `--wait` time starts again for the new page | The new page needs it too. Such pages take longer | Easy | |
+| 47 | 2026-12-24 | S1-05 | On Windows, a profile whose lock file can't be opened is refused, whatever the reason | It may be in use | Easy | |
 
 ## Planned, unless the owner objects first
 
