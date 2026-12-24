@@ -5,6 +5,24 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 
 **To review:** write `OK`, or what to change, in the Owner column. "To undo" says how much work a change is.
 
+## Look at these first
+
+The ones that people will notice, or that are hard to change after 1.0. The rest are small, or easy to change later.
+
+| # | In short | The question for you |
+|---|---|---|
+| 76, 92, 113 | Exit codes: 0 done, 1 broken links (with `--fail-on-broken`), 2 wrong command, 3 failed or no page could be read, 130 cancelled | Right for the scripts and builds that will use it? Hard to change once they do |
+| 49 | An address that turns the checker away (401, 403, 429, 451, 999, a bot check) is "blocked", not "broken", and doesn't fail a build | Is it right that a page forbidden to everyone also shows as blocked? |
+| 16 | `/page` and `/page/`, and http and https, count as different pages | Fine that a page may be checked twice? Hard to change later |
+| 13 | A site's own crawl delay is kept in full, so some checks take hours | Or should there be a limit, or a question first? |
+| 11 | When a site's `robots.txt` answers with an error, its pages aren't crawled | It follows the standard, but may surprise |
+| 18 | Reports show addresses whole, with any tokens in them | Do you share reports with customers? Then hiding them may suit you better |
+| 23 | Values given with `--header` go along when your site redirects to another one | Accept it as a known limit? The clean-up looks for a safe fix |
+| 64 | A mirror saves pages as they look after their scripts ran, and the scripts run again when it is opened | Now and then a part shows twice. Fine for 1.0? |
+| 42, 99 | A saved copy's scripts run without the site's own limits, and can send requests to other programs on your computer | Fine for sites you trust. Sprint 2 plans a fix (S2-07) |
+| 60, 61 | Updating a mirror never deletes a file and never replaces one that you edited | So files that are gone from the site stay. Fine? |
+| 88 | The app keeps logins when you ask it to, without a button to clear them yet | Fine for 1.0? Sprint 2 plans the button (S2-10) |
+
 ## Decisions
 
 | # | Date | Part | Decision | Why | To undo | Owner |
@@ -117,6 +135,13 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 106 | 2026-12-24 | S1-12 | `http://` is also added to names without a dot and to `.local`, `.lan`, `.internal`, `.home.arpa` and `.localhost` | Decision 96 says "your own network" without saying which addresses that is | Shorten the pattern in `src/app/formValues.ts` | |
 | 107 | 2026-12-24 | S1-12 | The main address field must be filled in, even when "More start pages" has addresses | A message can then name the right line | Allow it to be empty in `src/app/formValues.ts` | |
 | 108 | 2026-12-24 | S1-12 | "Another folder" is chosen only once a folder comes back from the picker | A closed or failed picker would otherwise change where the files go | Select it at once in `src/app/outputInput.ts` | |
+| 109 | 2026-12-24 | S1-14 | The README's sample output is real, but the test site's address and folder in it are replaced by `https://example.com/` and a neutral folder | The real ones would mean nothing to a reader | Edit `docs/README.md` | |
+| 110 | 2026-12-24 | S1-14 | One column of the option tables names each option's setting in the app | One table then serves both | Remove the column, and its check in `scripts/docs.test.ts` | |
+| 111 | 2026-12-24 | S1-14 | To serve a copy with a web server, the README suggests Python's own, reachable from this computer only | Many have it, and it needs no installation | Edit `docs/README.md` | |
+| 112 | 2026-12-24 | Close | The leftover nits sweep starts while the last two parts are still in review, in a checkout of its own | It starts with the two tests that sometimes fail, which don't touch those parts. The rule starts it after the last merge; their nits are added at its end | Nothing to undo | |
+| 113 | 2026-12-24 | Close | A check that could not read a single page ends with exit code 3, also without `--fail-on-broken`; its report is still written. With `--fail-on-broken`, broken links still give 1 | A site that blocks the checker altogether passed a build with 0. A mirror that saved nothing already ends with 3, and another crawler, SiteOne, does the same | Easy now, harder once people's scripts use it | |
+| 114 | 2026-12-24 | S1-13 | The program that starts the desktop window is `scripts/windowProgram.ts`, and `npm run gui` calls it | It can then be tested | Easy | |
+| 115 | 2026-12-24 | S1-13 | Warnings from Node and Electron go through the app's own log, without addresses that hold the app's key | Electron printed the key in the terminal when the page couldn't load | Easy, but not advised | |
 
 ## Planned, unless the owner objects first
 

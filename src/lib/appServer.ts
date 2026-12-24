@@ -56,6 +56,8 @@ export type RunningApp = {
 	 * @return A promise that resolves when the browser is starting. It rejects when none can be started
 	 */
 	openInBrowser: () => Promise<void>;
+	/** Count the jobs that run or wait, which `stop` would cancel. */
+	countActiveJobs: () => number;
 	/**
 	 * End everything: jobs are cancelled and write what they found, their browsers end, and the ports are free again. Calling
 	 * it again gives the same promise.
@@ -117,6 +119,7 @@ export async function startAppServer(options: AppServerOptions): Promise<Running
 		address,
 		createStartAddress,
 		openInBrowser: () => startPage.show(createStartAddress()),
+		countActiveJobs: () => jobs.countActive(),
 		stop: () => (stopping ??= stop()),
 	};
 }
