@@ -7,19 +7,22 @@ user asks. A sprint is finished when every part of its plan is merged into `main
 
 ## Where the version is
 
-They must always match:
+`package.json` is the only place it is written by hand. These must always match it:
 
 | Where | Form |
 |---|---|
-| `package.json` and `package-lock.json` | `X.N.0` (`npm version X.N.0 --no-git-tag-version`) |
-| `src/lib/appInfo.ts`, `VERSION` (what `webspider --version` prints) | `X.N.0` |
+| `package.json` and `package-lock.json` | `X.N.0` (`npm version X.N.0 --no-git-tag-version` sets both) |
 | An annotated git tag on the `main` merge commit | `vX.N` |
 | The GitHub Release for that tag | `Version X.N: sprint <n>` |
+
+The code reads the version from `package.json` through `VERSION` in `src/lib/appInfo.ts`. The build copies it into the
+bundle, so build again after a bump or `webspider --version` prints the old one. Never write the version anywhere else
+in the code or the docs.
 
 ## How
 
 1. After the close tasks of `sprint-close.md`, open a `release-X.N` PR for the bump (`Version X.N: sprint <n>`). It
-   doesn't get the review. Check that `webspider --version` prints the new version.
+   doesn't get the review. Build, then check that `webspider --version` prints the new version.
 2. **The final test gate** on the sprint branch with everything merged: `npm ci`, `npm run format:check`, `npm test`, and
    a desktop launch (`npm run gui`). Fixes go in a `sprint-<N>-gate-fixes` PR with the review; the merge waits for them
    or the user's decision. Record the result in the plan's Decisions.
