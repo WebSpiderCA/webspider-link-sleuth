@@ -36,6 +36,18 @@ export type CrawlOptions = {
 	profileDir?: string;
 };
 
+/** The settings of a link check. */
+export type CheckOptions = CrawlOptions & {
+	/** The folder for the report. */
+	outputDir: string;
+	/** Skip addresses on other sites. */
+	noExternal: boolean;
+	/** Look up the parts of pages that links lead to. */
+	checkAnchors: boolean;
+	/** Look up the domains of mail links. */
+	checkMailto: boolean;
+};
+
 /** What a crawl is doing: starting the browser, crawling, or writing its results. */
 export type CrawlPhase = "starting" | "crawling" | "writing";
 
