@@ -67,6 +67,27 @@ describe("startLocalServer", () => {
 		expect(durationMs).toBeLessThan(15_000);
 	});
 
+	it("ends a connection without anything on it, such as one whose reader is gone", async () => {
+		const server = await startLocalServer(() => {}, 0, 100);
+		servers.push(server);
+		const { durationMs } = await talk(server.port, "GET / HTTP/1.1\r\nHost: x\r\n\r\n");
+		// Node would keep it for good.
+		expect(durationMs).toBeLessThan(5000);
+	});
+
+	it("takes a hundred connections at once, and no more", async () => {
+		const { port } = await start();
+		const sockets = Array.from({ length: 100 }, () => connect(port, "127.0.0.1"));
+		try {
+			await Promise.all(sockets.map((socket) => new Promise((resolve) => socket.once("connect", resolve))));
+			const { reply, durationMs } = await talk(port, "GET / HTTP/1.1\r\nHost: x\r\n\r\n");
+			expect(reply).toBe("");
+			expect(durationMs).toBeLessThan(5000);
+		} finally {
+			for (const socket of sockets) socket.destroy();
+		}
+	});
+
 	it("frees its port when it closes, also with a connection that doesn't end", async () => {
 		const handle = vi.fn();
 		const server = await startLocalServer(handle, 0);

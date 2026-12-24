@@ -155,6 +155,13 @@ describe("the app's server", () => {
 		expect(work.getRuns()).toHaveLength(0);
 	});
 
+	it("doesn't read a body that nobody asked for", async () => {
+		const { host } = new URL(app.getApp().address);
+		const { reply, durationMs } = await talk(`GET / HTTP/1.1\r\nHost: ${host}\r\nContent-Length: 1000000000\r\n\r\nx`);
+		expect(reply).toMatch(/^HTTP\/1\.1 200 [^]*Connection: close/);
+		expect(durationMs).toBeLessThan(3000);
+	});
+
 	it("doesn't wait for a request that never comes, or only in part", { timeout: 30_000 }, async () => {
 		const [body, headers, nothing] = await Promise.all([
 			talk(`${makeCommandHead("Content-Length: 100")}{`),

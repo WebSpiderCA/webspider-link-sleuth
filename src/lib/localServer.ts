@@ -44,11 +44,13 @@ export function getLocalAddress(port: number): URL {
  * Start a server that only this computer can reach.
  * @param handle Answers a request. It handles its own failures
  * @param port The port, or 0 for a free one
+ * @param idleTimeoutMs How long a connection may be open without anything on it. Tests don't wait that long
  * @return A promise that resolves when it listens. It rejects when it can't, such as when the port is in use
  */
 export async function startLocalServer(
 	handle: (request: IncomingMessage, response: ServerResponse) => void,
 	port: number,
+	idleTimeoutMs = IDLE_TIMEOUT_MS,
 ): Promise<LocalServer> {
 	const server = createServer(
 		{
@@ -58,7 +60,7 @@ export async function startLocalServer(
 		},
 		handle,
 	);
-	server.timeout = IDLE_TIMEOUT_MS;
+	server.timeout = idleTimeoutMs;
 	server.maxConnections = MAX_CONNECTIONS;
 	try {
 		await new Promise<void>((resolve, reject) => {

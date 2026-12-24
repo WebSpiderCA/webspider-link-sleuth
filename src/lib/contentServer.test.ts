@@ -96,6 +96,7 @@ describe("ContentServer", () => {
 		expect(getBasics(page)).toEqual([200, "A"]);
 		expect(page.headers["content-type"]).toBe("text/html");
 		expect(page.headers["x-content-type-options"]).toBe("nosniff");
+		expect(page.headers["content-security-policy"]).toBe("frame-ancestors 'self'");
 		expect((await ask(address, "/site.test/s")).headers["content-type"]).toBe("application/octet-stream");
 		for (const path of ["/own.txt", "/mirror.json", "/.webspider-mirror/x", "/site.test/", "/../../outside"]) {
 			expect((await ask(address, path)).status).toBe(404);
