@@ -187,7 +187,7 @@ takes about 3 seconds.
 ## S1-09 review (PR #7)
 
 The first review, of 5c843bd, found five defects and nine nits. The defects were right and are fixed, each with tests
-that failed before. Chrome was asked again about every case, and about the cases beside them.
+that failed before. For 3, 4, 5 and the SVG `<image>`, the cases beside them were tried in Chrome as well.
 
 | # | Finding | Outcome |
 |---|---|---|
