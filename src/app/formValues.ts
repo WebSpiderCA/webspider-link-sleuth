@@ -138,7 +138,8 @@ function findAddressProblem(text: string, addresses: readonly string[], limit: n
 	});
 	if (wrongIndex < 0) return null;
 	// Not the address itself: it can hold a password.
-	const which = wrongIndex === 0 ? "This" : `Line ${wrongIndex}`;
+	// The line of the second field: the first field is line 0.
+	const which = wrongIndex === 0 ? "This" : `Line ${getLineIndex(text, wrongIndex)}`;
 	return {
 		field: wrongIndex === 0 ? "startUrls" : "moreStartUrls",
 		message: `${which} isn't the address of a website. It looks like example.com or https://example.com/shop/.`,
@@ -177,8 +178,8 @@ function parseValue(field: SettingField, value: string | boolean, info: Pick<App
 	if (kind === "size") return parseBytes(text);
 	if (kind === "lines") return splitLines(text);
 	if (kind === "extensions") return splitExtensions(text);
-	if (kind === "headers") return parsePairs(text, ":", "X-Check: let-me-in");
-	if (kind === "cookies") return parsePairs(text, "=", "session=abc123");
+	if (kind === "headers") return parsePairs(value, ":", "X-Check: let-me-in");
+	if (kind === "cookies") return parsePairs(value, "=", "session=abc123");
 	return text;
 }
 
@@ -220,8 +221,13 @@ function parsePairs(text: string, separator: string, example: string): HeaderSet
 		const name = line.slice(0, Math.max(0, index)).trim();
 		const value = line.slice(index + 1).trim();
 		if (name && value) return { name, value };
-		throw new Error(`Line ${i + 1} needs a name and a value, such as ${example}.`);
+		throw new Error(`Line ${getLineIndex(text, i) + 1} needs a name and a value, such as ${example}.`);
 	});
+}
+
+/** Get which line of a text, from 0, an item of `splitLines` is on: people count the empty lines too. */
+function getLineIndex(text: string, itemIndex: number): number {
+	return text.split(LINE_PATTERN).flatMap((line, i) => (line.trim() ? [i] : []))[itemIndex];
 }
 
 /** Get the lines of a text that aren't empty. */

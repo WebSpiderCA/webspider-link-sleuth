@@ -147,4 +147,10 @@ those tests fails when the page logs an error or breaks its Content-Security-Pol
 | 5. A cut list of what a copy couldn't save didn't say where the whole one is | Fixed |
 | 6. The form's button came back while the app didn't answer | Fixed |
 | Nits: missing JSDoc, texts from the server not cleaned, a slow date format, a wrong start page shown at the first address, the folder's message and "Open the app again" not told to a screen reader, "Look again" forgot the folder, a test named wrongly, a cancelled fake job that looked good, `PAGE_SOURCE` in S1-11's spec | Fixed |
+| Fix check 1: the wrong line was named when others were empty, also for headers and cookies; the keyboard's place was lost when a job was gone | Fixed |
+| Beside it: a page that was reloaded while no events came showed nothing of its job | Fixed |
 | Nit: `@param` for one-parameter methods such as `update` | By design: `AGENTS.md` allows one line for a small helper |
+
+**Leftover nits (fix check 1):** `startView.ts:277`: a field that the server names `toString` breaks the message (it
+never does); a `Map` is safer. `jobList.ts:88`: a row's time is formatted at each drawing. `appStates.test.ts:74`: the
+summary has no blocked files. No test of "In place of the earlier report" and of rows for files not saved or left out.

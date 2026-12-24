@@ -152,7 +152,7 @@ a {
 }
 
 .panel {
-	padding: 24px;
+	padding: var(--side);
 	border-radius: 12px;
 }
 
@@ -262,10 +262,6 @@ footer {
 @media (max-width: 600px) {
 	body {
 		--side: 16px;
-	}
-
-	.panel {
-		padding: 16px;
 	}
 
 	h1 {

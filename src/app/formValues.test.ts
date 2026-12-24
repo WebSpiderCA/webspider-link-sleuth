@@ -75,9 +75,9 @@ describe("parseForm", () => {
 	});
 
 	it("doesn't repeat a secret in a message", () => {
-		expect(getProblem("cookies", "a=1\nhunter2")).toBe("Line 2 needs a name and a value, such as session=abc123.");
-		const result = parse({}, "check", "good.test\nftp://me:hunter2@site.test");
-		expect(JSON.stringify(result)).toContain('"moreStartUrls","message":"Line 1 isn\'t');
+		expect(getProblem("cookies", "\na=1\n\nhunter2")).toBe("Line 4 needs a name and a value, such as session=abc123.");
+		const result = parse({}, "check", "good.test\r\n\r\nb.test\nftp://me:hunter2@site.test");
+		expect(JSON.stringify(result)).toContain('"moreStartUrls","message":"Line 3 isn\'t');
 		expect(JSON.stringify(result)).not.toContain("hunter2");
 	});
 
@@ -100,15 +100,12 @@ describe("parseAddresses", () => {
 		]);
 	});
 
-	it.each(["router/x", "nas.local:5000", "10.0.0.5", "172.31.0.1", "192.168.1.1:81/a", "169.254.1.1", "[fd12::1]"])(
-		"takes %s for a site on the user's own network",
-		(text) => expect(parseAddresses(text)).toEqual([`http://${text}`]),
-	);
-
-	it.each(["10.example.com", "172.32.0.1", "192.169.1.1", "local.example.com", "[2001:db8::1]"])(
-		"takes %s for a site on the internet",
-		(text) => expect(parseAddresses(text)).toEqual([`https://${text}`]),
-	);
+	it("tells the user's own network from the internet", () => {
+		const own = ["router/x", "nas.local:50", "10.0.0.5", "172.31.0.1", "192.168.1.1:81/a", "169.254.1.1", "[fd12::1]"];
+		expect(parseAddresses(own.join("\n"))).toEqual(own.map((text) => `http://${text}`));
+		const others = ["10.example.com", "172.32.0.1", "192.169.1.1", "local.example.com", "[2001:db8::1]"];
+		expect(parseAddresses(others.join("\n"))).toEqual(others.map((text) => `https://${text}`));
+	});
 });
 
 describe("getFormValues", () => {

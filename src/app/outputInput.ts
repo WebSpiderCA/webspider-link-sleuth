@@ -91,8 +91,7 @@ export class OutputInput {
 
 	/** Get the control to correct. */
 	public getControl(): HTMLElement {
-		const radio = this.choice === "new" ? null : this.radios.get(this.choice);
-		return radio ?? this.nameRow.getControl();
+		return (this.choice !== "new" && this.radios.get(this.choice)) || this.nameRow.getControl();
 	}
 
 	/** Check whether there is an earlier folder to use again. */

@@ -2,7 +2,7 @@ import type { AppInfo, JobResult, JobView } from "../types/app";
 import type { AppActions } from "./appActions";
 import type { AppState, ShownJob } from "./appStore";
 
-import { cleanText, make, makeButton, makeLink, setBadge, setShown, setText } from "./dom";
+import { cleanText, focusOn, make, makeButton, makeLink, setBadge, setShown, setText } from "./dom";
 import { getCheckVerdict, getJobTitle, getMirrorNotes, getMirrorVerdict, getTimeText, STATUS_TEXTS } from "./jobTexts";
 import { LiveView } from "./liveView";
 import { LogView } from "./logView";
@@ -74,7 +74,7 @@ export class JobPage {
 			this.settings,
 			this.log.getElement(),
 		);
-		this.missing = make("div", {});
+		this.missing = make("div", { role: "alert" });
 		this.element = make("article", {}, this.heading, this.body, this.missing);
 		this.job = null;
 		this.drawnButtons = "";
@@ -101,7 +101,9 @@ export class JobPage {
 	public update({ jobs, shown, info, actionError, connection }: AppState): void {
 		const job = jobs.find(({ id }) => id === this.id) ?? null;
 		if (!shown || !info) return;
+		const isLosingFocus = job === null && this.body.contains(document.activeElement);
 		setShown(this.body, job !== null);
+		if (isLosingFocus) focusOn(this.heading);
 		setShown(this.missing, job === null);
 		if (!job) {
 			if (shown.loadError) this.showMissing(shown.loadError);
@@ -168,7 +170,7 @@ export class JobPage {
 		const hadFocus = this.buttons.contains(document.activeElement);
 		// Reports and copies come from the app too, so nothing works without it.
 		this.buttons.replaceChildren(...(isConnected ? this.makeButtons(job) : []));
-		if (hadFocus) this.heading.focus();
+		if (hadFocus) focusOn(this.heading);
 	}
 
 	/** Make the buttons for a job's status. */

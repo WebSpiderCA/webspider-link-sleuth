@@ -51,7 +51,10 @@ export class AppActions {
 	 */
 	public async load(): Promise<number> {
 		await this.loadInfo();
-		return this.loadJobs();
+		const seq = await this.loadJobs();
+		// Now, not once events come: when they can't, what the job found so far is there all the same.
+		this.loadMissing();
+		return seq;
 	}
 
 	/** Read what the app is, and which browsers there are, once more. */

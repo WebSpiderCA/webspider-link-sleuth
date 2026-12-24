@@ -153,11 +153,13 @@ describe("the app's page", () => {
 		await screen.getApp().waitForEnd(id);
 		const page = await screen.open({}, (blank) => blank.route("**/api/events*", (route) => route.abort()));
 		await page.getByRole("link", { name: "Link check of site.test" }).click();
+		await page.reload();
 		await page.locator(".verdict-text").waitFor();
 		await screen.getApp().send(`/api/jobs/${id}/remove`);
 		await page.route("**/api/events*", (route) => route.fulfill({ body: '{"type":"reset","seq":99}\n' }));
-		await page.getByRole("button", { name: "Try now" }).click();
-		await page.getByRole("heading", { name: "This one can't be shown" }).waitFor();
+		// The page connects again by itself, while the keyboard is in what goes away.
+		await page.locator("article a").first().focus();
+		await page.locator("h1:focus", { hasText: "This one can't be shown" }).waitFor();
 		expect(await page.locator("article .badge:visible, article .verdict:visible, article a:visible").count()).toBe(0);
 		expect(await page.locator("article button:visible").allTextContents()).toEqual(["Start a new one"]);
 	});
