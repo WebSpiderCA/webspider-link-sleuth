@@ -125,8 +125,11 @@ everything gave 0.
   checked."
 - **A file as the start address** isn't a failure. The code calls it a file that works (`kind: "asset"`, `status:
   "ok"`), not a page that couldn't be read, and it has no links to check.
-- **The app** said "No broken links found" for a start address that leads to another site, or a page that didn't open.
-  It says "No page could be checked." now, as it did when everything was blocked.
+- **The app's page** is rebuilt in S1-15. It should show "No page could be checked.", as a warning and never as a good
+  result, when `pagesCrawled` and `assetsChecked` in the result's summary are both 0 and nothing needs repair. The
+  server sends all it needs. The old page called such a check "No broken links found" when the start address led to
+  another site, or didn't open in Chrome; that was corrected here before S1-15 began (`getCheckVerdict` in
+  `src/app/jobTexts.ts`).
 
 ## The help's example
 
@@ -172,10 +175,10 @@ Each was checked against the code first. "Stays" says why.
 | S1-11a | #12 | 1 | `outputPlaces.ts`: a name with too many bytes gets the message about 100 letters | Fixed, with a test |
 | S1-11a | #12 | 1 | `outputPlaces.test.ts`: skipped by system, not by what the disk does | Fixed: it asks the disk |
 | S1-11a | #12 | 1 | `outputPlaces.ts`: three functions without `@param` and `@return` | Fixed |
-| S1-12 | #13 | 1 | `startView.ts`: a field called `toString` breaks the message | Fixed: a `Map` |
-| S1-12 | #13 | 1 | `jobList.ts`: a row's time is formatted at each drawing | Stays: it takes a thousandth of a millisecond |
-| S1-12 | #13 | 1 | `appStates.test.ts`: the summary has no blocked files | Fixed |
-| S1-12 | #13 | 1 | No test of "In place of the earlier report", and of rows for files not saved or left out | Tests added |
+| S1-12 | #13 | 1 | `startView.ts`: a field called `toString` breaks the message | Moved to S1-15. The old screens have the fix: a `Map` |
+| S1-12 | #13 | 1 | `jobList.ts`: a row's time is formatted at each drawing | Moved to S1-15. It takes a thousandth of a millisecond |
+| S1-12 | #13 | 1 | `appStates.test.ts`: the summary has no blocked files | Moved to S1-15. The old screens' test has the fix |
+| S1-12 | #13 | 1 | No test of "In place of the earlier report", and of rows for files not saved or left out | Moved to S1-15. The old screens have the tests |
 | S1-13 | #15 | 2 | `processes.ts`: a list of programs that takes 15 to 30 seconds each time fails a test | Fixed: 40 seconds for each list, and 90 in all |
 | S1-13 | #15 | 2 | `gui.test.ts` and `programEnd.test.ts` could use `waitForNoProcesses` | Fixed |
 | S1-13 | #15 | 2 | `desktop.test.ts`: the waits can add up to the test's time limit | Fixed: 180 seconds |
