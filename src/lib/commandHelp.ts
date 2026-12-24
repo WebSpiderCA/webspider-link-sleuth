@@ -55,7 +55,7 @@ const EXAMPLES: Readonly<Record<CrawlCommand, readonly string[]>> = {
 	check: [
 		"webspider check https://example.com/",
 		"webspider check https://example.com/ --depth 3 --no-external -o report",
-		"webspider check https://example.com/ --exclude /calendar/ --fail-on-broken",
+		'webspider check https://example.com/ --exclude "*/calendar/*" --fail-on-broken',
 		"webspider check https://intranet.example/ --header-file headers.txt",
 	],
 	mirror: [

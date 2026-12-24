@@ -38,6 +38,11 @@ describe("renderHelp", () => {
 		expect(check).toContain("two requests to one site (default: 100)");
 	});
 
+	it("gives no example that Git Bash on Windows changes: it takes an argument that starts with a slash for a path", () => {
+		for (const topic of [null, ...COMMAND_NAMES]) expect(renderHelp(topic)).not.toMatch(/webspider .*[ =]\/\w/);
+		expect(renderHelp("check")).toContain('--exclude "*/calendar/*" --fail-on-broken');
+	});
+
 	it("shows the app, which takes no address", () => {
 		expect(renderHelp(null)).toMatch(/^ {2}webspider gui {2,}Do both in an app/m);
 		const help = renderHelp("gui");
