@@ -131,7 +131,7 @@ function Add-LogLine($state, $file, $title, $what) {
 function Log-Issue($state, $what) { Add-LogLine $state 'failures.log' 'failed runs' $what }
 
 # The reviewer going past its review: `start` notes the tree's HEAD, its tracked changes and the pull request's comment
-# count; every `wait` then checks for a second reviewer, and at DONE for a new commit, a changed tracked file or a new
+# count; every `wait` then checks for a second reviewer, and when a run has ended, done or failed, for a new commit, a changed tracked file or a new
 # comment. Each thing found is printed as a ROGUE line (the item stops for the owner) and logged once in rogue.log.
 function Git-Head($state) { return ((& git -C $state.tree rev-parse HEAD 2>$null) | Out-String).Trim() }
 function Git-Tracked($state) { return ((& git -C $state.tree status --porcelain --untracked-files=no 2>$null) | Out-String).Trim() }
@@ -268,7 +268,12 @@ function Escalate($tag, $state, $why) {
   # started is noted just after the process starts, and its first child may be as old as that.
   if (Is-Alive $state) { Stop-Tree $state.pid ([datetime]$state.started).AddSeconds(-5) }
   # A retry after DONE: that run's session files were read then.
-  if (-not $state.finished) { Call-Hook 'RunEnded' $state }
+  if (-not $state.finished) {
+    $before = @(Rogue-List $state).Count
+    Call-Hook 'RunEnded' $state
+    Check-Rogue $state
+    foreach ($what in @(Rogue-List $state | Select-Object -Skip $before)) { Write-Output "ROGUE $what" }
+  }
   Note $state "run $($state.restarts + 1) failed: $why"
   Log-Issue $state "run failed: $why"
   if ($state.restarts -ge 2) { Abort $tag $state "run 3 failed too: $why" }

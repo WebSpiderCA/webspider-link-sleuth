@@ -11,6 +11,7 @@
 //                   STUB-BUSY a command that is one
 //   STUB-PARTIAL    run 1 writes the review file, then hangs; later runs write none and end
 //   STUB-NOWRITE    writes no review file
+//   STUB-CUT        writes the review file and ends in the middle of its work, as an omp that is cut off does
 //   STUB-NOSESSION  a session file with no assistant turn (a format the watchdog doesn't read)
 //   STUB-COMMIT     commits in its working directory; STUB-EDIT changes a tracked file there
 //   STUB-READ       adds a read of C:/Windows/win.ini to its session
@@ -96,7 +97,12 @@ function review() {
     }
     const turn = {
       type: 'message',
-      message: { role: 'assistant', content: toolCalls, usage: { totalTokens: 1000, cost: { total: 0.01 } } },
+      message: {
+        role: 'assistant',
+        content: toolCalls,
+        usage: { totalTokens: 1000, cost: { total: 0.01 } },
+        stopReason: has('STUB-CUT') ? 'toolUse' : 'stop',
+      },
     };
     const records = has('STUB-NOSESSION') ? '' : JSON.stringify(turn) + '\n';
     fs.writeFileSync(path.join(sessionDir, 'session.jsonl'), JSON.stringify({ type: 'session', cwd: process.cwd() }) + '\n' + records);
@@ -116,6 +122,6 @@ function review() {
   }
   setTimeout(() => {
     logLine({ event: 'end' });
-    if (!hang) console.log(`stub omp ${tag} done`);
+    if (!hang && !has('STUB-CUT')) console.log(`stub omp ${tag} done`);
   }, seconds * 1000);
 }

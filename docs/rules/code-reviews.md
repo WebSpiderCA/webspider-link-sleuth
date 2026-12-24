@@ -127,6 +127,9 @@ that failed and was rerun posts nothing and doesn't count as a fix check. State,
 
 **A `ROGUE` line** means the reviewer went past its review: a commit, a changed tracked file, a new PR comment, a path
 outside its worktree, or another review started. Stop the item and tell the user.
+- `ROGUE read <path>` can also be a path the reviewer only quoted, for example in a script it wrote to test a rule about
+  paths. Stop all the same, and report the line, the tool call behind it and whether anything outside was opened or
+  written: whoever runs the sprint decides.
 
 **The commands check:** `omp` may run only what `tools/omp-reviewer.md` lists. After every step, before posting
 anything, read the file on the `commands` line (one shell command a line) and decide on each one that isn't on the list,

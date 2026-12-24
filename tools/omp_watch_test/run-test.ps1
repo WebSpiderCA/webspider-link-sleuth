@@ -514,9 +514,10 @@ if (Wants 'O14') {
 if (Wants 'O15') {
   Reset-Case 'O15 the limit in minutes: reached while watched or not, the run has failed; ended before it, the run is done'
   Seconds 'lw' 300
-  $start = Run @('start', 'lw', "$T\lw.out", (Prompt-For 7 'lw'), '0.2')
+  $start = Run @('start', 'lw', "$T\lw.out", (Prompt-For 7 'lw' 'STUB-COMMIT'), '0.2')
   $wait = Run @('wait', 'lw', '1')
   Check 'O15' 'watched: stopped at its limit, RERUN' ($start.code -eq 0 -and $wait.code -eq 4 -and $wait.out -match 'RERUN.*0\.2-minute limit') $wait.out
+  Check 'O15' "a failed run's commit is ROGUE at once" ($wait.out -match 'ROGUE commits on the branch since the start: \w+ rogue commit') $wait.out
   Check 'O15' "omp's own limit is the longer one" (@(@(Starts-Of 'lw')[0].args) -contains '--max-time=6m')
   Stop-Stubs
   # Longer than its limit, with no wait watching: it wrote a review file and ended, as an omp cut off by --max-time does.
@@ -526,6 +527,11 @@ if (Wants 'O15') {
   if ($process) { $null = $process.WaitForExit(60000) }
   $wait = Run @('wait', 'lu', '1')
   Check 'O15' 'not watched: RERUN, not DONE, and no review file back' ($wait.code -eq 4 -and $wait.out -match 'RERUN.*0\.3-minute limit' -and -not (Test-Path $ReviewFile)) $wait.out
+  Stop-Stubs
+  Seconds 'cu' 3
+  $start = Run @('start', 'cu', "$T\cu.out", (Prompt-For 7 'cu' 'STUB-CUT'))
+  $wait = Run @('wait', 'cu', '1')
+  Check 'O15' 'ended in the middle of its work: RERUN, and no review file back' ($wait.code -eq 4 -and $wait.out -match 'RERUN.*its last turn: toolUse' -and -not (Test-Path $ReviewFile)) $wait.out
   Stop-Stubs
   Seconds 'lb' 3
   $start = Run @('start', 'lb', "$T\lb.out", (Prompt-For 7 'lb'), '0.3')

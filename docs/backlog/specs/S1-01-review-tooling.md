@@ -65,6 +65,11 @@ These are faults in the original that came up while adapting it:
 - An import of a package that `package.json` doesn't declare can still be found in the main checkout's `node_modules`,
   because Node looks upwards. CI, which has no folder above, catches it.
 - The outside-read check sees absolute paths, not ones that begin with `../`. The commands check covers those.
+- The outside-read check reads a script the reviewer writes in a shell command as part of that command, so a path only
+  quoted there is a false ROGUE line. A script can use what it names, so the line stays, and whoever runs the sprint
+  decides.
+- The outside-read check tells honest mistakes apart; it is no defence against a reviewer that hides a path. A quoted
+  path after any word that ends in `grep` (`cat ./grep 'C:/...'`) is taken for a search pattern.
 - Windows only (PowerShell 5.1 and Git Bash).
 
 ## Tests
@@ -87,7 +92,7 @@ they started. They aren't part of `npm test`: they need Windows and `package.jso
 | O12 | Started from another worktree |
 | O13 | Slots: take, release, list, ended lease, all taken |
 | O14 | Packages: installed, replaced, none, mismatched; the wipe and junctions |
-| O15 | The limit in minutes, with a `wait` watching and without |
+| O15 | The limit in minutes, with a `wait` watching and without; a run cut off in its work; a failed run's ROGUE lines |
 | O16 | A hang and a stall in the middle of a long `wait`; reruns that can't start |
 | O17 | ROGUE: a second review of the same pull request |
 | O18 | Paths outside the worktree: used, or only quoted |
@@ -112,3 +117,20 @@ tokens, cost and commands as expected. Its one ROGUE line was false (the first r
 | 9. `..` in an absolute path passes the read check | Fixed (O18) |
 | 10. A limit of 0 or a fraction | Fixed: 0 is refused, a fraction is rounded up for `omp` (O2, O15) |
 | Test gap: no test of a second review of one pull request | Added (O17). `wait` now looks at once, then every 2 minutes |
+
+Fix check 1 (16 minutes, every command on the allowlist; five false ROGUE lines, from paths quoted in a probe script):
+
+| Finding | Outcome |
+|---|---|
+| 1. A quoted path after any word ending in `grep` escapes the read check | Not changed: a known limit. It takes a reviewer that hides the path |
+| 2. A run cut off long after its last write still counts as done | Fixed: a run whose last turn wasn't finished has failed (O15) |
+| 3. A failed run isn't checked for commits, changed files and comments | Fixed, for hung runs too: its ROGUE lines come at once (O15) |
+| 4. The slot's lease can end during three runs | Wrong: at the 9 minutes it names, three runs and the pause take 45 minutes of the 60 |
+
+Leftover nits (fix check 1):
+- `tools/omp_watch.ps1`, `Arg-Strings`: file names in `diff --git` or `+++` lines of an edit's text aren't checked; `omp`'s
+  edit tool doesn't take those forms.
+- `tools/omp_watch.ps1`, `Start-Omp`: an error before the process starts (the prompt or overlay file can't be written)
+  isn't reported as a failed start.
+- `tools/review_watch.psm1`, `Stop-Tree`: the process itself is stopped by id alone, a moment after it was checked.
+- `tools/omp_watch_test/run-test.ps1`, O3: starts its two reviews one after the other, not at the same moment.

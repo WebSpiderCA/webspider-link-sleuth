@@ -450,10 +450,26 @@ function Check-SecondOmp($state) {
   }
 }
 
-# omp has ended. A run that wrote its last at or after its limit was cut off there (by omp's own --max-time, when no wait
-# was watching): what it left may be half a review, so it has failed.
+# How the run's last turn ended, by omp's session file: 'stop' when omp had finished; 'toolUse', 'aborted' or 'error' when
+# it was cut off or broke down; '' when it can't be read.
+function Last-Stop($state) {
+  $stop = ''
+  $file = Get-ChildItem -LiteralPath $state.sessionDir -Filter '*.jsonl' -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+  if (-not $file) { return $stop }
+  foreach ($line in [System.IO.File]::ReadLines($file.FullName)) {
+    if ($line -notmatch '"role":"assistant"') { continue }
+    try { $message = ($line | ConvertFrom-Json -ErrorAction Stop).message } catch { continue }
+    if ($message.role -eq 'assistant') { $stop = [string]$message.stopReason }
+  }
+  return $stop
+}
+
+# omp has ended. What a run left that didn't finish, or that wrote its last at or after its limit (omp's own --max-time,
+# when no wait was watching), may be half a review: it has failed.
 function Finish-Run($tag, $state) {
   if (-not $state.finished) {
+    $stop = Last-Stop $state
+    if ($stop -and $stop -ne 'stop') { Escalate $tag $state "ended in the middle of its work (its last turn: $stop)" }
     $ran = ((Last-Write $state) - [datetime]$state.started).TotalMinutes
     if ($ran -ge $state.maxMinutes) { Escalate $tag $state "ran to its $($state.maxMinutes)-minute limit" }
   }
