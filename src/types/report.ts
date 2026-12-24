@@ -171,7 +171,7 @@ export type CheckSummary = {
 	ignoredSchemes: Record<string, number>;
 	truncated: boolean;
 	stopReason: StopReason | null;
-	/** Whether the report is missing something the check should have covered. */
+	/** Whether the report is missing something the check should have covered. `getPartialReasons` says what. */
 	isPartial: boolean;
 };
 

@@ -1,6 +1,6 @@
-import { readFile } from "node:fs/promises";
-
 import { describe, expect, it } from "vitest";
+
+import { readFile } from "node:fs/promises";
 
 import { HOSTILE_TEXTS, makeFindings, makeFullFindings, makeUrl, SITE } from "../../test/fixtures/sampleFindings";
 import { buildCheckReport } from "./checkReport";
@@ -126,7 +126,9 @@ describe("REPORT_STYLES", () => {
 			]),
 		);
 		for (const [text, ground] of COLOR_PAIRS) {
-			const [low, high] = [getLuminance(colors.get(text)!), getLuminance(colors.get(ground)!)].sort((a, b) => a - b);
+			const [low, high] = [getLuminance(colors.get(text) ?? ""), getLuminance(colors.get(ground) ?? "")].sort(
+				(a, b) => a - b,
+			);
 			expect((high + 0.05) / (low + 0.05), `${text} on ${ground}`).toBeGreaterThanOrEqual(MIN_CONTRAST);
 		}
 	});

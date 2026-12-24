@@ -107,6 +107,11 @@ the full records again, as before) and `sitemap` (`url`, `title`, `depth`).
 `partial`), `pagesUnread` (`failed` and `partial`), `pagesPastDepth`, `assetsChecked`, `externalChecked`,
 `brokenAnchors`, `invalidLinks`, `ignoredSchemes`, `truncated`, `stopReason` and `isPartial`.
 
+**Partial** (`isPartial`, with the reasons from `getPartialReasons`): the check stopped early, `--max-urls` was reached,
+addresses are `unchecked`, a page's links couldn't all be read (`pagesUnread`), or a page of the site wasn't opened
+because the site blocked the checker or its `robots.txt` couldn't be read. What the user chose to leave out doesn't
+count, nor do broken pages or blocked links to other sites.
+
 **Order:** by status (broken, blocked, unchecked, redirect, skipped, ok), then by address, character by character. The
 prototype used the computer's language, so two computers gave different files.
 
@@ -162,7 +167,8 @@ A page is in it when it is on this site, answered 200 at that very address, is H
 - **Past the limit,** `sitemap.xml` is an index of `sitemap-1.xml`, `sitemap-2.xml` and so on. An index needs whole
   addresses: it says they are at the top of the site (`https://example.com/sitemap-1.xml`).
 - **One host a file:** sitemaps.org doesn't let a file name pages of another host or scheme. `sitemap.xml` is for the
-  first start address's site; other sites get their own, such as `sitemap-docs.example.com.xml`.
+  first start address's site; other sites get their own, such as `sitemap-docs.example.com.xml`. A name that is already
+  taken gets a number behind it.
 - One made from a partial check says so in a comment.
 
 ## Writing
@@ -215,3 +221,16 @@ A page is in it when it is on this site, answered 200 at that very address, is H
 | Sorting depends on the computer's language | Read |
 | A broken anchor with a `%` in its name gets a link that leads elsewhere | Read |
 | Sorting by keyboard is impossible: the headings aren't buttons | Read |
+
+## S1-06 review (PR #6)
+
+One run, no ROGUE line, every command allowed.
+
+| Finding | Outcome |
+|---|---|
+| 1. A check with unread pages isn't called partial, so the sitemap doesn't say that pages may be missing | Fixed. The same for pages of the site that weren't opened: blocked, or an unreachable `robots.txt` |
+| 2. A part of a split sitemap can have the name of another site's file, and one of the two is lost | Fixed: every file's name is checked against all the others, whichever site comes first. `writeFiles` still doesn't look for the same path twice: no caller can give it one now |
+| 3. A page whose address isn't a web address is in the JSON's sitemap, and breaks the HTML report's folders | Fixed in `isSitemapUrl`, which both use, so the folders need no check of their own |
+| 4. The folders of a very deep page aren't tested in Chrome | Test added, with 1,000 folders: a longer address isn't in the sitemap, so it never reaches the folders |
+| 5. A long address can be cut in the middle of a character | Fixed |
+| 6. Import order, comments on constants, JSDoc on `showMore`, `!` in two tests | Fixed, and the import order in `test/e2e/report.test.ts` too |

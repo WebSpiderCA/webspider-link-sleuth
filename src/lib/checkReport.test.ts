@@ -153,6 +153,28 @@ describe("getPartialReasons", () => {
 		]);
 	});
 
+	it.each([
+		["a page whose links couldn't be read", { crawl: "failed" }, "Pages whose links couldn't all be read: 1."],
+		["a page with an unread frame", { crawl: "partial" }, "Pages whose links couldn't all be read: 1."],
+		["a blocked page", { status: "blocked", crawl: null }, "Pages not opened"],
+		["an unreachable robots.txt", { status: "skipped", reason: "robots-unreachable", crawl: null }, "Pages not opened"],
+	] as const)("calls a check with %s partial", (_name, change, reason) => {
+		const report = buildCheckReport(makeFindings({ urls: [makeUrl(`${SITE}/`, change)] }));
+		expect(report.summary.isPartial).toBe(true);
+		expect(getPartialReasons(report)).toEqual([expect.stringContaining(reason)]);
+	});
+
+	it.each([
+		["a page past --depth", { crawl: "past-depth" }],
+		["a broken page", { status: "broken", crawl: null }],
+		["a page that robots.txt doesn't allow", { status: "skipped", reason: "robots.txt", crawl: null }],
+		["a blocked link to another site", { kind: "external", status: "blocked", crawl: null }],
+	] as const)("doesn't call a check with %s partial", (_name, change) => {
+		const report = buildCheckReport(makeFindings({ urls: [makeUrl(`${SITE}/`, change)] }));
+		expect(report.summary.isPartial).toBe(false);
+		expect(getPartialReasons(report)).toEqual([]);
+	});
+
 	it.each([{ truncated: true }, { stopReason: "cancelled" as const }, { stopReason: "failed" as const }])(
 		"calls a check partial with %o",
 		(change) => {

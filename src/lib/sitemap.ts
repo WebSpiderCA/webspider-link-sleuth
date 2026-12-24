@@ -9,6 +9,7 @@ const SITEMAP_LIMITS: SitemapLimits = { urls: 50_000, bytes: 50 * 1024 * 1024 };
 /** sitemaps.org: an address must be shorter than this. */
 const MAX_ADDRESS_LENGTH = 2048;
 
+/** What a page in the sitemap answers: this status, and one of these types. */
 const HTTP_OK = 200;
 const HTML_TYPES: ReadonlySet<string> = new Set(["text/html", "application/xhtml+xml"]);
 
@@ -29,7 +30,7 @@ export type SitemapFile = { name: string; content: Iterable<string> };
 
 /**
  * Check whether an address belongs in the site's sitemap: a page of the site, at its own address, that search engines
- * may show.
+ * may show. An address that isn't a web address has no place in one, whatever the check says about it.
  * @param record The address's record
  * @return True when it belongs there
  */
@@ -41,7 +42,8 @@ export function isSitemapUrl(record: UrlRecord): boolean {
 		HTML_TYPES.has(record.contentType) &&
 		!record.noindex &&
 		(record.canonicalUrl === null || record.canonicalUrl === record.url) &&
-		record.url.length < MAX_ADDRESS_LENGTH
+		record.url.length < MAX_ADDRESS_LENGTH &&
+		parseHttpUrl(record.url) !== null
 	);
 }
 
@@ -64,12 +66,11 @@ export function renderSitemaps(
 	const sites = groupBySite(pages);
 	const mainOrigin = findMainOrigin([...sites.keys()], startUrls);
 	const mainSite = mainOrigin === null ? [] : (sites.get(mainOrigin) ?? []);
-	const files = renderSite(BASE_NAME, mainOrigin ?? "", mainSite, start, limits);
-
-	const usedNames = new Set([BASE_NAME]);
+	const usedNames = new Set<string>();
+	const files = renderSite(BASE_NAME, mainOrigin ?? "", mainSite, start, limits, usedNames);
 	for (const [origin, addresses] of sites) {
 		if (origin === mainOrigin) continue;
-		files.push(...renderSite(getSiteName(origin, usedNames), origin, addresses, start, limits));
+		files.push(...renderSite(getSiteName(origin), origin, addresses, start, limits, usedNames));
 	}
 	return files;
 }
@@ -112,40 +113,50 @@ function findMainOrigin(origins: readonly string[], startUrls: readonly string[]
 /**
  * Make a file name for another site's sitemap.
  * @param origin The site
- * @param usedNames The names already given. The new one is added
- * @return The name without its extension, such as "sitemap-docs.example.com"
+ * @return The name without its extension, such as "sitemap-docs.example.com". Another site can have the same
  */
-function getSiteName(origin: string, usedNames: Set<string>): string {
-	const host = new URL(origin).host.replace(UNSAFE_NAME_PATTERN, "_").slice(0, MAX_HOST_LENGTH);
-	const firstName = `${BASE_NAME}-${host}`;
-	let name = firstName;
-	// The same host on http and https, or two hosts that differ only in what a file name can't keep.
-	for (let i = 2; usedNames.has(name); i++) name = `${firstName}_${i}`;
+function getSiteName(origin: string): string {
+	return `${BASE_NAME}-${new URL(origin).host.replace(UNSAFE_NAME_PATTERN, "_").slice(0, MAX_HOST_LENGTH)}`;
+}
+
+/**
+ * Give a file a name that no other file has. Names meet when a host is on http and https, when hosts differ only in what
+ * a file name can't keep, and when a host ends like the number of another site's part, as "example.com-1" does.
+ * @param wantedName The name to give, without its extension
+ * @param usedNames The names already given. The new one is added
+ * @return The name, or one with a number behind it
+ */
+function takeName(wantedName: string, usedNames: Set<string>): string {
+	let name = wantedName;
+	for (let i = 2; usedNames.has(name); i++) name = `${wantedName}_${i}`;
 	usedNames.add(name);
 	return name;
 }
 
 /**
  * Write one site's sitemap.
- * @param name Its file name without extension
+ * @param wantedName The file name it should have, without its extension
  * @param origin The site
  * @param addresses The addresses of its pages
  * @param start What each file starts with
  * @param limits The most one file may hold
+ * @param usedNames The names already given. The new ones are added
  * @return One file, or an index and its files
  */
 function renderSite(
-	name: string,
+	wantedName: string,
 	origin: string,
 	addresses: readonly string[],
 	start: string,
 	limits: SitemapLimits,
+	usedNames: Set<string>,
 ): SitemapFile[] {
+	const name = takeName(wantedName, usedNames);
 	const items = addresses.map((address) => `<url><loc>${escapeXml(address)}</loc></url>\n`);
 	const parts = splitItems(items, limits, renderList("urlset", [], start));
 	if (parts.length <= 1) return [{ name: name + EXTENSION, content: renderList("urlset", items, start) }];
 
-	const partNames = parts.map((_part, i) => `${name}-${i + 1}${EXTENSION}`);
+	const partNames = parts.map((_part, i) => takeName(`${name}-${i + 1}`, usedNames) + EXTENSION);
 	// An index needs whole addresses, and the usual place for a sitemap is the top of its site.
 	const indexItems = partNames.map((part) => `<sitemap><loc>${escapeXml(`${origin}/${part}`)}</loc></sitemap>\n`);
 	return [

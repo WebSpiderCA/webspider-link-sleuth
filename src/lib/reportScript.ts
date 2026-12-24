@@ -1,5 +1,4 @@
 import type { CrawlState, ReportData, ReportListId, ReportRow, UrlKind, UrlStatus } from "../types/report";
-
 import type { showSiteTree } from "./reportTree";
 
 /**
@@ -22,6 +21,10 @@ export function runReportScript(showTree: typeof showSiteTree): void {
 	const PLACES_SHOWN = 3;
 	/** The longest address shown. The link still leads to the whole one. */
 	const MAX_SHOWN_LENGTH = 300;
+	/** The first half of a character that a cut has split. */
+	const SPLIT_CHARACTER_PATTERN = /[\ud800-\udbff]$/;
+
+	/** What people read for each value of the report's fields. */
 	const STATUS_LABELS: Record<UrlStatus, string> = {
 		ok: "OK",
 		redirect: "Redirect",
@@ -79,7 +82,10 @@ export function runReportScript(showTree: typeof showSiteTree): void {
 	 * @return The link, or plain text for an address that mustn't be clickable
 	 */
 	const createLink = (index: number, text = data.addresses[index]): Node => {
-		const shown = text.length > MAX_SHOWN_LENGTH ? `${text.slice(0, MAX_SHOWN_LENGTH)}…` : text;
+		const shown =
+			text.length > MAX_SHOWN_LENGTH
+				? `${text.slice(0, MAX_SHOWN_LENGTH).replace(SPLIT_CHARACTER_PATTERN, "")}…`
+				: text;
 		const href = index in data.hrefs ? data.hrefs[index] : data.addresses[index];
 		if (href === null) return create("span", "", shown);
 		const link = create("a", "", shown);

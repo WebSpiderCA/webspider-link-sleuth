@@ -117,6 +117,13 @@ export function getPartialReasons(report: CheckReport): string[] {
 		reasons.push(`The check stopped early because something went wrong: ${stopError ?? "unknown error"}`);
 	}
 	if (summary.unchecked) reasons.push(`Addresses found but not checked: ${summary.unchecked}.`);
+	if (summary.pagesUnread) reasons.push(`Pages whose links couldn't all be read: ${summary.pagesUnread}.`);
+	const unopenedCount = countUnopenedPages(report.urls);
+	if (unopenedCount) {
+		reasons.push(
+			`Pages not opened, because the site blocked the checker or its robots.txt couldn't be read: ${unopenedCount}.`,
+		);
+	}
 	if (summary.truncated) {
 		reasons.push(`The check reached its limit of ${options.maxUrls} addresses (--max-urls), so others were left out.`);
 	}
@@ -176,6 +183,7 @@ function getSummary(findings: CheckFindings, urls: readonly UrlRecord[]): CheckS
 	const count = (isCounted: (record: UrlRecord) => boolean): number => urls.filter(isCounted).length;
 	const isChecked = (record: UrlRecord): boolean => record.status !== "skipped" && record.status !== "unchecked";
 	const unchecked = count((record) => record.status === "unchecked");
+	const pagesUnread = count((record) => record.crawl === "failed" || record.crawl === "partial");
 	return {
 		total: urls.length,
 		ok: count((record) => record.status === "ok"),
@@ -186,7 +194,7 @@ function getSummary(findings: CheckFindings, urls: readonly UrlRecord[]): CheckS
 		unchecked,
 		mailto: count((record) => record.kind === "mailto"),
 		pagesCrawled: count((record) => record.crawl === "done" || record.crawl === "partial"),
-		pagesUnread: count((record) => record.crawl === "failed" || record.crawl === "partial"),
+		pagesUnread,
 		pagesPastDepth: count((record) => record.crawl === "past-depth"),
 		assetsChecked: count((record) => record.kind === "asset" && isChecked(record)),
 		externalChecked: count((record) => record.kind === "external" && isChecked(record)),
@@ -195,8 +203,25 @@ function getSummary(findings: CheckFindings, urls: readonly UrlRecord[]): CheckS
 		ignoredSchemes: { ...findings.ignoredSchemes },
 		truncated: findings.truncated,
 		stopReason: findings.stopReason,
-		isPartial: findings.truncated || findings.stopReason !== null || unchecked > 0,
+		isPartial:
+			findings.truncated ||
+			findings.stopReason !== null ||
+			unchecked > 0 ||
+			pagesUnread > 0 ||
+			countUnopenedPages(urls) > 0,
 	};
+}
+
+/**
+ * Count the site's pages that the check should have read but wasn't let in to. What they link to is missing from the
+ * report. Broken pages don't count: they are the site's own fault, and listed as such.
+ * @param urls The report's records
+ * @return The number of pages
+ */
+function countUnopenedPages(urls: readonly UrlRecord[]): number {
+	return urls.filter(
+		({ kind, status, reason }) => kind === "page" && (status === "blocked" || reason === "robots-unreachable"),
+	).length;
 }
 
 /**

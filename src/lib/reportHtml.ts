@@ -40,6 +40,7 @@ type Section = {
 	emptyText?: string;
 };
 
+/** The report's lists, in the order they are shown. */
 const SECTIONS: readonly Section[] = [
 	{
 		id: "broken",

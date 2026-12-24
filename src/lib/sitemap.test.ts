@@ -70,6 +70,10 @@ describe("isSitemapUrl, through the report's sitemap", () => {
 		expect(buildCheckReport(makeFindings({ urls })).sitemap).toHaveLength(1);
 	});
 
+	it.each(["x", "ftp://site.test/a", "javascript:alert(1)"])("leaves out '%s', which is no web address", (url) => {
+		expect(buildCheckReport(makeFindings({ urls: [makeUrl(url)] })).sitemap).toEqual([]);
+	});
+
 	it("leaves out an address of 2,048 characters or more", () => {
 		const getUrl = (length: number): string => `${SITE}/`.padEnd(length, "x");
 		const urls = [makeUrl(getUrl(2047)), makeUrl(getUrl(2048))];
@@ -142,5 +146,20 @@ describe("renderSitemaps", () => {
 		const pages = makePages(`${SITE}/`, "http://b.test/", "https://b.test/");
 		const names = renderSitemaps(pages, [`${SITE}/`], false).map(({ name }) => name);
 		expect(names).toEqual(["sitemap.xml", "sitemap-b.test.xml", "sitemap-b.test_2.xml"]);
+	});
+
+	it.each([
+		["after", ["https://a.test/1", "https://a.test/2", "https://a.test/3", "https://a.test-1/"]],
+		["before", ["https://a.test-1/", "https://a.test/1", "https://a.test/2", "https://a.test/3"]],
+	])("keeps a split site's parts apart from a site that comes %s it with such a name", (_name, urls) => {
+		const rendered = renderSitemaps(makePages(`${SITE}/`, ...urls), [`${SITE}/`], false, { urls: 2, bytes: 1e6 });
+		const files = readFiles(rendered);
+		expect(Object.keys(files)).toHaveLength(rendered.length);
+		// The index names the site's own parts, whatever they are called.
+		const partNames = findAddresses(files["sitemap-a.test.xml"]).map((url) => url.replace("https://a.test/", ""));
+		expect(partNames.flatMap((name) => findAddresses(files[name]))).toEqual(
+			urls.filter((url) => url.startsWith("https://a.test/")),
+		);
+		expect(Object.values(files).flatMap(findAddresses)).toContain("https://a.test-1/");
 	});
 });

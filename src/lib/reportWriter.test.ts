@@ -1,8 +1,8 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { makeFindings, makeFullFindings, makeUrl, SITE } from "../../test/fixtures/sampleFindings";
 import { buildCheckReport } from "./checkReport";

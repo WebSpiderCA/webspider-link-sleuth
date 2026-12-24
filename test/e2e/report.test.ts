@@ -1,12 +1,12 @@
 import type { Browser, BrowserContext, Page } from "playwright-core";
 
+import { chromium } from "playwright-core";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-
-import { chromium } from "playwright-core";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { CheckFindings } from "../../src/types/report";
 
@@ -131,6 +131,24 @@ describe("the HTML report in Chrome", () => {
 		await tree.getByRole("button", { name: "Show more (51 left)" }).click();
 		expect(await tree.locator("a").count()).toBe(151);
 		expect(await tree.getByRole("button").count()).toBe(0);
+	});
+
+	it("opens a page as deep as an address in the sitemap can be", async () => {
+		const page = await openReport(makeFindings({ urls: [makeUrl(`${SITE}/${"x/".repeat(1000)}`)] }));
+		const folders = page.locator("#list-pages .tree summary");
+		// A folder is filled just after it opens.
+		await expect.poll(() => folders.allTextContents()).toEqual([`${SITE}/ 1`, "x/ 1"]);
+		await folders.last().click();
+		await expect.poll(() => folders.count()).toBe(3);
+		expect(problems).toEqual([]);
+	});
+
+	it("never cuts a character in half", async () => {
+		// The cut comes after 300 characters: once inside the emoji, once just after it.
+		const urls = [299, 298].map((length) => makeUrl(`${"mailto:".padEnd(length, "x")}😀yz`, { kind: "mailto" }));
+		const page = await openReport(makeFindings({ urls }));
+		const shown = (await readFirstColumn(page, "mailto")).sort((a, b) => a.length - b.length);
+		expect(shown).toEqual([`${"mailto:".padEnd(299, "x")}…`, `${"mailto:".padEnd(298, "x")}😀…`]);
 	});
 
 	it("runs and loads nothing that comes from the crawled site", async () => {
@@ -275,7 +293,7 @@ describe("the HTML report in Chrome", () => {
 		expect(await page.evaluate("document.documentElement.scrollWidth")).toBe(PHONE.width);
 		const cells = page.locator("#list-all tbody tr").first().locator("td");
 		const [first, second] = [await cells.nth(0).boundingBox(), await cells.nth(1).boundingBox()];
-		expect(second!.y).toBeGreaterThan(first!.y);
+		expect(second?.y).toBeGreaterThan(first?.y ?? Infinity);
 		const background = await page.evaluate("getComputedStyle(document.body).backgroundColor");
 		expect(background).toBe(colorScheme === "dark" ? "rgb(15, 23, 42)" : "rgb(248, 250, 252)");
 	});

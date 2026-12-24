@@ -112,6 +112,7 @@ export function showSiteTree(
 			...[...folder.folders.values()].map((inner) => () => createFolderItem(inner, isOpen)),
 		];
 		let shownCount = 0;
+		/** Add the next items, and a button for the rest when there are more. */
 		const showMore = (): void => {
 			const items = makers.slice(shownCount, shownCount + STEP).map((make) => make());
 			shownCount += items.length;
