@@ -99,6 +99,8 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 88 | 2026-12-24 | S1-11 | "Keep logins" uses a browser profile of the app's own. There is no button yet to clear it | Your normal browser profile is never touched | Easy | |
 | 89 | 2026-12-24 | S1-11 | The app has no "fail on broken links" setting | It only makes sense for scripts | Easy | |
 | 90 | 2026-12-24 | S1-11 | A new check may reuse an earlier check's folder even when you added files of your own; only files with a report's own names are replaced | Your note beside a report shouldn't block the next check | Easy | |
+| 91 | 2026-12-24 | S1-08 | Options that take a folder or file refuse web addresses, and any path with a `:` and later an `@` | It can't be told from an address with a password, which would then show in a message. Known limit: a one-letter user name, as in `a:/pass@site` | Easy | |
+| 92 | 2026-12-24 | S1-08 | No browser found, or a wrong `CHROME_PATH`, ends with exit code 3 | The computer is the problem, not the command | Easy now, harder later | |
 
 ## Planned, unless the owner objects first
 
