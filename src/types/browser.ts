@@ -13,6 +13,9 @@ export type FoundBrowser = {
 
 export type BrowserCookie = { name: string; value: string };
 
+/** A user name and password for HTTP authentication. Only the origin, such as "https://example.com", gets them. */
+export type HttpLogin = { origin: string; username: string; password: string };
+
 /** How to start the browser for a crawl. What is left out is off, or as Chrome has it. */
 export type BrowserLaunchOptions = {
 	/** The program, from `getBrowserPath` or `findBrowsers`. Never one named in a web request. */
@@ -23,6 +26,8 @@ export type BrowserLaunchOptions = {
 	isOwnUrl: (url: URL) => boolean;
 	headers?: Readonly<Record<string, string>>;
 	cookies?: readonly BrowserCookie[];
+	/** What the browser answers when that origin asks who it is. Then it doesn't use its cache. */
+	login?: HttpLogin;
 	/** Replaces the whole user agent. */
 	userAgent?: string;
 	/** Such as "en-US". It sets the Accept-Language header too. */
@@ -75,8 +80,15 @@ export type PageLoad = {
 	redirects: RedirectHop[];
 	/** Whether the page now shows it as HTML, so that its links can be read. */
 	isHtml: boolean;
-	/** False when a part of the page, such as an image, was still loading when the time ran out. */
+	/** False when a part of the page, such as an image, was still loading when the time ran out, or was given up. */
 	isComplete: boolean;
+	/**
+	 * Whether the end of the page's HTML is missing. Chrome stops reading a page as soon as a script in it goes to another
+	 * address, also when that is a file to download. A visitor doesn't see the rest either.
+	 */
+	isCutOff: boolean;
+	/** Check whether the page still shows this answer. When it doesn't, it has sent the browser on since. */
+	isShown: () => boolean;
 	response: Response;
 };
 
@@ -114,7 +126,13 @@ export type UnreadableFrame = { url: string; error: string };
 
 /** What a page holds, frames and open shadow roots included. */
 export type ExtractedPage = {
+	/** The address of the document that was read, as the browser shows it: a script can change it. */
+	url: string;
 	title: string;
+	/** Whether a `<meta name="robots">` asks search engines to leave the page out. */
+	isNoindex: boolean;
+	/** The address the page calls its main one, as its key, or null when it names none that can be read. */
+	canonicalUrl: string | null;
 	/** What the page's relative addresses are relative to, a `base` element included. */
 	baseUrl: string;
 	links: PageLink[];

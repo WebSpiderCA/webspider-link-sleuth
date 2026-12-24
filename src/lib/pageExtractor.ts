@@ -5,7 +5,9 @@ import { waitWithTimeout } from "./cancel";
 import { getErrorMessage } from "./errors";
 import { trimHtmlSpace } from "./htmlSpace";
 import { findRefreshLink } from "./metaRefresh";
+import { isNoindex } from "./pageIndexing";
 import { findSrcsetLinks } from "./srcset";
+import { getUrlKey, parseHttpUrl } from "./url";
 
 /** How long a frame may take. Another site's frame that hangs shouldn't hold up the page. */
 const FRAME_TIMEOUT_MS = 5000;
@@ -58,6 +60,10 @@ type DocumentContent = {
 	attributes: FoundAttribute[];
 	styles: Array<Pick<PageStyle, "css" | "isAttribute">>;
 	ids: string[];
+	/** The `content` of each `<meta name="robots">`. */
+	robots: string[];
+	/** The `href` of the first `<link rel="canonical">`, or null. */
+	canonical: string | null;
 };
 
 type PageReadOptions = {
@@ -83,8 +89,12 @@ export async function extractPage(page: Page, options: PageReadOptions): Promise
 		...childFrames.map((frame) => readChildFrame(frame, frameOptions)),
 	]);
 
+	const canonicalUrl = main.canonical === null ? null : parseHttpUrl(main.canonical, main.base);
 	const content: ExtractedPage = {
+		url: main.url,
 		title: main.title,
+		isNoindex: main.robots.some(isNoindex),
+		canonicalUrl: canonicalUrl && getUrlKey(canonicalUrl),
 		baseUrl: main.base,
 		links: getLinks(main),
 		styles: getStyles(main),
@@ -273,5 +283,7 @@ function readDocumentInPage(): DocumentContent {
 		attributes,
 		styles: styles.filter((style) => style.css.trim()),
 		ids: [...getValues("id", "[id]"), ...getValues("name", "a[name]")].filter(Boolean),
+		robots: getValues("content", `meta[name="robots" i]`),
+		canonical: document.querySelector(`link[rel~="canonical" i][href]`)?.getAttribute("href") ?? null,
 	};
 }

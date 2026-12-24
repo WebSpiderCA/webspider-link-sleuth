@@ -123,6 +123,28 @@ describe("BrowserClient", () => {
 		]);
 	});
 
+	it("logs in where the start address is, and nowhere else", async () => {
+		site.add("/login.html", ({ headers }) =>
+			headers.authorization
+				? makePage("Welcome", `<img src="/login.png"><img src="${site.getOtherSiteUrl("/login.png")}">`)
+				: { status: 401, headers: { "www-authenticate": "Basic realm=test" } },
+		);
+		site.add("/login.png", ({ headers }) =>
+			headers.authorization ? { status: 204 } : { status: 401, headers: { "www-authenticate": "Basic realm=test" } },
+		);
+		const login = { origin: new URL(site.getUrl("/")).origin, username: "someone", password: "test word" };
+		await open(await start({ login }), site.getUrl("/login.html"));
+
+		const getLogins = (host: string): unknown[] =>
+			site
+				.getRequests("/login.png")
+				.filter((request) => request.host === host)
+				.map((request) => request.headers.authorization)
+				.filter(Boolean);
+		await expect.poll(() => getLogins("127.0.0.1")).toEqual([`Basic ${btoa("someone:test word")}`]);
+		expect(getLogins("localhost")).toEqual([]);
+	});
+
 	it("leaves images out when asked, but not the rest", async () => {
 		site.add("/", makePage("Home", '<img src="/a.png">', '<link rel="stylesheet" href="/a.css">'));
 		await open(await start({ blockMedia: true }), site.getUrl("/"));

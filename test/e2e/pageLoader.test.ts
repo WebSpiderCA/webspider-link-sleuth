@@ -4,8 +4,9 @@ import type { Page } from "playwright-core";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { sleep } from "../../src/lib/cancel";
 import { extractPage } from "../../src/lib/pageExtractor";
-import { loadPage } from "../../src/lib/pageLoader";
+import { LostPageError, loadPage } from "../../src/lib/pageLoader";
 import { PagePool } from "../../src/lib/pagePool";
 import { startFixtureSite } from "../fixtures/fixtureSite";
 import { makePage } from "../fixtures/sampleSite";
@@ -138,6 +139,7 @@ describe("loadPage", () => {
 		site.add("/lost.html", makePage("Lost", "<script>location.href = '/dropped';</script><a href='/a'>A</a>"));
 
 		await expect(load("/lost.html")).rejects.toThrow("didn't open");
+		await expect(load("/lost.html")).rejects.toBeInstanceOf(LostPageError);
 	});
 
 	it("follows a page that sends the browser on while it is being read", async () => {
@@ -192,7 +194,9 @@ describe("loadPage", () => {
 		const script = `<script>Object.defineProperty(document, "contentType", { ${getter} });</script>`;
 		site.add("/endless.html", makePage("Endless", script));
 
-		await expect(load("/endless.html", 1500)).rejects.toThrow("sent the browser on, and the next one couldn't be read");
+		const loading = load("/endless.html", 1500);
+		await expect(loading).rejects.toThrow("sent the browser on, and the next one couldn't be read");
+		await expect(loading).rejects.toBeInstanceOf(LostPageError);
 	});
 
 	it.each([
@@ -224,6 +228,70 @@ describe("loadPage", () => {
 			contentType: "text/html",
 			redirects: [],
 		});
+	});
+
+	it.each([
+		["a download", { type: "application/zip", body: "zip" }],
+		["an answer without content", { status: 204 }],
+	])("reads as much as Chrome shows of a page whose script starts %s while it loads", async (_name, answer) => {
+		const start = "<a href='/before'>Before</a><script>location.href = '/aside';</script>";
+		site.add("/aside", answer);
+		site.add("/start.html", { body: makePage("Start", `${start}<p>${"x".repeat(5000)}</p>`), bodyDelayMs: 300 });
+		const startedAt = performance.now();
+		const content = await pool.run(async (page) => {
+			const result = await loadPage(page, site.getUrl("/start.html"), { timeoutMs: TIMEOUT_MS });
+			return { ...result, links: (await extractPage(page, { timeoutMs: TIMEOUT_MS })).links };
+		});
+
+		expect(content).toMatchObject({
+			finalUrl: site.getUrl("/start.html"),
+			status: 200,
+			isHtml: true,
+			isComplete: false,
+			isCutOff: true,
+			redirects: [],
+			links: [{ raw: "/before" }],
+		});
+		expect(performance.now() - startedAt).toBeLessThan(TIMEOUT_MS / 2);
+	});
+
+	it("doesn't wait for pictures that Chrome gave up for a download", async () => {
+		const script = `<script>addEventListener("DOMContentLoaded", () => { location.href = "/aside"; });</script>`;
+		site.add("/aside", { type: "application/zip", body: "zip" });
+		site.add("/ready.html", makePage("Ready", `<img src="/hang"><a href="/a">A</a>`, script));
+		const startedAt = performance.now();
+
+		expect(await load("/ready.html")).toMatchObject({ status: 200, isComplete: false, isCutOff: false });
+		expect(performance.now() - startedAt).toBeLessThan(TIMEOUT_MS / 2);
+	});
+
+	it("waits for the page that a script went to after it gave up another address", async () => {
+		site.add("/slow-next.html", { body: makePage("Slow next", ""), delayMs: 700 });
+		const script =
+			"<script>location.href = '/hang'; setTimeout(() => { location.href = '/slow-next.html'; }, 50);</script>";
+		site.add("/twice.html", makePage("Twice", `${script}<script src="/hang"></script>`));
+
+		expect(await load("/twice.html")).toMatchObject({ finalUrl: site.getUrl("/slow-next.html"), isCutOff: false });
+	});
+
+	it("says whether the page still shows the answer", async () => {
+		const later = (target: string): string =>
+			`<script>setTimeout(() => { location.href = '${target}'; }, 2500);</script>`;
+		site.add("/moves.html", makePage("Moves", later("/next.html")));
+		site.add("/dies.html", makePage("Dies", later("http://127.0.0.1:1/")));
+		const getShown = (path: string): Promise<boolean[]> =>
+			pool.run(async (page) => {
+				const result = await loadPage(page, site.getUrl(path), { timeoutMs: TIMEOUT_MS });
+				const before = result.isShown();
+				await sleep(3000);
+				return [before, result.isShown()];
+			});
+
+		expect(await Promise.all(["/next.html", "/moves.html", "/dies.html"].map(getShown))).toEqual([
+			[true, true],
+			[true, false],
+			[true, false],
+		]);
 	});
 
 	it("keeps the address of a page that only changes what the address bar shows", async () => {
