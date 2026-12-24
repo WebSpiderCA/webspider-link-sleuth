@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { sleep, waitOrCancel } from "./cancel";
+import { sleep, waitOrCancel, waitWithTimeout } from "./cancel";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -78,5 +78,32 @@ describe("waitOrCancel", () => {
 		await sleep(1);
 
 		expect(unhandled).not.toHaveBeenCalled();
+	});
+});
+
+describe("waitWithTimeout", () => {
+	it("gives the work's result or its error", async () => {
+		await expect(waitWithTimeout(Promise.resolve("done"), HOUR_MS, "too slow")).resolves.toBe("done");
+		await expect(waitWithTimeout(Promise.reject(new Error("failed")), HOUR_MS, "too slow")).rejects.toThrow("failed");
+	});
+
+	it("gives up when the time is up", async () => {
+		await expect(waitWithTimeout(new Promise(() => {}), 1, "too slow")).rejects.toThrow("too slow");
+	});
+
+	it("ends at once with the reason when cancelled", async () => {
+		const controller = new AbortController();
+		const waiting = waitWithTimeout(new Promise(() => {}), HOUR_MS, "too slow", controller.signal);
+		controller.abort(new Error("stopped"));
+
+		await expect(waiting).rejects.toThrow("stopped");
+	});
+
+	it("leaves no timer behind that would keep the program running", async () => {
+		const clearing = vi.spyOn(AbortController.prototype, "abort");
+		await waitWithTimeout(Promise.resolve(), HOUR_MS, "too slow");
+
+		expect(clearing).toHaveBeenCalledOnce();
+		clearing.mockRestore();
 	});
 });
