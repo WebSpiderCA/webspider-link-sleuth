@@ -241,3 +241,6 @@ page used it before; and a disk that failed while files were written again left 
 
 Leftover nits: `mirrorPlan.ts`, `getTarget`: a page that waits keeps its turn when a shorter way to it is found (fix check
 1). `mirrorProcessor.ts`: a disk error isn't logged when `mirror.json` can't be written either (fix check 2).
+`mirrorPlan.ts`, `settle`: a file's `result` event isn't sent again when the file turns out to be a page: only `mirror.json` says
+so. That was so before for a page that Chrome shows later (fix check 3). `mirror.test.ts`: `redirectedFrom` isn't checked for a
+page sent as a download (fix check 3).
