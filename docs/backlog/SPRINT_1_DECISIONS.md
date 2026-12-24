@@ -120,6 +120,7 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 109 | 2026-12-24 | S1-14 | The README's sample output is real, but the test site's address and folder in it are replaced by `https://example.com/` and a neutral folder | The real ones would mean nothing to a reader | Edit `docs/README.md` | |
 | 110 | 2026-12-24 | S1-14 | One column of the option tables names each option's setting in the app | One table then serves both | Remove the column, and its check in `scripts/docs.test.ts` | |
 | 111 | 2026-12-24 | S1-14 | To serve a copy with a web server, the README suggests Python's own, reachable from this computer only | Many have it, and it needs no installation | Edit `docs/README.md` | |
+| 112 | 2026-12-24 | Close | The leftover nits sweep starts while the last two parts are still in review, in a checkout of its own | It starts with the two tests that sometimes fail, which don't touch those parts. The rule starts it after the last merge; their nits are added at its end | Nothing to undo | |
 
 ## Planned, unless the owner objects first
 
