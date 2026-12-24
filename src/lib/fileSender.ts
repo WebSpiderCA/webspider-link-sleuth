@@ -10,8 +10,14 @@ import { getErrorCode } from "./safeFile";
 
 /** One range of bytes. A request for several gets the whole file, which the standard allows. */
 const RANGE_PATTERN = /^bytes=(\d*)-(\d*)$/;
-/** What says that a file isn't there. The last two are names a system can't have. */
-const MISSING_CODES: ReadonlySet<string> = new Set(["ENOENT", "ENOTDIR", "ENAMETOOLONG", "EINVAL"]);
+/** What says that a file isn't there. The last three are about names that no file can have. */
+const MISSING_CODES: ReadonlySet<string> = new Set([
+	"ENOENT",
+	"ENOTDIR",
+	"ENAMETOOLONG",
+	"EINVAL",
+	"ERR_INVALID_ARG_VALUE",
+]);
 
 /** The first and the last byte to send. */
 type ByteRange = { start: number; end: number };

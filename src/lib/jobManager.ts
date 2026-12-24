@@ -177,6 +177,8 @@ export class JobManager {
 	/** Start the jobs whose turn it is. */
 	private startJobs(): void {
 		for (const job of this.getJobs("queued")) {
+			// One that fails at once has made room, and started others already.
+			if (job.getStatus() !== "queued") continue;
 			const running = this.getJobs("running", "stopping");
 			if (this.isClosing || running.length >= MAX_RUNNING_JOBS) return;
 			// Chrome opens a profile once. A job that waits for it doesn't hold up those behind it.
@@ -228,7 +230,8 @@ export class JobManager {
 	/** Take a job off the list, here and on the disk. */
 	private async forget(job: AppJob): Promise<void> {
 		const id = job.getId();
-		this.jobs.delete(id);
+		// Two jobs that end together can both find the same one too old.
+		if (!this.jobs.delete(id)) return;
 		this.parts.sites.removeSite(id);
 		this.parts.hub.publish({ type: "removed", jobId: id });
 		await this.parts.store.remove(id);
