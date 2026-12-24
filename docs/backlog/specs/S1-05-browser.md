@@ -27,9 +27,10 @@ S1-10. Also the local fixture site every end-to-end test uses.
 | `src/lib/pageExtractor.ts` | `extractPage(page, options)`: the links, styles and ids of the page shown |
 | `src/lib/srcset.ts` | `findSrcsetLinks(srcset)`. S1-09 reuses it |
 | `src/lib/metaRefresh.ts` | `findRefreshLink(content)`, for `<meta http-equiv="refresh">`. S1-09 reuses it |
+| `src/lib/htmlSpace.ts` | `trimHtmlSpace(text)`: removes the white space a browser ignores around an address |
 | `src/lib/cancel.ts` | Gains `waitWithTimeout`, for work that has no time limit of its own |
 | `src/types/browser.ts` | The types callers share |
-| `test/fixtures/fixtureSite.ts`, `sampleSite.ts` | The fixture site, and a small website for it |
+| `test/fixtures/` | `fixtureSite.ts`, `sampleSite.ts` (a small website for it) and `testBrowser.ts` (starts the browser for a test) |
 
 ### Starting the browser
 
@@ -76,7 +77,7 @@ page never finished parsing).
 
 | Field | What |
 |---|---|
-| `finalUrl`, `status`, `headers` | Of the last answer |
+| `finalUrl`, `status`, `headers` | Of the last answer. Addresses here and in `redirects` are keys (S1-03's `getUrlKey`) |
 | `contentType` | From the header, in lower case without parameters; the browser's own guess when there is none |
 | `redirects` | `{ url, status }` for every step before `finalUrl` |
 | `isHtml` | The page now shows it as HTML, so it can be read. `false` for a download, a PDF, an image, text, a 204, an error without a body |
@@ -84,7 +85,8 @@ page never finished parsing).
 | `response` | Playwright's response, for S1-10 to get the body |
 
 - **A page that sends the browser on** (a script, or a refresh of 0 seconds) counts as a redirect: its step has the
-  page's own status, such as 200, and the result is about the page that came after.
+  page's own status, such as 200, and the result is about the page that came after. When that one doesn't open,
+  `loadPage` throws.
 
 ### Links
 
@@ -117,8 +119,8 @@ A link has these fields:
 
 - **Styles** are the text of each `<style>` and `style="…"`, with `base` and `frameUrl`. S1-03's `findCssLinks` reads
   them.
-- **Frames and open shadow roots** are read too. A frame that can't be read is in `unreadableFrames` with its error;
-  its own address is still a link of the page.
+- **Frames and open shadow roots** are read too. A frame that can't be read within 5 seconds is in
+  `unreadableFrames`, as `{ url, error }` with one line to show; its own address is still a link of the page.
 - **`ids`** are the `id`s and `<a name>`s of the main document: where a `#fragment` can lead.
 - **Not reported,** as before: form actions (a form is never sent, and asking for its address proves nothing), text in
   `<noscript>`, `<template>` contents, and closed shadow roots, which nothing can read.
@@ -133,3 +135,71 @@ page, an object can set the status, headers, type, body, a wait before or in the
 `localhost`, which counts as another site.
 
 `addSamplePages(site)` adds a small website with every kind of link, for whole crawls.
+
+## How the callers use it
+
+```ts
+const session = await new BrowserClient().launch({ browserPath: getBrowserPath(choice), startUrls, isOwnUrl, … });
+const pool = new PagePool(session.context, concurrency, signal);
+await pool.run(async (page) => {
+	await siteDelay.wait(url);
+	const load = await loadPage(page, url.href, { timeoutMs, waitMs, signal });
+	if (load.isHtml) content = await extractPage(page, { timeoutMs, signal });
+});
+await session.close(); // In a finally.
+```
+
+- **Everything about one page happens inside `run`:** the page is closed after it. Wait for the site's delay there too,
+  just before `loadPage`: before `run`, requests would bunch up while they wait for a page.
+- **S1-07, S1-10: `status` can be an error** although `loadPage` didn't throw. `finalUrl` can be on another site.
+- **S1-07, S1-10: after a failure, look at `session.isRunning()`.** When it is `false` the browser crashed, which says
+  nothing about the site: stop, and report what is left as not attempted.
+- **S1-07, S1-10: requests with `session.context.request`** get the user agent and cookies, but not the `--header`
+  values: add `session.getOwnHeaders(url)`. Follow redirects one by one (`maxRedirects: 0`) with the headers for each
+  address, or they go to other sites too.
+- **S1-07: `isComplete: false`** isn't an error, but worth a debug line, as are `unreadableFrames`.
+- **S1-07:** a link inside a frame of the same site is found twice: here, and when the frame is checked as a page.
+- **S1-08, S1-11, S1-13: handle Ctrl+C and closing** by aborting the crawl's signal, then `session.close()`. S1-08
+  splits `--cookie` at the first `=`, and its error mustn't repeat the value.
+- **S1-08's bundle** must be built without `keepNames`, or `extractPage` fails on every page (it says so).
+- **S1-09:** a new address in a `srcset` mustn't hold white space, or start or end with a comma: escape those.
+  `findSrcsetLinks` and `findRefreshLink` give the positions to replace.
+- **S1-11: a request may choose only from `findBrowsers()`,** by its `kind` or its place in the list. Never pass text
+  from a request to `getBrowserPath`: it accepts any program.
+- **Not covered by the fixture site:** https, which `--ignore-https-errors` is about. A certificate needs a private key,
+  which this repository mustn't hold; a test would have to make one.
+
+## Defects in the prototype
+
+**Run** = reproduced; **Read** = seen in the code. Each has a test here, unless the last column says otherwise.
+
+| Defect | How | Test |
+|---|---|---|
+| Under `tsx` no link is found on any page, and the page counts as read | Run | Also tried by hand: `extractPage` now throws there |
+| The page pool opens more pages than its limit | Run | |
+| Asking Chrome for its version on Windows may open a window | Read | |
+| A frame that can't be read is left out without a word | Read | |
+| A page with an endless script holds up the crawl for ever: reading a page has no time limit | Run | |
+| A page that sends the browser on (script or refresh) gets the links of the page after it | Run | |
+| An error without a body (404, 500) is reported as a network failure, without its status | Run | |
+| One image that never arrives makes the page count as broken | Run | |
+| Pages used again keep running the last page's scripts, and a crashed page is used again | Read | |
+| Tasks waiting for a page wait for ever when the pool closes | Read | |
+| `--header` values, such as a password, go to every site a page uses or links to | Run | Except after a redirect: the known limit above |
+| The browser runs without its sandbox | Read | |
+| A refused cookie is ignored, so the site is checked as somebody not logged in | Read | |
+| When setting up fails after the start, the browser stays running | Read | |
+| Ctrl+C ends the program before the report is written | Read | S1-08, which handles it |
+| Starting with a profile that is open opens a window in the user's browser | Read | |
+| Playwright's key store switches make Chrome unable to read a profile's logins on macOS and Linux | Read | Not tested: the tests have no such profile |
+| A form with a field named `id` loses its own id, so links to it count as broken | Run | |
+| `srcset`: addresses with commas are cut, and everything after a first `data:` address is lost | Run | |
+| A refresh without `url=`, or with a space or semicolon in its address, is missed or cut | Read | |
+| Links in shadow roots, `imagesrcset`, SVG's `xlink:href` links and two kinds of Apple icons are missed | Read | |
+| A no-break space in an address is removed, hiding a broken link | Read | |
+| A link with only a picture has no text in the report | Read | |
+| A file named `chrome` in the current folder is started instead of Chrome | Read | |
+| `CHROME_PATH` with a wrong path is ignored without a word | Read | |
+| The fixture's second server listens on every network address | Read | |
+
+The prototype has no switch that hides automation or changes the browser's fingerprint, and none was added.
