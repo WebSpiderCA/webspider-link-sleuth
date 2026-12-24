@@ -39,6 +39,9 @@ These are faults in the original that came up while adapting it:
 - A second `wait` after `DONE` checked the worktree again, although another review might already be using it.
 - A refusal inside `wait` or `retry` for a run that doesn't exist printed nothing.
 - Stopping a run could also stop an unrelated process whose dead parent had the same id.
+- A hang was only noticed when a `wait` came to its own end.
+- A run that `omp` cut off at its time limit counted as done, with whatever it had written of its review.
+- A rerun that couldn't be started was announced as started, and the next `wait` called it done.
 
 ## Decisions
 
@@ -61,12 +64,12 @@ These are faults in the original that came up while adapting it:
 
 - An import of a package that `package.json` doesn't declare can still be found in the main checkout's `node_modules`,
   because Node looks upwards. CI, which has no folder above, catches it.
-- The outside-read check sees absolute paths, not `../..`. The commands check covers those.
+- The outside-read check sees absolute paths, not ones that begin with `../`. The commands check covers those.
 - Windows only (PowerShell 5.1 and Git Bash).
 
 ## Tests
 
-`powershell -NoProfile -File tools/omp_watch_test/run-test.ps1` runs them all in about 10 minutes; `-Only O2,O14` runs
+`powershell -NoProfile -File tools/omp_watch_test/run-test.ps1` runs them all in about 15 minutes; `-Only O2,O14` runs
 some. They use a scratch repository under `.run/`, never the real `omp`, `gh` or the network, and stop only processes
 they started. They aren't part of `npm test`: they need Windows and `package.json` belongs to S1-02.
 
@@ -84,3 +87,28 @@ they started. They aren't part of `npm test`: they need Windows and `package.jso
 | O12 | Started from another worktree |
 | O13 | Slots: take, release, list, ended lease, all taken |
 | O14 | Packages: installed, replaced, none, mismatched; the wipe and junctions |
+| O15 | The limit in minutes, with a `wait` watching and without |
+| O16 | A hang and a stall in the middle of a long `wait`; reruns that can't start |
+| O17 | ROGUE: a second review of the same pull request |
+| O18 | Paths outside the worktree: used, or only quoted |
+| O19 | Stopping a run whose process has just ended |
+
+## S1-01 review (PR #2)
+
+The first real run of the script: one run, 12 minutes, every command on the allowlist. It found `omp`'s session files,
+tokens, cost and commands as expected. Its one ROGUE line was false (the first row).
+
+| Finding | Outcome |
+|---|---|
+| Found in use: a path quoted in the review file's own text, or in a `grep` pattern, was a ROGUE read | Fixed. Text written to a file and quoted `grep` patterns aren't read as paths; the paths written to and searched still are (O18) |
+| 1. A hang is only noticed when `wait` ends | Fixed: checked every 15 seconds, two rounds in a row (O16) |
+| 2. A rerun that doesn't start is announced as started, then as done | Fixed: it is a failed run (O16) |
+| 3. A run cut off by `omp`'s own limit counts as done | Fixed: `omp`'s limit is 5 minutes longer, and a run that wrote its last after its limit has failed (O15) |
+| 4. Stopping a run whose process has just ended takes any child of that id | Fixed (O19) |
+| 5. One settings overlay for all runs | Fixed: one per tag (O3). Its other claim, a slot left held, is wrong: the script goes on after that error |
+| 6. With no session records, an empty commands file reads as "no commands" | Fixed: the note says so and no file is named (O8) |
+| 7. A pull request with no word on being from a fork is accepted | Fixed: refused (O2) |
+| 8. The reviewer is told the watchdog stops scripts it doesn't look for | Fixed in the wording: the commands check finds those |
+| 9. `..` in an absolute path passes the read check | Fixed (O18) |
+| 10. A limit of 0 or a fraction | Fixed: 0 is refused, a fraction is rounded up for `omp` (O2, O15) |
+| Test gap: no test of a second review of one pull request | Added (O17). `wait` now looks at once, then every 2 minutes |

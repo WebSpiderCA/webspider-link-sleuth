@@ -5,6 +5,7 @@
 // turn: 1,000 tokens, $0.01, a bash call) and the REVIEW_FINDINGS file its prompt names in its working directory, then
 // prints a line and ends. Each run's start is a JSON line in runs.log: its working directory, arguments, prompt, whether
 // gh is on its PATH and whether the review file was in its directory already.
+// `__launch` starts a child that outlives it, and ends.
 // Markers in the prompt:
 //   STUB-HANG       writes nothing at all; with it, STUB-DAEMON starts omp's worker daemon (no command of omp's) and
 //                   STUB-BUSY a command that is one
@@ -13,6 +14,8 @@
 //   STUB-NOSESSION  a session file with no assistant turn (a format the watchdog doesn't read)
 //   STUB-COMMIT     commits in its working directory; STUB-EDIT changes a tracked file there
 //   STUB-READ       adds a read of C:/Windows/win.ini to its session
+//   STUB-QUOTE      adds calls that only quote paths outside, and a read that stays inside through '..'
+//   STUB-ESCAPE     adds calls that use a path outside, each in another way
 //   STUB-CHILD      starts a PowerShell whose command line runs "omp_watch.ps1 retry"
 //   STUB-WORKER     starts omp's worker daemon and another omp that isn't one
 import { execFileSync, spawn } from 'node:child_process';
@@ -27,6 +30,8 @@ const argv = process.argv.slice(2);
 
 if (argv.length === 1 && (argv[0] === '__omp_worker_daemon' || argv[0] === '__omp_other_child')) {
   setTimeout(() => process.exit(0), 90 * 1000);
+} else if (argv.length === 1 && argv[0] === '__launch') {
+  startNode(ownFile, '__omp_other_child');
 } else if (argv.includes('--version')) {
   console.log('omp/0.0.0-fake');
 } else if (argv[0] === 'models') {
@@ -35,6 +40,11 @@ if (argv.length === 1 && (argv[0] === '__omp_worker_daemon' || argv[0] === '__om
   console.log(JSON.stringify({ models }));
 } else {
   review();
+}
+
+// Detached, as omp's own daemon outlives its run: on Windows a child that isn't is ended with the fake.
+function startNode(...args) {
+  spawn(process.execPath, args, { stdio: 'ignore', detached: true }).unref();
 }
 
 function review() {
@@ -54,8 +64,6 @@ function review() {
   const reviewFileThere = !!reviewFile && fs.existsSync(path.join(process.cwd(), reviewFile));
   logLine({ event: 'start', cwd: process.cwd(), args: argv.slice(0, -1), prompt, ghOnPath, reviewFileThere });
 
-  // Detached, as omp's own daemon outlives its run: on Windows a child that isn't is ended with the fake.
-  const startNode = (...args) => spawn(process.execPath, args, { stdio: 'ignore', detached: true }).unref();
   const writeReview = () => fs.writeFileSync(path.join(process.cwd(), reviewFile), `# findings by the fake omp (${tag})\n`);
 
   const partial = has('STUB-PARTIAL');
@@ -70,6 +78,22 @@ function review() {
     fs.mkdirSync(sessionDir, { recursive: true });
     const toolCalls = [{ type: 'toolCall', id: 'call-1', name: 'bash', arguments: { command: 'git diff --stat origin/base...HEAD -- src/a/b.ts' } }];
     if (has('STUB-READ')) toolCalls.push({ type: 'toolCall', id: 'call-2', name: 'read', arguments: { path: 'C:/Windows/win.ini' } });
+    const addCall = (name, args) => toolCalls.push({ type: 'toolCall', id: `call-${toolCalls.length + 1}`, name, arguments: args });
+    const cwd = process.cwd().replaceAll('\\', '/');
+    if (has('STUB-QUOTE')) {
+      addCall('write', { path: `${cwd}/${reviewFile}`, content: 'Such as C:/quoted/write.txt.' });
+      addCall('edit', { input: `# ${reviewFile}\nsay C:/quoted/input.txt here` });
+      addCall('edit', { path: reviewFile, edits: [{ old_text: 'C:/quoted/old.txt', new_text: 'C:/quoted/new.txt' }] });
+      addCall('bash', { command: "git diff | grep -n -A 2 -E '(x|C:\\\\quoted)' | head -5" });
+      addCall('read', { path: `${cwd}/docs/../a.txt` });
+    }
+    if (has('STUB-ESCAPE')) {
+      addCall('read', { path: `${cwd}/docs/../../up.txt` });
+      addCall('write', { path: 'C:/outside/write.txt', content: 'x' });
+      addCall('edit', { input: '# C:/outside/input.txt\nsay x' });
+      addCall('bash', { command: "grep -n 'x' C:/outside/searched.txt" });
+      addCall('bash', { command: "grep -f 'C:/outside/patterns.txt' a.txt" });
+    }
     const turn = {
       type: 'message',
       message: { role: 'assistant', content: toolCalls, usage: { totalTokens: 1000, cost: { total: 0.01 } } },

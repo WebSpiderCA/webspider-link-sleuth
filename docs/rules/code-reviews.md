@@ -120,7 +120,8 @@ powershell -NoProfile -File tools/omp_watch.ps1 retry <tag> "<why>"
 | 5 | `ABORTED` | Run 3 failed. Report `OMP_FAILED` with the line and its details file, and stop |
 | 1 | `refused: ...` | Nothing started. Fix what it names |
 
-The watchdog calls hangs itself: 20 minutes with nothing written, 45 while a command runs, or 60 minutes in all. A run
+The watchdog calls hangs itself, as they happen while a `wait` runs, else at the next `wait`: 20 minutes with nothing
+written, 45 while a command runs, or 60 minutes in all. A run
 that failed and was rerun posts nothing and doesn't count as a fix check. State, session files, `failures.log` and
 `rogue.log` are in the main checkout's `.run/omp-watch/`.
 
@@ -135,8 +136,9 @@ or that leaves the worktree through `..`:
   from outside the worktree. The result still counts, unless the command could have changed what `omp` saw (a file
   outside `.run/`, or `node_modules/`): then `retry` the step once.
 - Name each one in the report: the command, allowed or banned, and why.
+- `note: no session records read` comes without a `commands` line: the check can't be made. Say so in the report.
 
-The runner's own tests, about 10 minutes, with a stand-in for `omp` (never the reviewer's to run):
+The runner's own tests, about 15 minutes, with a stand-in for `omp` (never the reviewer's to run):
 `powershell -NoProfile -File tools/omp_watch_test/run-test.ps1`.
 
 ## Post to the PR

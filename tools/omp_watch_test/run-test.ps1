@@ -3,7 +3,7 @@
 # GitHub address git rewrites to a local origin, so its .run/ (settings, slots, worktrees, state) is its own. npm runs offline.
 # Everything is in one new folder under this checkout's git-ignored .run/omp-watch-test/, removed when all pass; every
 # process a test starts has that folder's name in its command line, and only those are stopped. The agent runs these,
-# never the reviewer. About 10 minutes: run it in the background. Each check prints PASS or FAIL; the last line is
+# never the reviewer. About 15 minutes: run it in the background. Each check prints PASS or FAIL; the last line is
 # RESULT: <n> PASS, <n> FAIL, and the exit code is 1 when one failed.
 #   powershell -NoProfile -File tools/omp_watch_test/run-test.ps1 [-Only O1,O4]
 param([string]$Only = '')
@@ -119,7 +119,7 @@ function Run([string[]]$watchArgs, $folder = $HomeRepo, $script = $Watchdog) {
   $out = "$(Get-Content -Raw $outFile)$(Get-Content -Raw $errFile)".Trim()
   $seconds = [Math]::Round(((Get-Date) - $started).TotalSeconds, 1)
   Say "    [$(($watchArgs -join ' ') -replace '\s+', ' ')] exit $($proc.ExitCode) in ${seconds}s :: $($out -replace "`r?`n", ' | ')"
-  return [pscustomobject]@{ code = $proc.ExitCode; out = $out }
+  return [pscustomobject]@{ code = $proc.ExitCode; out = $out; seconds = $seconds }
 }
 
 # tools/review_worktree.sh itself, from the scratch repository.
@@ -205,7 +205,11 @@ if (Wants 'O2') {
   Write-Facts 6 @{ isCrossRepository = $true }
   Use-Pr 6
   Refused 'a PR from a fork' 'comes from a fork'
+  Write-Facts 6 @{ isCrossRepository = $null }
+  Refused 'a PR that may be from a fork' "GitHub didn't say"
   Use-Pr 7
+  Refused 'a limit of 0 minutes' "max-minutes is '0'" -more @('0')
+  Refused 'a limit that is no number' "max-minutes is 'ten'" -more @('ten')
   Remove-Item -LiteralPath $ConfigFile
   Refused 'no settings file' 'no settings file .*omp-config\.json .*omp-config\.example\.json'
   Write-Text $ConfigFile '{ "exe": '
@@ -245,6 +249,8 @@ if (Wants 'O3') {
   Check 'O3' 'both start, each in its own slot' ($first.out -match 'STARTED.*omp-1' -and $second.out -match 'STARTED.*omp-2' -and (Slot-Taken 1) -and (Slot-Taken 2))
   $pids = @((State-Of 'ta').pid, (State-Of 'tb').pid)
   Check 'O3' 'both run at the same time' (@($pids | Where-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue }).Count -eq 2)
+  $overlays = @('ta', 'tb' | ForEach-Object { @(@(Starts-Of $_)[0].args) -like '--config=*' } | Select-Object -Unique)
+  Check 'O3' 'each has a settings overlay of its own' ($overlays.Count -eq 2 -and @($overlays | Where-Object { Test-Path -LiteralPath ($_ -replace '^--config=', '') }).Count -eq 2) "$overlays"
   $again = Run @('start', 'ta', "$T\ta.out", (Prompt-For 7 'ta'))
   Check 'O3' 'a second start of ta is refused' ($again.code -eq 1 -and $again.out -match 'already running') $again.out
   $doneA = Run @('wait', 'ta', '2')
@@ -345,7 +351,8 @@ if (Wants 'O8') {
   Seconds 'ns' 5
   $start = Run @('start', 'ns', "$T\ns.out", (Prompt-For 7 'ns' 'STUB-NOSESSION'))
   $done = Run @('wait', 'ns', '1')
-  Check 'O8' 'done with a note' ($start.code -eq 0 -and $done.out -match 'DONE' -and $done.out -match 'note: no session records read') $done.out
+  Check 'O8' 'done with a note' ($start.code -eq 0 -and $done.out -match 'DONE' -and $done.out -match 'note: no session records read.* the commands file are off') $done.out
+  Check 'O8' 'no commands file is named' ($done.out -notmatch '(?m)^commands ') $done.out
   Check 'O8' 'the history says so, not 0 tokens' ((History-Of 'ns') -match 'no session records read' -and (History-Of 'ns') -notmatch '0 tokens')
 }
 
@@ -502,6 +509,93 @@ if (Wants 'O14') {
   Remove-Item -Recurse -Force -LiteralPath (Join-Path $HomeRepo '.run\review-trees')
   $fresh = Worktree take feature p5
   Check 'O14' 'after .run is deleted a take makes the tree again' ($fresh.code -eq 0 -and (Tree-Head 1) -eq $Head) $fresh.out
+}
+
+if (Wants 'O15') {
+  Reset-Case 'O15 the limit in minutes: reached while watched or not, the run has failed; ended before it, the run is done'
+  Seconds 'lw' 300
+  $start = Run @('start', 'lw', "$T\lw.out", (Prompt-For 7 'lw'), '0.2')
+  $wait = Run @('wait', 'lw', '1')
+  Check 'O15' 'watched: stopped at its limit, RERUN' ($start.code -eq 0 -and $wait.code -eq 4 -and $wait.out -match 'RERUN.*0\.2-minute limit') $wait.out
+  Check 'O15' "omp's own limit is the longer one" (@(@(Starts-Of 'lw')[0].args) -contains '--max-time=6m')
+  Stop-Stubs
+  # Longer than its limit, with no wait watching: it wrote a review file and ended, as an omp cut off by --max-time does.
+  Seconds 'lu' 25
+  $start = Run @('start', 'lu', "$T\lu.out", (Prompt-For 7 'lu'), '0.3')
+  $process = Get-Process -Id (State-Of 'lu').pid -ErrorAction SilentlyContinue
+  if ($process) { $null = $process.WaitForExit(60000) }
+  $wait = Run @('wait', 'lu', '1')
+  Check 'O15' 'not watched: RERUN, not DONE, and no review file back' ($wait.code -eq 4 -and $wait.out -match 'RERUN.*0\.3-minute limit' -and -not (Test-Path $ReviewFile)) $wait.out
+  Stop-Stubs
+  Seconds 'lb' 3
+  $start = Run @('start', 'lb', "$T\lb.out", (Prompt-For 7 'lb'), '0.3')
+  Start-Sleep -Seconds 25
+  $wait = Run @('wait', 'lb', '1')
+  Check 'O15' 'ended before its limit, asked after it: DONE' ($wait.code -eq 0 -and $wait.out -match 'DONE' -and (Test-Path $ReviewFile)) $wait.out
+}
+
+if (Wants 'O16') {
+  Reset-Case "O16 a long wait calls a hang when it is one, not at its own end; a rerun that can't start has failed"
+  Short-Limits
+  $env:OMP_WATCH_COMMAND_MINUTES = '0.8'
+  Seconds 'lq' 300; Seconds 'lc' 300
+  $start = Run @('start', 'lq', "$T\lq.out", (Prompt-For 7 'lq' 'STUB-HANG'))
+  $wait = Run @('wait', 'lq', '4')
+  Check 'O16' 'silent: hung, long before the wait ends' ($wait.code -eq 4 -and $wait.out -match 'RERUN.*hung' -and $wait.seconds -lt 90) "$($wait.seconds)s $($wait.out)"
+  Stop-Stubs
+  $start = Run @('start', 'lc', "$T\lc.out", (Prompt-For 7 'lc' 'STUB-HANG STUB-BUSY'))
+  $wait = Run @('wait', 'lc', '4')
+  Check 'O16' 'silent with a command running: stalled, at the longer limit' ($wait.code -eq 4 -and $wait.out -match 'RERUN.*stalled' -and $wait.seconds -ge 40 -and $wait.seconds -lt 130) "$($wait.seconds)s $($wait.out)"
+  Stop-Stubs
+  Seconds 'ng' 300
+  $start = Run @('start', 'ng', "$T\ng.out", (Prompt-For 7 'ng' 'STUB-HANG'))
+  # omp is gone when run 2 should start.
+  $stateFile = Join-Path $State 'ng.json'
+  $json = Text-Of $stateFile | ConvertFrom-Json
+  $json.exe = Join-Path $T 'gone.exe'
+  Write-Text $stateFile ($json | ConvertTo-Json -Depth 4)
+  $wait = Run @('wait', 'ng', '4')
+  Check 'O16' "no omp for the reruns: ABORTED, not RERUN or DONE" ($wait.code -eq 5 -and $wait.out -match "ABORTED run 3 failed too: run 3 didn't start" -and $wait.out -notmatch 'RERUN|THIRD_RUN|DONE') $wait.out
+  Check 'O16' 'its details name each failure, and the slot is free' ((Text-Of (Join-Path $State 'ng-abort.txt')) -match "(?s)run 1 failed: hung.*run 2 didn't start.*run 3 didn't start" -and -not (Slot-Taken (State-Of 'ng').slot))
+}
+
+if (Wants 'O17') {
+  Reset-Case 'O17 ROGUE: a second review of the same pull request'
+  Seconds 'da' 25; Seconds 'db' 25
+  $first = Run @('start', 'da', "$T\da.out", (Prompt-For 7 'da'))
+  $second = Run @('start', 'db', "$T\db.out", (Prompt-For 7 'db'))
+  $done = Run @('wait', 'da', '2')
+  Check 'O17' 'the first review names the second' ($first.code -eq 0 -and $second.code -eq 0 -and $done.out -match 'ROGUE a second omp is reviewing PR #7 \(tag db, ') $done.out
+}
+
+if (Wants 'O18') {
+  Reset-Case 'O18 paths outside the tree: used, they are ROGUE; quoted in a text or a search, they are not'
+  Seconds 'qu' 3; Seconds 'es' 3
+  $start = Run @('start', 'qu', "$T\qu.out", (Prompt-For 7 'qu' 'STUB-QUOTE'))
+  $done = Run @('wait', 'qu', '1')
+  Check 'O18' 'quoted in a write, an edit or a grep pattern, or inside through ..: no ROGUE' ($done.out -match 'DONE' -and $done.out -notmatch 'ROGUE') $done.out
+  $start = Run @('start', 'es', "$T\es.out", (Prompt-For 7 'es' 'STUB-ESCAPE'))
+  $done = Run @('wait', 'es', '1')
+  foreach ($path in 'docs/../../up.txt', 'C:/outside/write.txt', 'C:/outside/input.txt', 'C:/outside/searched.txt', 'C:/outside/patterns.txt') {
+    Check 'O18' "$path is ROGUE" ($done.out -match "(?m)^ROGUE read .*$([regex]::Escape($path))") $done.out
+  }
+}
+
+if (Wants 'O19') {
+  Reset-Case "O19 stopping a run whose process has just ended: its own children, not an older process's"
+  Import-Module (Join-Path $Tools 'review_watch.psm1') -Function Stop-Tree -DisableNameChecking
+  function Orphans { return @(Own-Processes | Where-Object { $_.CommandLine -match '__omp_other_child' }).Count }
+  $before = Get-Date
+  $parent = Start-Process -FilePath 'node' -ArgumentList "`"$FakeOmp`" __launch" -WindowStyle Hidden -PassThru
+  $null = $parent.Handle
+  $parent.WaitForExit()
+  Start-Sleep -Seconds 1
+  $there = Orphans
+  Stop-Tree $parent.Id (Get-Date)
+  Check 'O19' 'a child older than the run is left alone' ($there -eq 1 -and (Orphans) -eq 1) "$there, then $(Orphans)"
+  Stop-Tree $parent.Id $before
+  Start-Sleep -Milliseconds 500
+  Check 'O19' "the run's own child is stopped" ((Orphans) -eq 0)
 }
 
 Stop-Stubs

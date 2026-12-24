@@ -69,6 +69,6 @@ download; any script in `tools/`; and any script or program from outside this ch
 - No git command that makes, moves or deletes a branch or a commit, and no `checkout` or `switch`.
 - Don't commit, push, or comment on or change the pull request: the builder posts your file.
 - Don't run `omp`, `tools/omp_watch.ps1`, `tools/review_worktree.sh` or the tests in `tools/omp_watch_test/` (the
-  agent's), not even from a test script of your own: read them instead. The watchdog stops any of these it finds below
-  you and logs it as ROGUE.
+  agent's), not even from a test script of your own: read them instead. The watchdog stops an `omp` or `omp_watch.ps1`
+  it finds below you and logs it as ROGUE; the agent finds the others among your commands.
 - Write only the review file the request names, in this checkout's root. Scratch files go only under `.run/tmp/`.

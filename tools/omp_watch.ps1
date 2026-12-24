@@ -14,8 +14,8 @@
 # first free slot k (tools/review_worktree.sh: the worktree .run/review-trees/omp-<k> at the pull request's head, its
 # packages installed), copies in the REVIEW_FINDINGS files the prompt names, and runs omp there in its own process
 # (output to <out-file>, errors to <out-file>.err) with PATH without gh, tools/omp-reviewer.md appended to its system
-# prompt, and the reviewer-only preamble and the pull request's facts around the prompt; then it returns. A run still
-# going after [max-minutes] (default 60) has failed, as a hang has. wait blocks until omp ends or <minutes> pass, then
+# prompt, and the reviewer-only preamble and the pull request's facts around the prompt; then it returns. A run that
+# reaches [max-minutes] (default 60) has failed, as a hang has. wait blocks until omp ends or <minutes> pass, then
 # prints one status line and exits:
 #   0 DONE        omp ended; the review files it wrote are copied back to the root of the checkout start ran in (named
 #                 on a line before DONE); if there is no result, call retry
@@ -27,7 +27,7 @@
 # A hang is 20 minutes with nothing written (omp's session files, its output file, the worktree's .run/logs), or 45
 # while a command of omp's still runs. ROGUE lines, before DONE or as wait sees them: a commit, a changed tracked file,
 # a new comment on the pull request, omp running omp or this watchdog below it (stopped), a second omp on the same pull
-# request, a path outside the worktree in its session's tool calls.
+# request, a path outside the worktree in its session's tool calls (not in text it wrote to a file or searched for).
 # State, logs and session files are in the main checkout's .run/omp-watch/: <tag>.json (its history has each run's
 # model, omp's version, tokens and cost), <tag>-run<k>-commands.txt (each shell command the run made), failures.log and
 # rogue.log.
@@ -54,7 +54,7 @@ Initialize-ReviewWatch @{
   QuietMinutes = $QuietMinutes; CommandMinutes = $CommandMinutes; PauseMinutes = $PauseMinutes
   # omp's worker daemon lives as long as the run: it is no command of omp's (else a hang is called a stall).
   NotCommand = { param($proc) Is-OmpWorker ([string]$proc.CommandLine) }
-  StartRun = { param($state) $null = Start-Omp $state }
+  StartRun = { param($state) Start-Omp $state }
   RogueChecks = { param($state) Check-SecondOmp $state; Check-OmpChildren $state }
   Comments = { param($state) Pr-Comments $state }
   RunEnded = { param($state) Read-Sessions $state }
@@ -275,10 +275,12 @@ function Start-Omp($state) {
   $prompt = (Omp-Preamble $state) + $state.prompt + (Pr-Context $state)
   [System.IO.File]::WriteAllText((Join-Path $dir "$($state.tag)-prompt.txt"), $prompt, [System.Text.UTF8Encoding]::new($false))
   # omp updates itself unless told not to; a review never waits on that.
-  $overlay = Join-Path $dir 'omp-overlay.yml'
+  $overlay = Join-Path $dir "$($state.tag)-overlay.yml"
   [System.IO.File]::WriteAllText($overlay, "update:`n  auto: false`n")
+  # omp's own limit is only for when no wait is watching: it ends as a finished run does, so the watchdog's comes first.
+  $ompLimit = [int][Math]::Ceiling($state.maxMinutes) + 5
   $ompArgs = @('-p', '--auto-approve', '--no-context-files', '--no-rules', '--no-skills', '--no-extensions', '--no-title',
-    '--no-lsp', "--model=$($state.model)", "--thinking=$($state.thinking)", "--max-time=$([int]$state.maxMinutes)m",
+    '--no-lsp', "--model=$($state.model)", "--thinking=$($state.thinking)", "--max-time=${ompLimit}m",
     "--session-dir=$($state.sessionDir)", "--config=$overlay", "--append-system-prompt=$Instructions", $prompt)
   $file = $OmpExe
   if ($OmpExe -match '\.m?js$') { $file = (Get-Command node -ErrorAction Stop).Source; $ompArgs = @($OmpExe) + $ompArgs }
@@ -304,19 +306,38 @@ function Start-Omp($state) {
   return $true
 }
 
-# All the strings in a tool call's arguments.
-function Arg-Strings($value) {
+# The strings in a tool call's arguments that can name a path it uses. What a write or an edit puts in a file is text (a
+# finding may quote a path); an edit given as one text names its files in header lines.
+$FileText = 'content', 'diff', 'old_string', 'new_string', 'old_text', 'new_text', 'oldText', 'newText'
+function Arg-Strings($value, $tool, $name = '') {
   if ($null -eq $value) { return }
-  if ($value -is [string]) { return $value }
-  if ($value -is [System.Collections.IEnumerable]) { foreach ($item in $value) { Arg-Strings $item }; return }
-  foreach ($property in $value.PSObject.Properties) { Arg-Strings $property.Value }
+  if ($value -is [string]) {
+    if ('write', 'edit' -contains $tool) {
+      if ($FileText -contains $name) { return }
+      if ('input', 'edits' -contains $name) { return @($value -split "`n" | Where-Object { $_ -match '^(# |@@:open|\*\*\* |\[)' }) }
+    }
+    # A quoted pattern given to grep isn't a path (with -f it is one, and one with $( ) or a backtick runs a command).
+    if ($tool -eq 'bash') {
+      return [regex]::Replace($value, '(\bgrep(?:\s+-[ABCm]\s+\d+|\s+-[a-eg-zA-Z0-9]+)*\s+)(?:''[^'']*''|"(?:[^"`$]|\$(?!\())*")', '$1')
+    }
+    return $value
+  }
+  if ($value -is [System.Collections.IEnumerable]) { foreach ($item in $value) { Arg-Strings $item $tool $name }; return }
+  foreach ($property in $value.PSObject.Properties) { Arg-Strings $property.Value $tool $property.Name }
+}
+
+# A path in one form: forward slashes, a drive as c:, lower case, '.' and '..' resolved, a slash at the end.
+function Plain-Path($path) {
+  $parts = [System.Collections.Generic.List[string]]::new()
+  foreach ($part in (($path -replace '\\+', '/' -replace '^/([a-zA-Z])/', '$1:/').ToLowerInvariant() -split '/+')) {
+    if ($part -eq '..') { if ($parts.Count -gt 1) { $parts.RemoveAt($parts.Count - 1) } } elseif ($part -and $part -ne '.') { $parts.Add($part) }
+  }
+  return ($parts -join '/') + '/'
 }
 
 function Inside($path, $roots) {
-  $plain = ($path -replace '\\+', '/' -replace '^/([a-zA-Z])/', '$1:/').TrimEnd('/').ToLowerInvariant() + '/'
-  foreach ($root in $roots) {
-    if ($root -and $plain.StartsWith(($root -replace '\\+', '/').TrimEnd('/').ToLowerInvariant() + '/')) { return $true }
-  }
+  $plain = Plain-Path $path
+  foreach ($root in $roots) { if ($root -and $plain.StartsWith((Plain-Path $root))) { return $true } }
   return $false
 }
 
@@ -346,7 +367,7 @@ function Read-Sessions($state) {
         if ($part.name -eq 'bash' -and $part.arguments -and $part.arguments.command) {
           $commands.Add(([string]$part.arguments.command -replace "`r?`n", ' \n '))
         }
-        foreach ($text in @(Arg-Strings $part.arguments)) {
+        foreach ($text in @(Arg-Strings $part.arguments $part.name)) {
           # An absolute path (C:\..., C:/..., Git Bash's /c/..., ~/...), not one inside a relative path or a URL.
           foreach ($match in [regex]::Matches([string]$text, '(?i)(?<![\w.\-/~:])(?:[a-z]:[\\/]+|/[a-z]/|~/)[^\s"''`;|&<>()]*')) {
             if (-not (Inside $match.Value $roots) -and -not $outside.Contains($match.Value)) { $outside.Add($match.Value) }
@@ -355,15 +376,19 @@ function Read-Sessions($state) {
       }
     }
   }
-  # No assistant turn read means omp's session files aren't where or what this expects: say so, not "0 tokens, $0".
+  # No assistant turn read means omp's session files aren't where or what this expects: say so, not "0 tokens, $0" nor
+  # an empty commands file, which would read as a run that ran none.
+  $state.commandsFile = ''
+  $state.commandsCount = 0
   if ($records -eq 0) {
-    $state.sessionNote = "no session records read in $($state.sessionDir): tokens, cost and the read check are off for run $run"
+    $state.sessionNote = "no session records read in $($state.sessionDir): tokens, cost, the read check and the commands file are off for run $run"
     Note $state $state.sessionNote
   } else {
     $state.sessionNote = ''
     Note $state "run ${run}: $tokens tokens, `$$([Math]::Round($cost, 4)) (omp's session files)"
   }
   foreach ($path in ($outside | Select-Object -First 10)) { Log-Rogue $state "read $path" }
+  if ($records -eq 0) { return }
   # One command a line (a newline inside one shown as \n), for the agent's check against tools/omp-reviewer.md's
   # allowlist (docs/rules/code-reviews.md, "The commands check").
   $state.commandsFile = Join-Path (State-Dir) "$($state.tag)-run$run-commands.txt"
@@ -411,7 +436,7 @@ function Check-OmpChildren($state) {
     $what = if ($runsWatch) { 'omp_watch.ps1' } else { 'a reviewer' }
     $shown = if ($line.Length -gt 160) { $line.Substring(0, 160) + '...' } else { $line }
     Log-Rogue $state "omp ran $what itself (pid $($proc.ProcessId), stopped): $shown"
-    Stop-Tree $proc.ProcessId
+    Stop-Tree $proc.ProcessId $proc.CreationDate
   }
 }
 
@@ -423,6 +448,16 @@ function Check-SecondOmp($state) {
     if ($null -eq $other -or [string]$other.pr -ne [string]$state.pr -or -not (Is-Alive $other)) { continue }
     Log-Rogue $state "a second omp is reviewing PR #$($state.pr) (tag $($other.tag), pid $($other.pid))"
   }
+}
+
+# omp has ended. A run that wrote its last at or after its limit was cut off there (by omp's own --max-time, when no wait
+# was watching): what it left may be half a review, so it has failed.
+function Finish-Run($tag, $state) {
+  if (-not $state.finished) {
+    $ran = ((Last-Write $state) - [datetime]$state.started).TotalMinutes
+    if ($ran -ge $state.maxMinutes) { Escalate $tag $state "ran to its $($state.maxMinutes)-minute limit" }
+  }
+  Report-Done $tag $state
 }
 
 # A retry in another process gave the run a new omp (or aborted it): this wait follows it.
@@ -456,7 +491,10 @@ if (-not (Run-Dir)) { Refuse 'run this from a checkout of the repository' }
 if ($mode -eq 'start') {
   if ($positional.Count -lt 4) { Show-Usage }
   $prompt = $positional[3]
-  $maxMinutes = if ($positional.Count -ge 5) { [double]$positional[4] } else { $DefaultMaxMinutes }
+  $maxMinutes = [double]$DefaultMaxMinutes
+  if ($positional.Count -ge 5 -and -not ([double]::TryParse($positional[4], [ref]$maxMinutes) -and $maxMinutes -gt 0)) {
+    Refuse "max-minutes is '$($positional[4])': it must be a number above 0"
+  }
   $earlier = Read-StateFile $tag
   if ($earlier -and (Is-Alive $earlier)) { Refuse "'$tag' is already running here (omp pid $($earlier.pid)); wait on it, or retry it" }
   $urlMatch = [regex]::Match($prompt, 'https://github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)')
@@ -474,7 +512,10 @@ if ($mode -eq 'start') {
   $prJson = if ($env:OMP_WATCH_PR_JSON) { [System.IO.Path]::GetFullPath($env:OMP_WATCH_PR_JSON) } else { '' }
   $facts = Pr-Facts $repo $prNumber $prJson
   if ($null -eq $facts -or -not $facts.headRefOid) { Refuse "can't read PR #$prNumber of $repo (gh pr view)" }
-  if ($facts.isCrossRepository) { Refuse "PR #$prNumber comes from a fork: a review would run its code on this machine" }
+  # Only a plain false will do: an answer without the field says nothing about where the code is from.
+  if ($facts.isCrossRepository -isnot [bool] -or $facts.isCrossRepository) {
+    Refuse "PR #$prNumber comes from a fork, or GitHub didn't say: a review would run its code on this machine"
+  }
   # One fetch per ref: git refuses a whole fetch when one refspec isn't on the remote, and a stacked PR's base branch
   # may be deleted (merged) while the PR is open. The head first; the base's failure is fine (baseRefOid below).
   & git fetch --quiet origin "pull/$prNumber/head" 2>$null
@@ -531,13 +572,14 @@ if ($mode -eq 'retry') {
 $minutes = 30
 if ($positional.Count -ge 3) { $minutes = [double]$positional[2] }
 $deadline = (Get-Date).AddMinutes($minutes)
-$secondChecked = Get-Date
+$secondChecked = [datetime]::MinValue
+$quietRounds = 0
 while ((Get-Date) -lt $deadline) {
   Sync-State $tag $state
   if ($state.aborted) { Report-Aborted $tag }
   if (-not (Is-Alive $state)) {
     if (Rerun-Pending $state) { Start-Sleep -Seconds 5; continue }
-    Report-Done $tag $state
+    Finish-Run $tag $state
   }
   # Every round: omp running a watchdog or a reviewer can start another review within seconds.
   $before = @(Rogue-List $state).Count
@@ -547,9 +589,12 @@ while ((Get-Date) -lt $deadline) {
     Save-State $tag $state
     foreach ($what in @(Rogue-List $state)[$before..(@(Rogue-List $state).Count - 1)]) { Write-Output "ROGUE $what" }
   }
-  if ($state.maxMinutes -gt 0 -and ((Get-Date) - [datetime]$state.started).TotalMinutes -gt $state.maxMinutes) {
+  if (((Get-Date) - [datetime]$state.started).TotalMinutes -gt $state.maxMinutes) {
     Escalate $tag $state "ran past its $($state.maxMinutes)-minute limit"
   }
+  # Quiet too long: the checks below decide. Two rounds in a row, as a long command may have ended just now.
+  $quietRounds = if (Run-Active $state) { 0 } else { $quietRounds + 1 }
+  if ($quietRounds -ge 2) { break }
   Start-Sleep -Seconds 15
 }
 Sync-State $tag $state
@@ -558,7 +603,7 @@ if (Rerun-Pending $state) {
   Write-Output "PROGRESSING a retry is starting the next run of '$tag' (since $(([datetime]$state.rerunning).ToString('h:mm tt'))); call wait again"
   exit 2
 }
-if (-not (Is-Alive $state)) { Report-Done $tag $state }
+if (-not (Is-Alive $state)) { Finish-Run $tag $state }
 
 $now = Get-Date
 # One dated line per wait in the state's history, so a long run shows when things went quiet.

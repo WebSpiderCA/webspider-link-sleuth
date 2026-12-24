@@ -6,7 +6,7 @@
 #   QuietMinutes, CommandMinutes    a hang: that long with nothing written; or, while a command runs, the longer one
 #   PauseMinutes              the pause before run 3
 #   NotCommand($process)      whether a child of the reviewer is part of it, not a command it runs
-#   StartRun($state)          start the reviewer (its pid and start in the state)
+#   StartRun($state)          start the reviewer (its pid and start in the state); false when it can't be started
 #   RogueChecks($state)       the reviewer's own ROGUE checks (a second reviewer, one run below it)
 #   Comments($state)          the pull request's comment count, or -1 when it can't be read
 #   RunEnded($state)          a run has ended (done or failed): its session files are read here
@@ -185,13 +185,12 @@ function Report-Done($tag, $state) {
   exit 0
 }
 
-# Stop a process and everything below it. A "child" older than its parent belongs to an earlier process that had the
-# same id: it isn't ours.
-function Stop-Tree($procId) {
-  $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$procId"
+# Stop a process (started at $since) and everything below it. A "child" older than its parent belongs to an earlier
+# process that had the same id: it isn't ours. The parent may have ended meanwhile, so its start comes from the caller.
+function Stop-Tree($procId, [datetime]$since) {
   Get-CimInstance Win32_Process -Filter "ParentProcessId=$procId" |
-    Where-Object { -not $parent -or $_.CreationDate -ge $parent.CreationDate } |
-    ForEach-Object { Stop-Tree $_.ProcessId }
+    Where-Object { $_.CreationDate -ge $since } |
+    ForEach-Object { Stop-Tree $_.ProcessId $_.CreationDate }
   Stop-Process -Id $procId -Force -ErrorAction SilentlyContinue
 }
 
@@ -266,7 +265,8 @@ function Escalate($tag, $state, $why) {
   # A wait that watches this run meanwhile sees the rerun coming and doesn't call the run done.
   $state.rerunning = (Get-Date).ToString('o')
   Save-State $tag $state
-  if (Is-Alive $state) { Stop-Tree $state.pid }
+  # started is noted just after the process starts, and its first child may be as old as that.
+  if (Is-Alive $state) { Stop-Tree $state.pid ([datetime]$state.started).AddSeconds(-5) }
   # A retry after DONE: that run's session files were read then.
   if (-not $state.finished) { Call-Hook 'RunEnded' $state }
   Note $state "run $($state.restarts + 1) failed: $why"
@@ -277,7 +277,8 @@ function Escalate($tag, $state, $why) {
     Note $state "pausing $($script:Watch.PauseMinutes) minute(s) before run 3"
     Start-Sleep -Seconds ([int]($script:Watch.PauseMinutes * 60))
   }
-  Call-Hook 'StartRun' $state
+  # A run that can't be started has failed too: on to the next one, or the abort.
+  if (-not (Call-Hook 'StartRun' $state)) { Escalate $tag $state "run $($state.restarts + 1) didn't start" }
   $state.rerunning = ''
   Save-State $tag $state
   if ($state.restarts -eq 1) {
