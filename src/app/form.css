@@ -1,0 +1,268 @@
+/* The form that starts a job, and buttons everywhere. */
+button,
+.button,
+input,
+select,
+textarea {
+	max-width: 100%;
+	min-height: 40px;
+	padding: 7px 14px;
+	border: 1px solid var(--muted);
+	border-radius: 8px;
+	background: var(--panel);
+	color: var(--text);
+	font: inherit;
+}
+
+button,
+.button {
+	display: inline-block;
+	cursor: pointer;
+	font-weight: 600;
+	text-decoration: none;
+}
+
+button:hover,
+.button:hover {
+	border-color: var(--accent);
+	background: var(--info-ground);
+	color: var(--info);
+}
+
+/* The dark accent is a light blue, so the text on it is the ground's colour in both. */
+.primary {
+	border-color: var(--accent);
+	background: var(--accent);
+	color: var(--ground);
+}
+
+.primary:hover {
+	border-color: var(--info);
+	background: var(--info);
+	color: var(--ground);
+}
+
+.danger {
+	border-color: var(--bad);
+	color: var(--bad);
+}
+
+.danger:hover {
+	border-color: var(--bad);
+	background: var(--bad-ground);
+	color: var(--bad);
+}
+
+.quiet {
+	border-color: transparent;
+	background: none;
+	color: var(--muted);
+}
+
+button:disabled {
+	border-color: var(--line);
+	background: var(--ground);
+	color: var(--muted);
+	cursor: not-allowed;
+}
+
+input[type="text"],
+textarea,
+select {
+	width: 100%;
+	padding-right: 10px;
+	padding-left: 10px;
+}
+
+input[type="text"].short {
+	width: 10rem;
+}
+
+textarea {
+	display: block;
+	resize: vertical;
+}
+
+::placeholder {
+	color: var(--muted);
+	opacity: 1;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	min-height: 0;
+	margin: 3px 0 0;
+	accent-color: var(--accent);
+}
+
+[aria-invalid="true"] {
+	border-color: var(--bad);
+	outline: 1px solid var(--bad);
+}
+
+[aria-invalid="true"]:focus-visible {
+	outline: 3px solid var(--bad);
+}
+
+fieldset {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+legend {
+	margin-bottom: 8px;
+	padding: 0;
+	font-weight: 700;
+}
+
+.modes {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+	gap: 12px;
+}
+
+.mode {
+	position: relative;
+	display: flex;
+	gap: 12px;
+	padding: 12px 16px;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+}
+
+.mode:has(:checked) {
+	border-color: var(--accent);
+	background: var(--info-ground);
+	color: var(--info);
+}
+
+.mode label {
+	font-weight: 700;
+	cursor: pointer;
+}
+
+/* The whole box can be clicked. */
+.mode label::after {
+	position: absolute;
+	inset: 0;
+	content: "";
+}
+
+.mode input {
+	position: relative;
+	z-index: 1;
+}
+
+.mode .help {
+	margin: 0;
+	color: inherit;
+}
+
+.field {
+	margin: 20px 0;
+}
+
+.field > label,
+.switch label {
+	font-weight: 600;
+}
+
+.field > label {
+	display: block;
+	margin-bottom: 4px;
+}
+
+.switch {
+	display: flex;
+	gap: 12px;
+}
+
+.switch > div {
+	flex: 1;
+	min-width: 0;
+}
+
+.switch .help {
+	margin: 0;
+}
+
+.field-problem {
+	margin: 4px 0;
+	color: var(--bad);
+	font-weight: 600;
+}
+
+#address {
+	min-height: 48px;
+	font-size: 1.1rem;
+}
+
+.front {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+	gap: 0 32px;
+}
+
+.front .field {
+	margin: 0 0 16px;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	margin: 16px 0;
+}
+
+.actions .help {
+	flex: 1 1 260px;
+}
+
+.more {
+	margin-top: 24px;
+	padding-top: 16px;
+	border-top: 1px solid var(--line);
+}
+
+summary {
+	width: fit-content;
+	cursor: pointer;
+	font-weight: 600;
+}
+
+summary h2 {
+	display: inline;
+}
+
+.groups {
+	columns: 2 320px;
+	column-gap: 40px;
+	margin-top: 20px;
+}
+
+.group {
+	margin-bottom: 28px;
+	break-inside: avoid;
+}
+
+.group legend {
+	font-size: 1.1rem;
+}
+
+.group .field {
+	margin: 12px 0;
+}
+
+@media (max-width: 600px) {
+	.actions > button,
+	.actions > .button {
+		width: 100%;
+		text-align: center;
+	}
+}

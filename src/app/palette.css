@@ -1,0 +1,43 @@
+/* The colours of the app and of its reports. src/lib/reportStyles.ts has the same ones, which a test checks. */
+:root {
+	color-scheme: light dark;
+	--ground: #f8fafc;
+	--panel: #ffffff;
+	--line: #cbd5e1;
+	--text: #0f172a;
+	--muted: #475569;
+	--accent: #0369a1;
+	--logo-web: #0ea5e9;
+	--logo-line: #0f172a;
+	--logo-glass: #ffffff;
+	--good: #166534;
+	--good-ground: #dcfce7;
+	--bad: #991b1b;
+	--bad-ground: #fee2e2;
+	--warn: #854d0e;
+	--warn-ground: #fef9c3;
+	--info: #075985;
+	--info-ground: #e0f2fe;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--ground: #0f172a;
+		--panel: #1e293b;
+		--line: #475569;
+		--text: #f8fafc;
+		--muted: #cbd5e1;
+		--accent: #7dd3fc;
+		--logo-web: #38bdf8;
+		--logo-line: #f8fafc;
+		--logo-glass: #0f172a;
+		--good: #bbf7d0;
+		--good-ground: #14532d;
+		--bad: #fecaca;
+		--bad-ground: #7f1d1d;
+		--warn: #fef08a;
+		--warn-ground: #713f12;
+		--info: #bae6fd;
+		--info-ground: #0c4a6e;
+	}
+}

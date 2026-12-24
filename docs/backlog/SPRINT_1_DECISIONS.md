@@ -109,6 +109,14 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 98 | 2026-12-24 | S1-11 | The app's start address works once, and only for 10 minutes | One left behind in a terminal is soon worthless | Easy | |
 | 99 | 2026-12-24 | S1-11 | Known limit: the scripts of a mirrored site you open from the app can send requests to other programs on your computer or network, though they can't read the answers | A browser lets any website do that; the app can't fully stop it | Hard | |
 | 100 | 2026-12-24 | S1-13 | The desktop window is built while the app's screens are in review | It needs only the app server, which is merged | Nothing to undo | |
+| 101 | 2026-12-24 | S1-13 | Closing the window ends the app, on a Mac too, and asks first when something is running. Ctrl+C in the terminal ends it without asking. Reports are written in both cases | The jobs run inside the app | Easy | |
+| 102 | 2026-12-24 | S1-13 | The desktop window has no developer tools; `webspider gui` in a browser does | One thing less that can reach the app from outside | Easy | |
+| 103 | 2026-12-24 | S1-13 | The window remembers its size and place, but not the zoom | Remembering the zoom would mean saving the session on the disk, its key included | Easy | |
+| 104 | 2026-12-24 | S1-13 | There is no script that makes the icons again | They came with the logo, and nothing records how. They read well at the smallest sizes | Easy | |
+| 105 | 2026-12-24 | S1-12 | The setting "Most addresses" is now called "Address limit", also in the server's messages | Short, and it says that it is a limit | Rename it in `src/app/settingTexts.ts` and the messages | |
+| 106 | 2026-12-24 | S1-12 | `http://` is also added to names without a dot and to `.local`, `.lan`, `.internal`, `.home.arpa` and `.localhost` | Decision 96 says "your own network" without saying which addresses that is | Shorten the pattern in `src/app/formValues.ts` | |
+| 107 | 2026-12-24 | S1-12 | The main address field must be filled in, even when "More start pages" has addresses | A message can then name the right line | Allow it to be empty in `src/app/formValues.ts` | |
+| 108 | 2026-12-24 | S1-12 | "Another folder" is chosen only once a folder comes back from the picker | A closed or failed picker would otherwise change where the files go | Select it at once in `src/app/outputInput.ts` | |
 
 ## Planned, unless the owner objects first
 
