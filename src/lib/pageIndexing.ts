@@ -9,8 +9,8 @@ const RULES_WITH_VALUE: ReadonlySet<string> = new Set([
 ]);
 /** What separates two rules. A header sent twice arrives with a comma or a line break between its values. */
 const RULE_SEPARATOR_PATTERN = /[,\n]/;
-/** A name before a colon, and what follows it. */
-const NAMED_RULE_PATTERN = /^([^:]*):(.*)$/s;
+/** A name before a colon, and what follows it. A name has no spaces: "21 Oct 2030 07" is the middle of a date. */
+const NAMED_RULE_PATTERN = /^\s*([^\s:]+)\s*:(.*)$/s;
 
 /**
  * Check whether an `X-Robots-Tag` header, or the content of a `<meta name="robots">`, asks every search engine to leave
@@ -22,7 +22,7 @@ export function isNoindex(rules: string): boolean {
 	let isForAll = true;
 	for (const part of rules.toLowerCase().split(RULE_SEPARATOR_PATTERN)) {
 		const [, name, rest] = NAMED_RULE_PATTERN.exec(part) ?? [];
-		const isNamed = name !== undefined && !RULES_WITH_VALUE.has(name.trim());
+		const isNamed = name !== undefined && !RULES_WITH_VALUE.has(name);
 		// The rules after a robot's name, up to the next name, are for that robot.
 		if (isNamed) isForAll = false;
 		const words = (isNamed ? rest : part).trim().split(/\s+/);

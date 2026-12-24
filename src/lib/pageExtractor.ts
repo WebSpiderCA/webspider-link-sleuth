@@ -200,7 +200,8 @@ function getStyles({ styles, base, url: frameUrl }: DocumentContent): PageStyle[
 }
 
 /**
- * Collect the attributes with addresses, the styles and the ids of the document it runs in.
+ * Collect the attributes with addresses, the styles, the ids, the rules for robots and the canonical address of the
+ * document it runs in.
  *
  * Playwright sends this function to the page as text, so it must stand alone: no imports, and no names declared outside
  * it, constants included. What it finds is worked out in the functions above.

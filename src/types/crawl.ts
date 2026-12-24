@@ -73,8 +73,8 @@ export type CrawlEvent =
 export type CrawlListener = (event: CrawlEvent) => void;
 
 /**
- * Why a request got no answer. "dropped": the connection broke, which may not happen again. "timeout": nothing came in
- * time. "unreachable": there is no such host, it refused, or its certificate is bad.
+ * Why an address couldn't be reached. "dropped": the connection broke, which may not happen again. "timeout": nothing came in
+ * time. "unreachable": there is no such host, it refused, its certificate is bad, or its redirects never ended.
  */
 export type RequestFailure = "dropped" | "timeout" | "unreachable";
 
@@ -90,7 +90,7 @@ export type Answer = {
 	contentType: string;
 	/** Every step before `finalUrl`. */
 	redirects: RedirectHop[];
-	/** Why there was no answer, or null. */
+	/** Why there was no answer, or that the redirects never ended. Null when neither is so. */
 	error: string | null;
 	/** How long the answer took, without the waits before the requests. */
 	durationMs: number;

@@ -24,7 +24,14 @@ const NO_RULES: RobotsRules = { rules: [], crawlDelayMs: 0 };
 
 /** The outcome of reading one origin's robots.txt. */
 type RobotsFile =
-	{ isReachable: true; robots: RobotsRules } | { isReachable: false; status: number | null; error: string };
+	| { isReachable: true; robots: RobotsRules }
+	| {
+			isReachable: false;
+			status: number | null;
+			error: string;
+			/** Whether asking again is no use. */
+			isFinal: boolean;
+	  };
 
 type RobotsCheckerOptions = {
 	/** Allow everything and read no robots.txt (`--ignore-robots`). */
@@ -126,13 +133,13 @@ export class RobotsChecker {
 	}
 
 	/**
-	 * Read an origin's file, trying again when it is unreachable.
+	 * Read an origin's file, trying again when it is unreachable, unless the site asks to be left alone.
 	 * @param origin Such as `https://example.com`
 	 * @return A promise that resolves to the last outcome
 	 */
 	private async loadFile(origin: string): Promise<RobotsFile> {
 		let file = await this.requestFile(origin);
-		for (let attempt = 2; attempt <= MAX_ATTEMPTS && !file.isReachable; attempt++) {
+		for (let attempt = 2; attempt <= MAX_ATTEMPTS && !file.isReachable && !file.isFinal; attempt++) {
 			await this.sleep(RETRY_WAIT_MS, this.signal);
 			file = await this.requestFile(origin);
 		}
@@ -157,7 +164,7 @@ export class RobotsChecker {
 				const msg = err instanceof Error ? err.message : String(err);
 				// Playwright adds the request's headers on the lines below, and those can hold a secret.
 				const [summary] = msg.split(/[\r\n]/, 1);
-				return { isReachable: false, status: null, error: `robots.txt couldn't be read: ${summary}` };
+				return { isReachable: false, status: null, error: `robots.txt couldn't be read: ${summary}`, isFinal: false };
 			}
 
 			const { status } = response;
@@ -167,7 +174,8 @@ export class RobotsChecker {
 			if (statusClass === CLIENT_ERROR_CLASS && status !== HTTP_TOO_MANY_REQUESTS)
 				return { isReachable: true, robots: NO_RULES };
 			if (statusClass !== REDIRECT_CLASS) {
-				return { isReachable: false, status, error: `robots.txt couldn't be read: HTTP ${status}` };
+				const isFinal = response.isFinal ?? false;
+				return { isReachable: false, status, error: `robots.txt couldn't be read: HTTP ${status}`, isFinal };
 			}
 			const target = findRedirectTarget(response, address);
 			if (!target) break;

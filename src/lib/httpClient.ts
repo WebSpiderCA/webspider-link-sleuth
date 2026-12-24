@@ -12,8 +12,8 @@ import { isRecord } from "./typeGuards";
 
 /** The most header bytes an answer may have. Chrome's limit too; Node's own is 16 KiB, which some cookies pass. */
 const MAX_HEADER_BYTES = 256 * 1024;
-/** The compressions this client can undo, as a request says it. */
-const ACCEPT_ENCODING = "gzip, deflate, br";
+/** The compressions a request offers. Not deflate, which this client can undo too: servers don't agree on what it is. */
+const ACCEPT_ENCODING = "gzip, br";
 
 /** Error codes that mean that the connection broke, or that looking up the host failed for now. */
 const DROPPED_CODES: ReadonlySet<string> = new Set([

@@ -20,6 +20,8 @@ export type RobotsResponse = {
 	/** The `Location` header, or null when there is none. */
 	location: string | null;
 	body: Uint8Array;
+	/** Whether the site asks to be left alone for longer than is worth waiting for. It isn't asked again then. */
+	isFinal?: boolean;
 };
 
 /**

@@ -51,8 +51,14 @@ function makeVisitor(robotsTxt = "", signal?: AbortSignal): PageVisitor {
 		},
 	};
 	const siteDelay = new SiteDelay(100, { getNow, sleep: wait });
+	let robotsCount = 0;
 	const fetchRobots: RobotsFetch = async () => {
 		if (robotsTxt === "down") throw new Error("refused");
+		if (robotsTxt === "closing") {
+			// Playwright knows it a moment after the last try has failed.
+			if (++robotsCount === 2) setImmediate(() => (isRunning = false));
+			throw new Error("browserContext.cookies: Target page, context or browser has been closed");
+		}
 		return { status: 200, location: null, body: new TextEncoder().encode(robotsTxt) };
 	};
 	return new PageVisitor(
@@ -136,6 +142,13 @@ describe("PageVisitor.visit", () => {
 		await expect(makeVisitor().visit(URL_A, async () => "")).rejects.toThrow("Target closed");
 	});
 
+	it("rejects without the page's address, which can hold a secret", async () => {
+		isRunning = false;
+		load.mockRejectedValue(new Error("page.goto: net::ERR_ABORTED at https://site.test/a?ticket=77"));
+
+		await expect(makeVisitor().visit(URL_A, async () => "")).rejects.toThrow(/^net::ERR_ABORTED$/);
+	});
+
 	it("gives a browser that is closing the time to be gone", async () => {
 		load.mockRejectedValue(new Error("page.goto: net::ERR_ABORTED"));
 		const visitor = makeVisitor();
@@ -187,5 +200,14 @@ describe("PageVisitor.checkRobots", () => {
 		expect(await visitor.checkRobots(URL_A)).toMatchObject({ isAllowed: false, reason: "unreachable", status: null });
 		await visitor.checkRobots(URL_A);
 		expect(LOGGER.warn).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(["down", "closing"])("rejects when the browser is gone, instead of blaming the site (%s)", async (how) => {
+		isRunning = how === "closing";
+		const visitor = makeVisitor(how);
+
+		await expect(visitor.checkRobots(URL_A)).rejects.toThrow("robots.txt couldn't be read");
+		await expect(visitor.checkRobots(URL_A, true)).rejects.toThrow("robots.txt couldn't be read");
+		expect(LOGGER.warn).not.toHaveBeenCalled();
 	});
 });

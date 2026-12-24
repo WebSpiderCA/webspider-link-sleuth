@@ -12,6 +12,7 @@ import { getErrorMessage } from "./errors";
 import { formatDuration } from "./format";
 import { LostPageError, loadPage } from "./pageLoader";
 
+/** The site asks for fewer requests. */
 const HTTP_TOO_MANY_REQUESTS = 429;
 /** How opening a page fails when the connection broke, which may not happen again. */
 const DROPPED_PATTERN =
@@ -86,11 +87,17 @@ export class PageVisitor {
 	 * Ask a site's robots.txt whether an address may be requested, and keep to the delay the site asks for from now on.
 	 * @param url The address
 	 * @param isStart Whether the user gave it: it is always allowed then
-	 * @return A promise that resolves to the decision
+	 * @return A promise that resolves to the decision. It rejects when the browser is gone, and with the signal's reason
+	 * when the crawl is cancelled
 	 */
 	public async checkRobots(url: URL, isStart = false): Promise<RobotsDecision> {
-		const { robots, siteDelay, logger } = this.tools;
+		const { robots, siteDelay, logger, isBrowserRunning } = this.tools;
 		const decision = await robots.check(url);
+		if (!decision.isAllowed && decision.reason === "unreachable") {
+			// The request needs the browser's cookies, so a browser that is gone looks like a site that is.
+			await this.waitIfClosing(decision.error);
+			if (!isBrowserRunning()) throw new Error(decision.error);
+		}
 		const crawlDelayMs = await robots.getCrawlDelayMs(url);
 		siteDelay.setCrawlDelay(url, crawlDelayMs);
 		if (crawlDelayMs > this.options.delayMs && this.isNews(url.hostname)) {
@@ -151,8 +158,9 @@ export class PageVisitor {
 		} catch (err) {
 			signal?.throwIfAborted();
 			await this.waitIfClosing(err);
-			if (!isBrowserRunning()) throw err;
 			const error = getErrorMessage(err).replace(ERROR_ADDRESS_PATTERN, "");
+			// Without the address here too: this message goes to the log.
+			if (!isBrowserRunning()) throw new Error(error, { cause: err });
 			if (canRetry && DROPPED_PATTERN.test(error)) return null;
 			return { load: null, error, isLost: err instanceof LostPageError, durationMs: getDurationMs() };
 		}

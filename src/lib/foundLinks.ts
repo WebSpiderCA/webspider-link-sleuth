@@ -4,10 +4,12 @@ import type { InvalidLink } from "../types/report";
 import { findCssLinks } from "./css";
 import { getUrlExtension, getUrlKey, parseHttpUrl } from "./url";
 
+/** What makes a file a style sheet: its extension, or the `rel` of the link to it. */
 const CSS_EXTENSION = "css";
 const STYLESHEET_REL = "stylesheet";
 /** The `tag` of links in style sheets and styles. */
 const CSS_TAG = "css";
+/** The scheme of mail links, the only one besides http and https whose addresses are kept. */
 const MAIL_PROTOCOL = "mailto:";
 
 /**

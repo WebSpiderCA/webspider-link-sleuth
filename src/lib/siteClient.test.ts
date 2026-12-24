@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { startFixtureSite } from "../../test/fixtures/fixtureSite";
 import { HttpClient, readBytes } from "./httpClient";
+import { RobotsChecker } from "./robotsChecker";
 import { SiteAccess } from "./siteAccess";
 import { SiteClient } from "./siteClient";
 import { SiteDelay } from "./siteDelay";
@@ -158,6 +159,19 @@ describe("SiteClient.request", () => {
 		});
 	});
 
+	it("brings back only the cookies that are for the next address, and none that a site deleted", async () => {
+		const setCookies = ["a=1; Path=/", "b=2; Path=/admin", "c=3; Secure", "d=4; Domain=other.test", "old=; Max-Age=0"];
+		for (const [i, setCookie] of setCookies.entries()) {
+			site.add(`/r${i}`, { redirectTo: `/r${i + 1}`, headers: { "set-cookie": setCookie } });
+		}
+		site.add(`/r${setCookies.length}`, "In");
+		const getCookies: ClientIdentity["getCookies"] = async () => [{ name: "old", value: "0" }];
+		await makeClient({ getCookies }).request(new URL(site.getUrl("/r0")), { method: "GET" });
+
+		const sent = site.getRequests().map(({ headers }) => headers.cookie);
+		expect(sent).toEqual(["old=0", ...Array<string>(4).fill("old=0; a=1"), "a=1"]);
+	});
+
 	it.each([
 		["an app", "store-app://open", { status: 302, error: null, finalUrl: "/r" }],
 		["nowhere", "http://", { status: null, error: "It redirects to an invalid address", finalUrl: "/r" }],
@@ -224,9 +238,27 @@ describe("SiteClient.fetchRobots", () => {
 		const client = makeClient();
 		const file = await client.fetchRobots(site.getUrl("/robots.txt"));
 
-		expect({ ...file, body: String(file.body) }).toEqual({ status: 200, location: null, body: "User-agent: *" });
+		expect({ ...file, body: String(file.body) }).toEqual({
+			status: 200,
+			location: null,
+			body: "User-agent: *",
+			isFinal: false,
+		});
 		expect(await client.fetchRobots(site.getUrl("/moved.txt"))).toMatchObject({ status: 302, location: "/robots.txt" });
 		expect(site.getRequests("/robots.txt")).toMatchObject([{ headers: { "x-own": "1" } }]);
+	});
+
+	it.each([
+		["7", 2, [7000]],
+		["3600", 1, []],
+	])("asks again after a 429 with Retry-After %s only when it is worth the wait", async (after, count, expected) => {
+		site.add("/robots.txt", { status: 429, headers: { "retry-after": after } });
+		const client = makeClient();
+		const robots = new RobotsChecker((address) => client.fetchRobots(address), { sleep: async () => {} });
+
+		expect(await robots.check(new URL(site.getUrl("/ok")))).toMatchObject({ isAllowed: false, status: 429 });
+		expect(site.getRequests("/robots.txt")).toHaveLength(count);
+		expect(waits).toEqual(expected);
 	});
 
 	it("rejects when there is no answer", async () => {

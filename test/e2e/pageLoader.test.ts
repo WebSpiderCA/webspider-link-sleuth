@@ -2,9 +2,8 @@ import type { BrowserSession, PageLoad } from "../../src/types/browser";
 import type { FixtureSite } from "../fixtures/fixtureSite";
 import type { Page } from "playwright-core";
 
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { sleep } from "../../src/lib/cancel";
 import { extractPage } from "../../src/lib/pageExtractor";
 import { LostPageError, loadPage } from "../../src/lib/pageLoader";
 import { PagePool } from "../../src/lib/pagePool";
@@ -274,24 +273,18 @@ describe("loadPage", () => {
 		expect(await load("/twice.html")).toMatchObject({ finalUrl: site.getUrl("/slow-next.html"), isCutOff: false });
 	});
 
-	it("says whether the page still shows the answer", async () => {
-		const later = (target: string): string =>
-			`<script>setTimeout(() => { location.href = '${target}'; }, 2500);</script>`;
-		site.add("/moves.html", makePage("Moves", later("/next.html")));
-		site.add("/dies.html", makePage("Dies", later("http://127.0.0.1:1/")));
-		const getShown = (path: string): Promise<boolean[]> =>
-			pool.run(async (page) => {
-				const result = await loadPage(page, site.getUrl(path), { timeoutMs: TIMEOUT_MS });
-				const before = result.isShown();
-				await sleep(3000);
-				return [before, result.isShown()];
-			});
-
-		expect(await Promise.all(["/next.html", "/moves.html", "/dies.html"].map(getShown))).toEqual([
-			[true, true],
-			[true, false],
-			[true, false],
-		]);
+	it.each([
+		["another page", "/other.html"],
+		["nowhere", "http://127.0.0.1:1/"],
+	])("says whether the page still shows the answer, before and after it sends the browser to %s", async (_name, to) => {
+		site.add("/other.html", makePage("Other", ""));
+		await pool.run(async (page) => {
+			const { isShown } = await loadPage(page, site.getUrl("/next.html"), { timeoutMs: TIMEOUT_MS });
+			expect(isShown()).toBe(true);
+			// Later, so that the page still answers this call.
+			await page.evaluate((address) => void setTimeout(() => (location.href = address), 0), to);
+			await vi.waitFor(() => expect(isShown()).toBe(false), TIMEOUT_MS);
+		});
 	});
 
 	it("keeps the address of a page that only changes what the address bar shows", async () => {

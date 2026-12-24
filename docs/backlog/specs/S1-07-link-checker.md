@@ -36,6 +36,7 @@ halves were written and tested together, against each other.
 | `httpClient.ts` | `HttpClient`: one HTTP request with Node, its body read only when asked for | a |
 | `siteAccess.ts` | `SiteAccess`: when a request may start: the site's delay, requests at once, pauses after 429 | a |
 | `siteClient.ts` | `SiteClient`: a request outside a page, made as the browser would: cookies, headers, login, redirects | a |
+| `redirectCookies.ts` | `parseSetCookies`, `updateCookies`: the cookies set on the way to an address | a |
 | `pageVisitor.ts` | `PageVisitor`: `robots.txt`, then an address opened in a page of its own, tried again when it's worth it | a |
 | `foundLinks.ts` | `findPageLinks`, `findCssFileLinks`: what a page or a style sheet links to, resolved | a |
 | `crawlProgress.ts` | `CrawlReporter`: the events for S1-08 and S1-11 | a |
@@ -102,11 +103,12 @@ values and the login for the site's own addresses only. Certificates are checked
 | Style sheets | `GET` at once, body included: at most 10 MB |
 
 - **Redirects:** one at a time, at most 20, as Chrome does. Each step waits for its site's delay and gets the headers
-  for its own address. Cookies set on the way are sent on, but not kept.
+  for its own address. Cookies set on the way are sent on by the browser's rules (host, `Domain`, `Path`, `Secure`,
+  deleted ones), but not kept.
 - **At most 2 requests at once** to one other host. The site's own are limited by `--concurrency`.
 - **429:** the host gets no request for as long as `Retry-After` says, at most 60 seconds, or 5 seconds without one;
   after that at most one a second. The address is then tried once more. A longer `Retry-After`, or a fourth pause for
-  the same host, means `blocked` at once.
+  the same host, means `blocked` at once. A `robots.txt` isn't asked for again then either.
 - **A dropped connection** (GET): once more, a second later. A host that isn't there, or refuses: no.
 
 ### Broken or blocked
@@ -157,6 +159,8 @@ An error in a listener is logged and doesn't stop the crawl.
 - When the browser is gone, nothing that fails says anything about the site: the crawl stops with `stopReason:
   "failed"`. Pages fail a moment before Playwright knows that their browser is closing, so such a failure waits up to
   three seconds for that.
+- `session.close()` ends every wait and request too: `session.signal` is aborted after it. So work out how the crawl
+  ended before closing, as `SiteChecker.runCrawl` does.
 - Either way `CheckProcessor` writes the report. It throws only when there is nothing to report: a wrong setting, a
   report folder that can't be written, a browser that doesn't start; or when the report couldn't be written.
 
@@ -232,6 +236,25 @@ its `error`. What the review changes in S1-07a stays. It is about 3,000 added li
 - Digest logins work for pages, not for files: those are then `blocked`.
 - `--cookie` values are set for the start addresses' own hosts: not for the one with `www.` that they may lead to.
 - Style sheets are read as UTF-8. S1-09 has a `charset` module that could help here.
+
+## S1-07a review (PR #8)
+
+One run, no ROGUE line, every command allowed.
+
+| Finding | Outcome |
+|---|---|
+| 1. `checkRobots` blames the site when the browser is gone | Fixed: it rejects, also for a start address, and gives a closing browser its three seconds |
+| 2. `close()` leaves waits and retries running | Fixed: it aborts the session's signal first |
+| 3. The error of a browser that is gone holds the page's address | Fixed |
+| 4. Cookies set on the way ignore `Path`, `Secure`, `Expires` and a wrong `Domain` | Fixed, in `redirectCookies.ts`. A `Domain` that is a whole ending of two parts (`co.uk`) isn't recognized |
+| 5. A `robots.txt` that answers 429 with a long `Retry-After` is asked for again | Fixed |
+| 6. `isNoindex` misses `noindex` after a date with a comma | Fixed |
+| 7a. An ordinary `ERR_ABORTED` waits three seconds for a closing browser | By design: rare, once a page, and it can't be told apart |
+| 7b. `failure` and `error` are set after too many redirects, although there was an answer | Fixed: the comments say so |
+| 7c, 7d. An old JSDoc line, constants without a comment | Fixed |
+| 7e. `AnswerLog`'s waiters stay in its list | Not changed: they go with the page load's own log |
+| 7f. Raw deflate and stacked compressions aren't undone | `deflate` isn't offered any more, so no server has to send it. Stacked ones: not worth it |
+| 7g. End-to-end tests that depend on timing | The `isShown` test doesn't any more. The 700 and 900 ms one is S1-05's: left for the leftover nits sweep |
 
 ## Defects in the prototype
 

@@ -1,6 +1,7 @@
 import type { CrawlSession } from "../../src/lib/crawlSession";
 import type { CrawlOptions } from "../../src/types/crawl";
 import type { FixtureAnswer, FixtureSite } from "../fixtures/fixtureSite";
+import type { Browser } from "playwright-core";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -119,16 +120,47 @@ describe("startCrawl", () => {
 		expect(session.isBrowserRunning()).toBe(false);
 	});
 
+	it("ends every wait when it is closed, and asks for nothing more", async () => {
+		site.add("/robots.txt", { type: "text/plain", body: "User-agent: *\nCrawl-delay: 60" });
+		site.add("/hang", { delayMs: 120_000 });
+		const session = await start();
+		const url = new URL(site.getUrl("/hang"));
+		await session.visitor.checkRobots(url);
+		const waiting = Promise.allSettled([
+			// On its way.
+			session.client.request(new URL(site.getOtherSiteUrl("/hang")), { method: "GET" }),
+			// Waiting for the crawl delay.
+			session.client.request(url, { method: "GET" }),
+			session.visitor.visit(url, async () => ""),
+		]);
+		await vi.waitFor(() => expect(site.getRequests("/hang")).toHaveLength(1), TIMEOUT_MS);
+		await session.close();
+
+		const ended = { status: "rejected", reason: { message: "The crawl has ended." } };
+		expect(await waiting).toMatchObject([ended, ended, ended]);
+		await expect(session.client.request(url, { method: "GET" })).rejects.toThrow();
+		expect(site.getRequests("/hang")).toHaveLength(1);
+	});
+
 	it.each([
 		["while its page opens", 0],
 		["while its page loads", 700],
 	])("rejects a visit whose browser goes %s, instead of blaming the page", async (_name, ms) => {
 		site.add("/hang", { delayMs: 120_000 });
+		site.add("/", makePage("Home", ""));
 		const session = await start();
+		let browser: Browser | null = null;
+		await session.visitor.visit(new URL(site.getUrl("/")), async (page) => {
+			browser = page.context().browser();
+		});
 		const visiting = session.visitor.visit(new URL(site.getUrl("/hang")), async () => "");
-		setTimeout(() => void session.close(), ms);
+		// Not `session.close()`, which cancels the visit.
+		setTimeout(() => void browser?.close(), ms);
 
-		await expect(visiting).rejects.toThrow();
+		await expect(visiting).rejects.toThrow(/closed|ERR_ABORTED/);
 		expect(session.isBrowserRunning()).toBe(false);
+		expect(session.signal.aborted).toBe(false);
+		await expect(session.visitor.checkRobots(new URL(site.getOtherSiteUrl("/")))).rejects.toThrow("robots.txt");
+		expect(LOGGER.warn).not.toHaveBeenCalled();
 	});
 });

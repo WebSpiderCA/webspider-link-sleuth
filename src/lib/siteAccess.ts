@@ -9,6 +9,7 @@ const MAX_REQUESTS_PER_OTHER_HOST = 2;
 
 /** How long a host that answers "too many requests" is left alone when it doesn't say how long it wants. */
 const DEFAULT_PAUSE_MS = 5000;
+/** The shortest such pause, also when the host asks for less. */
 const MIN_PAUSE_MS = 1000;
 /** The longest such pause. A host that asks for more isn't waited for: its links count as blocked. */
 const MAX_PAUSE_MS = 60_000;
@@ -17,6 +18,7 @@ const MAX_PAUSES_PER_HOST = 3;
 /** The delay between two requests to a host, once it has said that there were too many. */
 const DELAY_AFTER_REFUSAL_MS = 1000;
 
+/** `Retry-After` counts in seconds. */
 const MS_PER_SECOND = 1000;
 /** A `Retry-After` in seconds. Otherwise it is a date. */
 const SECONDS_PATTERN = /^\d+$/;

@@ -16,7 +16,7 @@ import { SiteDelay } from "./siteDelay";
 
 /** A started crawl: the browser, and what makes its requests. */
 export type CrawlSession = {
-	/** Aborts when the user cancels the crawl, and when `stop` ends it. */
+	/** Aborts when the user cancels the crawl, and when `stop` or `close` ends it. */
 	signal: AbortSignal;
 	/** Opens pages. */
 	visitor: PageVisitor;
@@ -30,7 +30,7 @@ export type CrawlSession = {
 	 */
 	stop: (reason: Error) => void;
 	/**
-	 * End the browser and every connection.
+	 * End every wait, the browser and every connection.
 	 * @return A promise that resolves when that is done. It never rejects: a browser that doesn't end is in the log
 	 */
 	close: () => Promise<void>;
@@ -102,6 +102,8 @@ export async function startCrawl(
 		isBrowserRunning: browser.isRunning,
 		stop: (reason) => stopper.abort(reason),
 		close: async () => {
+			// First: a request that ends here would otherwise be made once more.
+			stopper.abort(new Error("The crawl has ended."));
 			httpClient.close();
 			try {
 				await browser.close();

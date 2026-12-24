@@ -90,6 +90,20 @@ describe("RobotsChecker", () => {
 		expect(sleep).toHaveBeenCalledTimes(1);
 	});
 
+	it("doesn't ask again when the site wants to be left alone for a long time, also behind a redirect", async () => {
+		const refusal = { ...makeResponse(429), isFinal: true };
+		const moved = { [ROBOTS]: makeResponse(301, "", "/1"), [`${SITE}/1`]: refusal };
+		const cases: Array<Record<string, RobotsResponse>> = [{ [ROBOTS]: refusal }, moved];
+		for (const answers of cases) {
+			const fetchRobots = makeFetch(answers);
+			const sleep = makeSleep();
+
+			expect(await new RobotsChecker(fetchRobots, { sleep }).check(PAGE)).toMatchObject({ status: 429 });
+			expect(fetchRobots).toHaveBeenCalledTimes(Object.keys(answers).length);
+			expect(sleep).not.toHaveBeenCalled();
+		}
+	});
+
 	it("allows nothing when the site gives no answer", async () => {
 		const checker = new RobotsChecker(makeFetch({}), { sleep: makeSleep() });
 

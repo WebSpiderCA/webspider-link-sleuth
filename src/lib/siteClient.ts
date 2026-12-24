@@ -2,17 +2,20 @@ import type { HttpLogin, RedirectHop } from "../types/browser";
 import type { Answer, RequestFailure } from "../types/crawl";
 import type { RobotsResponse } from "../types/robots";
 import type { HttpAnswer, HttpClient } from "./httpClient";
+import type { RedirectCookie } from "./redirectCookies";
 import type { SiteAccess } from "./siteAccess";
 
 import { sleep } from "./cancel";
 import { getErrorMessage } from "./errors";
 import { getRequestFailure, readBytes } from "./httpClient";
+import { parseSetCookies, updateCookies } from "./redirectCookies";
 import { getUrlKey, parseHttpUrl } from "./url";
 
 /** The statuses that lead to the address in `Location`, as in Chrome. */
 const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308]);
 /** The most redirects to follow. Chrome's limit too. */
 const MAX_REDIRECTS = 20;
+/** The site asks for fewer requests. */
 const HTTP_TOO_MANY_REQUESTS = 429;
 /** The wait before a request whose connection broke is made again. */
 const RETRY_WAIT_MS = 1000;
@@ -21,6 +24,7 @@ const RETRY_WAIT_MS = 1000;
 const ROBOTS_TIMEOUT_MS = 10_000;
 /** How much of a robots.txt to download. The checker reads less, and must see when there is more. */
 const MAX_ROBOTS_BYTES = 1024 * 1024;
+/** From this status on, the answer has no rules: its body is left alone, and the checker gets an empty one. */
 const HTTP_REDIRECT_MIN = 300;
 const NO_BYTES = new Uint8Array();
 
@@ -59,7 +63,7 @@ type SiteRequest<T> = {
 export type SiteAnswer<T> = Answer & {
 	/** What `read` gave, or null without an answer. */
 	content: T | null;
-	/** Why there was no answer, or null. */
+	/** What kind of `error` there was, or null without one. */
 	failure: RequestFailure | null;
 };
 
@@ -67,9 +71,6 @@ export type SiteAnswer<T> = Answer & {
 type Step<T> =
 	| { status: number; headers: Record<string, string>; target: URL | null; content: T | null; durationMs: number }
 	| { status: null; error: string; failure: RequestFailure; durationMs: number };
-
-/** A cookie set on the way to an address. */
-type PassingCookie = { host: string; name: string; value: string };
 
 /**
  * SiteClient makes the requests of a crawl that don't open a page. It makes them as the browser would, one redirect at a
@@ -109,7 +110,7 @@ export class SiteClient {
 	 */
 	public async request<T = never>(url: URL, request: SiteRequest<T>): Promise<SiteAnswer<T>> {
 		const redirects: RedirectHop[] = [];
-		const cookies: PassingCookie[] = [];
+		const cookies: RedirectCookie[] = [];
 		let durationMs = 0;
 		let current = url;
 		for (;;) {
@@ -129,7 +130,7 @@ export class SiteClient {
 				return { ...place, status, headers, contentType, error, failure: "unreachable", content: null };
 			}
 			redirects.push({ url: place.finalUrl, status });
-			cookies.push(...getSetCookies(headers, current.hostname));
+			cookies.push(...parseSetCookies(headers["set-cookie"] ?? "", current));
 			current = target;
 		}
 	}
@@ -145,9 +146,10 @@ export class SiteClient {
 		const headers = await this.getHeaders(url, []);
 		return this.access.run(url, () =>
 			this.httpClient.request({ url, method: "GET", headers, timeoutMs, signal: this.signal }, async (answer) => {
-				if (answer.status === HTTP_TOO_MANY_REQUESTS) this.access.pauseAfterRefusal(url, answer.headers);
+				const isRefused = answer.status === HTTP_TOO_MANY_REQUESTS;
 				return {
 					status: answer.status,
+					isFinal: isRefused && !this.access.pauseAfterRefusal(url, answer.headers),
 					location: findLocation(answer),
 					body:
 						answer.status < HTTP_REDIRECT_MIN
@@ -165,7 +167,7 @@ export class SiteClient {
 	 * @param cookies What was set on the way here
 	 * @return A promise that resolves to the outcome of the last try
 	 */
-	private async takeStep<T>(url: URL, request: SiteRequest<T>, cookies: readonly PassingCookie[]): Promise<Step<T>> {
+	private async takeStep<T>(url: URL, request: SiteRequest<T>, cookies: readonly RedirectCookie[]): Promise<Step<T>> {
 		let canRetryBroken = request.method === "GET" && request.isRetried !== false;
 		let canRetryRefused = true;
 		for (;;) {
@@ -192,7 +194,7 @@ export class SiteClient {
 	private async tryStep<T>(
 		url: URL,
 		{ method, timeoutMs = this.timeoutMs, read }: SiteRequest<T>,
-		cookies: readonly PassingCookie[],
+		cookies: readonly RedirectCookie[],
 	): Promise<Step<T>> {
 		const headers = await this.getHeaders(url, cookies);
 		return this.access.run(url, async () => {
@@ -228,13 +230,11 @@ export class SiteClient {
 	 * @param passing Cookies set on the way here
 	 * @return A promise that resolves to the headers. The user's own win
 	 */
-	private async getHeaders(url: URL, passing: readonly PassingCookie[]): Promise<Record<string, string>> {
+	private async getHeaders(url: URL, passing: readonly RedirectCookie[]): Promise<Record<string, string>> {
 		const { userAgent, lang, login, getOwnHeaders, getCookies } = this.identity;
 		const headers: Record<string, string> = { "user-agent": userAgent, accept: "*/*", "accept-language": lang };
 		const cookies = new Map((await getCookies(url)).map(({ name, value }) => [name, value]));
-		for (const { host, name, value } of passing) {
-			if (url.hostname === host || url.hostname.endsWith(`.${host}`)) cookies.set(name, value);
-		}
+		updateCookies(cookies, passing, url);
 		if (cookies.size > 0) headers.cookie = [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
 		if (login && login.origin === url.origin) {
 			const token = Buffer.from(`${login.username}:${login.password}`).toString("base64");
@@ -252,21 +252,4 @@ export class SiteClient {
 function findLocation({ headers }: HttpAnswer): string | null {
 	// Node reads headers as Latin-1. Browsers take an address that isn't percent-encoded for UTF-8.
 	return headers.location === undefined ? null : Buffer.from(headers.location, "latin1").toString("utf8");
-}
-
-/**
- * Get the cookies an answer sets. Some sites send the browser round until it brings one back.
- * @param headers The answer's headers
- * @param hostname The host that answered
- * @return The cookies, with the host they are for
- */
-function getSetCookies(headers: Readonly<Record<string, string>>, hostname: string): PassingCookie[] {
-	return (headers["set-cookie"] ?? "").split("\n").flatMap((line) => {
-		const [pair, ...attributes] = line.split(";").map((part) => part.trim());
-		const separator = pair.indexOf("=");
-		if (separator < 1) return [];
-		const domain = attributes.find((attribute) => /^domain=/i.test(attribute))?.replace(/^domain=\.?/i, "");
-		const host = domain && hostname.endsWith(`.${domain.toLowerCase()}`) ? domain.toLowerCase() : hostname;
-		return [{ host, name: pair.slice(0, separator), value: pair.slice(separator + 1) }];
-	});
 }
