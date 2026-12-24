@@ -10,6 +10,7 @@ import { HttpClient } from "./httpClient";
 import { PageClient } from "./pageClient";
 import { PagePool } from "./pagePool";
 import { PageVisitor } from "./pageVisitor";
+import { stopRequests } from "./requestRules";
 import { RobotsChecker } from "./robotsChecker";
 import { SiteAccess } from "./siteAccess";
 import { SiteClient } from "./siteClient";
@@ -93,7 +94,9 @@ export async function startCrawl(
 		isIgnored: options.ignoreRobots,
 		signal: crawlSignal,
 	});
-	const pool = new PagePool(browser.context, options.concurrency, crawlSignal);
+	const hasRequestRules = options.blockMedia || Object.keys(options.headers).length > 0;
+	const beforeClose = hasRequestRules ? stopRequests : undefined;
+	const pool = new PagePool(browser.context, options.concurrency, crawlSignal, beforeClose);
 	const visitor = new PageVisitor(
 		{ pool, access, siteDelay, robots, logger, isBrowserRunning: browser.isRunning },
 		{ timeoutMs, waitMs, delayMs, signal: crawlSignal },

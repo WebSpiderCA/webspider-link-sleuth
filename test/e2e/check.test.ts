@@ -361,12 +361,13 @@ describe.concurrent("a link check", () => {
 				options: { headers: { "X-Key": "key-value" }, cookies: [{ name: "c", value: "cookie-value" }], lang: "fr-CA" },
 			},
 		);
-		const own = run.site.getRequests().filter(({ host }) => host === "127.0.0.1");
+		// Chrome asks for the icon by itself. When the page closes just then, that request goes without the header.
+		const own = run.site.getRequests().filter(({ host, path }) => host === "127.0.0.1" && path !== "/favicon.ico");
 		const [other] = run.site.getRequests("/b.txt");
 
 		expect(own.map(({ path }) => path)).toEqual(expect.arrayContaining(["/robots.txt", "/", "/a.txt"]));
-		for (const { headers } of own) {
-			expect(headers).toMatchObject({ "x-key": "key-value", cookie: "c=cookie-value" });
+		for (const { path, headers } of own) {
+			expect(headers, path).toMatchObject({ "x-key": "key-value", cookie: "c=cookie-value" });
 			expect(headers["user-agent"]).toContain("WebSpiderLinkSleuth/");
 			expect(headers["accept-language"]).toContain("fr-CA");
 		}
@@ -389,7 +390,7 @@ describe.concurrent("a link check", () => {
 			.map(({ at }) => at);
 
 		expect(times).toHaveLength(4);
-		// A little less, for the way from here to the site.
+		// A little less, for the way from here to the site: Chrome's requests take longer than the others.
 		for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThan(600);
 		expect(run.log.filter((line) => line.includes("Crawl-delay"))).toHaveLength(1);
 	});

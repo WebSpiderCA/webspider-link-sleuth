@@ -11,6 +11,8 @@ import { join } from "node:path";
 
 import { VERSION } from "../../src/lib/appInfo";
 import { findBrowsers } from "../../src/lib/browserFinder";
+import { sleep } from "../../src/lib/cancel";
+import { stopRequests } from "../../src/lib/requestRules";
 import { startFixtureSite } from "../fixtures/fixtureSite";
 import { makePage } from "../fixtures/sampleSite";
 import { startTestBrowser } from "../fixtures/testBrowser";
@@ -110,6 +112,26 @@ describe("BrowserClient", () => {
 		expect(site.getRequests("/theirs.png")[0].headers["x-pass"]).toBeUndefined();
 		expect(session.getOwnHeaders(new URL(site.getUrl("/a")))).toEqual({ "x-pass": "open" });
 		expect(session.getOwnHeaders(new URL(site.getOtherSiteUrl("/a")))).toEqual({});
+	});
+
+	it("stops a page that keeps asking, before it is closed", async () => {
+		const script = `let count = 0; setInterval(() => { fetch("/news?" + count++); new Image().src = "/own.png?" + count; }, 5);`;
+		site.add("/", makePage("Home", `<script>${script}</script>`));
+		const session = await start({ headers: { "X-Pass": "open" } });
+		const page = await session.context.newPage();
+		await page.goto(site.getUrl("/"));
+		await vi.waitFor(() => expect(site.getRequests("/news?5")).toHaveLength(1));
+		await stopRequests(page);
+		// Those that were on their way.
+		await sleep(300);
+		const count = site.getRequests().length;
+		await sleep(300);
+
+		expect(site.getRequests()).toHaveLength(count);
+		await page.close();
+		await sleep(300);
+		expect(site.getRequests()).toHaveLength(count);
+		expect(site.getRequests().filter(({ headers }) => headers["x-pass"] !== "open")).toEqual([]);
 	});
 
 	it("sends the cookies to the start addresses only", async () => {

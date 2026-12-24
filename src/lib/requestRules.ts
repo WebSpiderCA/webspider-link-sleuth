@@ -1,4 +1,4 @@
-import type { BrowserContext, Route } from "playwright-core";
+import type { BrowserContext, Page, Route } from "playwright-core";
 
 import { parseHttpUrl } from "./url";
 
@@ -39,6 +39,18 @@ export function parseOwnHeaders(headers: Readonly<Record<string, string>>): Reco
 export async function applyRequestRules(context: BrowserContext, rules: RequestRules): Promise<void> {
 	if (!rules.blockMedia && Object.keys(rules.headers).length === 0) return;
 	await context.route("**/*", (route) => handleRequest(route, rules));
+}
+
+/**
+ * Make a page ask for nothing more, before it is closed. When a page closes, Chrome lets the requests go that wait for
+ * `handleRequest`: without the user's headers, and those that `--block-media` stops too.
+ * @param page The page. It can't be used after this
+ * @return A promise that resolves when its scripts and its loading have stopped
+ */
+export async function stopRequests(page: Page): Promise<void> {
+	const cdp = await page.context().newCDPSession(page);
+	await cdp.send("Emulation.setScriptExecutionDisabled", { value: true });
+	await cdp.send("Page.stopLoading");
 }
 
 /**
