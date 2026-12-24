@@ -84,6 +84,12 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 73 | 2026-12-24 | S1-07 | When a site answers everything except its `robots.txt`, its pages are "skipped" with the reason, and the report is partial. Only a site that answers nothing counts as broken | Every page of a working site was reported broken before | Easy | |
 | 74 | 2026-12-24 | S1-07 | `mailto://name@example.com` counts as a broken mail link | Mail programs don't open it; it is nearly always a mistyped `mailto:` | Easy | |
 | 75 | 2026-12-24 | S1-07 | The report lists every broken anchor, with no limit | Each is something to repair | Easy | |
+| 76 | 2026-12-24 | S1-08 | Exit codes: 0 done, 1 broken links found (with `--fail-on-broken`), 2 wrong usage, 3 failed, 130 cancelled. A mirror that saved nothing is a failure | A script can tell them apart. Failures were 2 before | Easy now, harder once people's scripts use them | |
+| 77 | 2026-12-24 | S1-08 | New `--header-file`, `--cookie-file` and `--url-file` read secrets from a file | What is on a command line can be seen by other users of the computer, and stays in the shell's history | Easy | |
+| 78 | 2026-12-24 | S1-08 | Limits: at most 32 pages at once, `--timeout` at least 1,000 milliseconds, at most 1,000,000 addresses | `--timeout 30` nearly always means 30 seconds; the rest protects your computer and the site | Easy | |
+| 79 | 2026-12-24 | S1-08 | Options that would do nothing are refused: `--max-size` for `check`, and headers that Chrome drops without a word, such as `Host` | Better than seeming to work | Easy | |
+| 80 | 2026-12-24 | S1-08 | `--fail-on-broken` also counts invalid addresses | They are broken links too | Easy | |
+| 81 | 2026-12-24 | S1-08 | The command line uses no colours | Works the same in every terminal and log | Easy | |
 
 ## Planned, unless the owner objects first
 
