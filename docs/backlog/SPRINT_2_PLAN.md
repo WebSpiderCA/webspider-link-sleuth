@@ -5,8 +5,8 @@ Released as version 1.1.0.
 
 **Starts when** sprint 1 is merged into `main` as version 1.0.0. Nothing here holds that up.
 
-**Where it comes from:** the Markdown export is the owner's request. The rest are ideas from a review of
-[SiteOne Crawler](https://github.com/janreges/siteone-crawler) (MIT licence). Ideas only: none of its code is copied.
+**Where it comes from:** the Markdown export is the owner's request. The rest are ideas from a review of [SiteOne
+Crawler](https://github.com/janreges/siteone-crawler) (MIT licence). Ideas only: none of its code is copied.
 
 ## The parts
 
@@ -48,8 +48,8 @@ Sizes are estimates of added lines, tests included. Each part goes through `docs
 - `--sitemap` also starts from the addresses in the site's sitemaps: those that `robots.txt` names, or else
   `/sitemap.xml`. `--sitemap <address>` names one. Works for `check`, `mirror` and the Markdown export.
 - A start address that is itself a sitemap is read as one.
-- Reads sitemap indexes and `.gz` files. Limits on size when unpacked, on depth and on the number of addresses, so that a
-  small file can't fill the memory. Entities in the XML aren't followed.
+- Reads sitemap indexes and `.gz` files. Limits on size when unpacked, on depth and on the number of addresses, so that
+  a small file can't fill the memory. Entities in the XML aren't followed.
 - Addresses on other sites are left out, unless the options allow that site. `robots.txt` still applies.
 - **New in the report:** pages in the sitemap that no page links to, and sitemap addresses that are broken, redirect or
   say "noindex".
@@ -57,8 +57,8 @@ Sizes are estimates of added lines, tests included. Each part goes through `docs
 ### S2-02 Markdown converter
 
 - One function: a page's HTML and address in, Markdown out. It touches no network and no disk.
-- Headings, paragraphs, lists in lists, links, pictures, quotes, code with its language, tables, and line breaks. A table
-  that Markdown can't show, such as one with merged cells, stays as HTML.
+- Headings, paragraphs, lists in lists, links, pictures, quotes, code with its language, tables, and line breaks. A
+  table that Markdown can't show, such as one with merged cells, stays as HTML.
 - **Only the page's content:** `<main>`, or else `<article>`, or else the body without menus, header, footer and hidden
   parts. `--whole-page` keeps everything.
 - Text that looks like Markdown is escaped, so it reads as it did on the page. Scripts, and links that start with
@@ -71,8 +71,8 @@ Sizes are estimates of added lines, tests included. Each part goes through `docs
 - **A file for each page (the default):** folders as on the site, links between saved pages leading to the `.md` files,
   and an `index.md` that lists them all.
 - **One file for the whole site (`--one-file`):** all pages in the site's order, with a table of contents, each with its
-  title and address. Links between pages lead to the right place in the file. Blocks that repeat on nearly every page are
-  left out. With several sites, one file for each.
+  title and address. Links between pages lead to the right place in the file. Blocks that repeat on nearly every page
+  are left out. With several sites, one file for each.
 - Each page starts with its title, address and the time it was saved.
 - Pictures link to the live site. `--save-images` saves them beside the Markdown.
 - The output folder follows the mirror's rules: empty or from an earlier export, and only files that the tool made and
@@ -88,8 +88,8 @@ Sizes are estimates of added lines, tests included. Each part goes through `docs
 ### S2-04 Compare with an earlier report
 
 - `--compare <report.json>` marks each broken link as new or known, and lists what was repaired since.
-- With `--fail-on-broken`, only new ones then give exit code 1. A report that can't be read is an error (code 2), never a
-  silent pass.
+- With `--fail-on-broken`, only new ones then give exit code 1. A report that can't be read is an error (code 2), never
+  a silent pass.
 - `--junit <file>` writes the results for GitLab, Jenkins and others. On GitHub Actions, `--annotations` shows broken
   links in the pull request.
 
@@ -104,8 +104,8 @@ Sizes are estimates of added lines, tests included. Each part goes through `docs
 
 - A copy opened from the app is sent with a security policy that allows only files from the copy itself. It narrows the
   known limit in decision 99 of `SPRINT_1_DECISIONS.md`.
-- **What stops working:** parts that load from the live site, such as an embedded map or video. The app offers "Open with
-  live parts" for a copy that needs them.
+- **What stops working:** parts that load from the live site, such as an embedded map or video. The app offers "Open
+  with live parts" for a copy that needs them.
 - The spec says plainly what a policy can't stop, such as a script that sends the visitor to another address.
 
 ### S2-08 Settings file and proxy
@@ -118,8 +118,8 @@ Sizes are estimates of added lines, tests included. Each part goes through `docs
 
 ### S2-09 Screenshots
 
-- `--screenshots` saves a picture of each page, as wide as a desktop window. `--screenshot-width <n>` takes another width,
-  such as a phone's. The HTML report links to them.
+- `--screenshots` saves a picture of each page, as wide as a desktop window. `--screenshot-width <n>` takes another
+  width, such as a phone's. The HTML report links to them.
 - A limit on height, so an endless page can't fill the disk.
 
 ### S2-10 App screens
@@ -145,8 +145,8 @@ The recommendation is used unless the owner says otherwise before that part star
 
 ## Not in this sprint
 
-- **From SiteOne Crawler, on purpose:** quality scores, AI reports, sending reports by mail, putting reports online, load
-  testing, and turning off Chrome's sandbox. They would make it another kind of tool, or a less safe one.
+- **From SiteOne Crawler, on purpose:** quality scores, AI reports, sending reports by mail, putting reports online,
+  load testing, and turning off Chrome's sandbox. They would make it another kind of tool, or a less safe one.
 - **Still waiting from sprint 1:** an installer or packaged `.exe`, resuming a stopped crawl, checking local files, and
   publishing to npm.
 
