@@ -101,6 +101,10 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 90 | 2026-12-24 | S1-11 | A new check may reuse an earlier check's folder even when you added files of your own; only files with a report's own names are replaced | Your note beside a report shouldn't block the next check | Easy | |
 | 91 | 2026-12-24 | S1-08 | Options that take a folder or file refuse web addresses, and any path with a `:` and later an `@` | It can't be told from an address with a password, which would then show in a message. Known limit: a one-letter user name, as in `a:/pass@site` | Easy | |
 | 92 | 2026-12-24 | S1-08 | No browser found, or a wrong `CHROME_PATH`, ends with exit code 3 | The computer is the problem, not the command | Easy now, harder later | |
+| 93 | 2026-12-24 | S1-12 | The app says "copy", "clicks from the start page" and seconds, where the command line says mirror, depth and milliseconds | Plain words for people who don't use a terminal | Easy | |
+| 94 | 2026-12-24 | S1-12 | The app doesn't fill in your last settings on a new check. "Change settings" on an earlier job brings them back | The browser would keep them where another program on the computer might read them | Easy | |
+| 95 | 2026-12-24 | S1-12 | "Check again" makes a new report; "Update this copy" reuses the copy's folder | Two reports can be compared; a copy is something you keep up to date | Easy | |
+| 96 | 2026-12-24 | S1-12 | An address typed without `https://` gets it; one on this computer or your own network gets `http://` | People leave it out | Easy | |
 
 ## Planned, unless the owner objects first
 
