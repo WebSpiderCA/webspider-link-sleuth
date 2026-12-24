@@ -153,7 +153,9 @@ export class RobotsChecker {
 				// Cancelling can make the request itself fail. That says nothing about the site.
 				this.signal?.throwIfAborted();
 				const msg = err instanceof Error ? err.message : String(err);
-				return { isReachable: false, status: null, error: `robots.txt couldn't be read: ${msg}` };
+				// Playwright adds the request's headers on the lines below, and those can hold a secret.
+				const [summary] = msg.split("\n", 1);
+				return { isReachable: false, status: null, error: `robots.txt couldn't be read: ${summary}` };
 			}
 
 			const { status } = response;

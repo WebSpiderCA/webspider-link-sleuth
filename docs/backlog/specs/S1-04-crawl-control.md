@@ -40,7 +40,12 @@ site, and the queue of work. Used by S1-05, S1-07 and S1-10. Nothing here opens 
 
 Matching follows RFC 9309: groups naming us are merged, the longest matching rule wins, `Allow` wins a tie, and
 `/robots.txt` itself is always allowed. Rule and address are compared octet by octet, so it doesn't matter how either is
-escaped. The matcher only ever goes back to the latest `*`, so its time is at most rule length × address length, and a crafted rule can't stall the crawl.
+escaped. After a mismatch the matcher goes back to the latest `*` only, so its time is at most rule length × address
+length, and a crafted rule can't stall the crawl. A hostile file of 500 KiB took under a second for a 2,000-character
+address.
+
+`error` keeps only the first line of a failed request's message: Playwright puts the request's headers on the lines
+below, and `--header` values must not reach a report.
 
 **Where it differs from the RFC, or the RFC leaves a choice:**
 
@@ -77,8 +82,8 @@ escaped. The matcher only ever goes back to the latest `*`, so its time is at mo
   `headers()["location"] ?? null` and `body()`. It should call `siteDelay.wait` first, so that this request counts too.
 - **Before a page:** `check(url)` unless it is a start address, then `setCrawlDelay(url, await getCrawlDelayMs(url))`,
   then `wait(url)`. Before any other request: `wait(url)`.
-- **S1-07, S1-10:** a page refused as `unreachable` isn't an ordinary skip. With `status: null` the host didn't answer at
-  all, so report the link broken with `error`; otherwise report it skipped and show `error`. Never leave it out.
+- **S1-07, S1-10:** a page refused as `unreachable` isn't an ordinary skip. With `status: null` the host didn't answer,
+  so report the link broken with `error`; otherwise report it skipped and show `error`. Never leave it out.
 - **S1-07, S1-10:** say so in the log when a crawl delay is longer than `--delay`, since the crawl then looks slow.
 - **S1-05:** the user agent should contain `webspider` in some case, so that site owners can tell which name to use
   (RFC 9309, section 2.2.1).

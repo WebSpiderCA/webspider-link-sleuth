@@ -101,6 +101,16 @@ describe("RobotsChecker", () => {
 		});
 	});
 
+	it("keeps only the first line of a request's error, since the rest can hold secret headers", async () => {
+		const fetchRobots = vi.fn(async (): Promise<RobotsResponse> => {
+			throw new Error("connect ECONNREFUSED\nCall log:\n  - authorization: Bearer abc");
+		});
+
+		expect(await new RobotsChecker(fetchRobots, { sleep: makeSleep() }).check(PAGE)).toMatchObject({
+			error: "robots.txt couldn't be read: connect ECONNREFUSED",
+		});
+	});
+
 	it("uses the second try when the first one fails", async () => {
 		const fetchRobots = makeFetch({ [ROBOTS]: makeResponse(200, "User-agent: *\nAllow: /") });
 		fetchRobots.mockResolvedValueOnce(makeResponse(503));

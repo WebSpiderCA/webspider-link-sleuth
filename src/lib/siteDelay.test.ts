@@ -123,6 +123,8 @@ describe("SiteDelay", () => {
 		const siteDelay = new SiteDelay(3_600_000, { signal: controller.signal });
 		await siteDelay.wait(PAGE);
 		const waiting = Promise.allSettled([siteDelay.wait(PAGE), siteDelay.wait(PAGE), siteDelay.wait(PAGE)]);
+		// Let the first one start its sleep.
+		await new Promise((resolve) => setImmediate(resolve));
 		const reason = new Error("stopped");
 		controller.abort(reason);
 
