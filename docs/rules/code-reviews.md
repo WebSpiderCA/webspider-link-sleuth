@@ -3,9 +3,8 @@
 Every PR Claude opens is reviewed by `omp`, then Claude handles the findings, then `omp` checks the fixes. Then `pi`
 reviews it again in the background. `<n>` is the PR number and `<url>` its URL.
 
-> **Not set up here yet:** the scripts that run the reviewers (`tools/omp_watch.ps1`, `tools/pi_watch.ps1`) and the
-> reviewers' own instructions have not been brought into this repository. Until they are, stop at step 1 and tell the
-> user. Don't run `omp` or `pi` directly, and don't count a PR as reviewed.
+> **`omp` is set up; `pi` is not.** `omp`'s steps run through `tools/omp_watch.ps1` ("Running `omp`" below). The script
+> and instructions for `pi` haven't been brought into this repository: skip its steps, and don't run `pi` directly.
 
 ## Before opening a PR
 
@@ -40,7 +39,8 @@ with the base's run id and fix it in its own PR. Until there is a workflow, say 
 
 ## 1. Run the review
 
-Once the PR is open, through the reviewer's watchdog, with this prompt (`<file>` is the reviewer's findings file):
+Once the PR is open, through the reviewer's watchdog (for `omp`, "Running `omp`" below), with this prompt (`<file>` is
+the reviewer's findings file):
 
 ```
 Please perform a code review of the current branch which is <url> please review the Pull Request to determine which branch it will be merged into and read the summary and test plan to determine what was done.  Write code review findings to a markdown file called <file>.
@@ -82,6 +82,67 @@ Please review <file> for the review findings of <url> to see if the issues have 
   it in a **Review fixes** comment as "recorded", and change nothing. The sprint's leftover nits sweep fixes them.
 - **Confirmed** = no defect and no failing gate left. At most five fix checks; then report what is open
   (`OPEN_AFTER_FIVE`).
+
+## Running `omp`
+
+**Once per machine:** copy `tools/omp-config.example.json` to `.run/omp-config.json` in the main checkout (git-ignored,
+never committed) and fill it in. All three are required: `start` refuses and names the one that is missing.
+
+| Key | Value |
+|---|---|
+| `exe` | The full path of `omp`'s executable, with `/` or `\\` between folders |
+| `model` | The model as `omp`'s model list names it: `<provider>/<model id>` |
+| `thinking` | The thinking level passed to `omp` |
+
+**Every step**, in PowerShell, from the checkout that should receive the review file (`<tag>` names the step, e.g.
+`s1-01-review` or `s1-01-fix1`; `<out-file>` e.g. `.run/logs/<tag>.out`):
+
+```powershell
+powershell -NoProfile -File tools/omp_watch.ps1 start <tag> <out-file> "<the prompt>"
+powershell -NoProfile -File tools/omp_watch.ps1 wait <tag>
+powershell -NoProfile -File tools/omp_watch.ps1 retry <tag> "<why>"
+```
+
+- `start` reads the PR from the URL in the prompt, makes a worktree at its head in the main checkout's
+  `.run/review-trees/`, installs its packages, starts `omp` there and returns. It refuses another repository's PR, and
+  one from a fork.
+- `wait` blocks for up to 30 minutes. Start it in the background and make no call until its notification: no polling,
+  no reading of the out-file meanwhile.
+- `retry` is for a run that ended without a result, or one you see looping: it stops `omp` and starts the next run.
+- Several steps may run at once, one per PR.
+
+| Exit | Line | Do |
+|---|---|---|
+| 0 | `DONE` | Check the lines before it. `review file <path>` is the result. `note: no review file came back`: `retry` a review step; for a fix check the answer is in the out-file |
+| 2 | `PROGRESSING` | `wait` again |
+| 4 | `RERUN` | Run 1 failed and run 2 started. `wait` again |
+| 6 | `THIRD_RUN` | Run 2 failed; after a pause, run 3 started. `wait` again |
+| 5 | `ABORTED` | Run 3 failed. Report `OMP_FAILED` with the line and its details file, and stop |
+| 1 | `refused: ...` | Nothing started. Fix what it names |
+
+The watchdog calls hangs itself, as they happen while a `wait` runs, else at the next `wait`: 20 minutes with nothing
+written, 45 while a command runs, or 60 minutes in all. A run
+that failed and was rerun posts nothing and doesn't count as a fix check. State, session files, `failures.log` and
+`rogue.log` are in the main checkout's `.run/omp-watch/`.
+
+**A `ROGUE` line** means the reviewer went past its review: a commit, a changed tracked file, a new PR comment, a path
+outside its worktree, or another review started. Stop the item and tell the user.
+- `ROGUE read <path>` can also be a path the reviewer only quoted, for example in a script it wrote to test a rule about
+  paths. Stop all the same, and report the line, the tool call behind it and whether anything outside was opened or
+  written: whoever runs the sprint decides.
+
+**The commands check:** `omp` may run only what `tools/omp-reviewer.md` lists. After every step, before posting
+anything, read the file on the `commands` line (one shell command a line) and decide on each one that isn't on the list,
+or that leaves the worktree through `..`:
+- **Allowed:** it only reads inside the worktree, or writes only under `.run/tmp/` or `.run/logs/`. The result counts.
+- **Banned:** it writes anywhere else, installs, uses the network or credentials, runs in the background, or runs code
+  from outside the worktree. The result still counts, unless the command could have changed what `omp` saw (a file
+  outside `.run/`, or `node_modules/`): then `retry` the step once.
+- Name each one in the report: the command, allowed or banned, and why.
+- `note: no session records read` comes without a `commands` line: the check can't be made. Say so in the report.
+
+The runner's own tests, about 15 minutes, with a stand-in for `omp` (never the reviewer's to run):
+`powershell -NoProfile -File tools/omp_watch_test/run-test.ps1`.
 
 ## Post to the PR
 

@@ -1,0 +1,2 @@
+# bash needs LF, whatever core.autocrlf says
+*.sh text eol=lf
