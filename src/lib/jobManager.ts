@@ -244,10 +244,14 @@ export class JobManager {
 		this.addSite(job);
 	}
 
-	/** Make a job's result reachable, when it has one. */
+	/** Make a job's result reachable, when it has one. A failure leaves the job as it ended, without links. */
 	private addSite(job: AppJob): void {
 		const content = job.getContent();
-		job.setLinks(content && this.parts.sites.addSite(job.getId(), content));
+		try {
+			job.setLinks(content && this.parts.sites.addSite(job.getId(), content));
+		} catch (err) {
+			this.parts.logger.error(`ERROR: The result of job ${job.getId()} can't be shown: ${getErrorMessage(err)}`);
+		}
 	}
 
 	/**

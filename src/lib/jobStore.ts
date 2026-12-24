@@ -106,7 +106,8 @@ function isSavedJob(value: unknown, id: string): value is SavedJob {
 		isRecord(view) &&
 		view.id === id &&
 		(view.mode === "check" || view.mode === "mirror") &&
-		END_STATUSES.has(String(view.status)) &&
+		typeof view.status === "string" &&
+		END_STATUSES.has(view.status) &&
 		typeof view.folder === "string" &&
 		isAbsolute(view.folder) &&
 		typeof view.createdAt === "string" &&

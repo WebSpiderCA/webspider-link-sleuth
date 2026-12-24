@@ -110,7 +110,7 @@ function getAutoPath(search: BrowserSearch): string {
 	}
 	const [browser] = findBrowsers(search);
 	if (browser) return browser.path;
-	throw new Error("No Chrome, Edge or Chromium found. Install one, or give the path of its program.");
+	throw new Error("No Chrome, Edge or Chromium found. Install one, or set CHROME_PATH to the path of its program.");
 }
 
 /**

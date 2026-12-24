@@ -68,7 +68,7 @@ export type JobPlan = (
 export function parseJobRequest(body: Record<string, unknown>, profileDir: string): JobPlan {
 	checkFields(body, REQUEST_FIELDS);
 	const mode = parseMode(body.mode);
-	const settings = body.settings ?? {};
+	const { settings = {} } = body;
 	if (!isRecord(settings)) throw new AppError("bad-request", "The settings must be an object.", SETTINGS_FIELD);
 	const { browser = AUTO_BROWSER, keepLogins = false, headers, cookies, ...rest } = settings;
 	if ("startUrls" in rest) throw new AppError("bad-request", "Start addresses aren't a setting.", SETTINGS_FIELD);
@@ -144,6 +144,7 @@ function joinPairs(value: unknown, option: keyof SecretSettings, separator: stri
 	if (value === undefined) return [];
 	const items: unknown[] = Array.isArray(value) ? value : [null];
 	return items.map((item) => {
+		if (isRecord(item)) checkFields(item, ["name", "value"], `${SETTINGS_FIELD}.${option}`);
 		// A separator in the name would make a part of it the value.
 		if (
 			!isRecord(item) ||

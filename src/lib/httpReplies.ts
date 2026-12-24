@@ -124,13 +124,21 @@ export function sendError(response: ServerResponse, err: unknown): void {
 /**
  * Read a command's body. Its length and type must be checked already (`checkCommand`).
  * @param request The request
- * @return A promise that resolves to the JSON object in it. It rejects when it holds anything else
+ * @return A promise that resolves to the JSON object in it. It rejects when it holds anything else, or is too long. The
+ * connection ends then
  */
 export async function readJsonBody(request: IncomingMessage): Promise<Record<string, unknown>> {
 	const pieces: Buffer[] = [];
+	let size = 0;
 	try {
-		for await (const piece of request as AsyncIterable<Buffer>) pieces.push(piece);
-	} catch {
+		for await (const piece of request as AsyncIterable<Buffer>) {
+			size += piece.length;
+			// Defensive: the length that was checked is the most that Node reads.
+			if (size > MAX_BODY_BYTES) throw new AppError("too-large", "The command is too large.");
+			pieces.push(piece);
+		}
+	} catch (err) {
+		if (err instanceof AppError) throw err;
 		// Nobody is there to read this any more.
 		throw new AppError("bad-request", "The request broke off.");
 	}

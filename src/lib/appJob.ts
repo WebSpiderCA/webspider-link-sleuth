@@ -195,8 +195,10 @@ export class AppJob {
 	 * @param err Why
 	 */
 	public setFailure(err: unknown): void {
-		const signal = this.active?.stopper.signal;
-		if (signal?.aborted && err === signal.reason) {
+		// Defensive: a job ends once, and without its secrets nothing can be told of the error.
+		if (!this.active) return;
+		const { signal } = this.active.stopper;
+		if (signal.aborted && err === signal.reason) {
 			this.setEndView({ status: "cancelled" });
 			return;
 		}
@@ -224,6 +226,7 @@ export class AppJob {
 
 	/** Take in what the crawl tells. Its progress comes at most four times a second, and takes the last address along. */
 	private applyEvent(event: CrawlEvent): void {
+		if (!this.active) return;
 		switch (event.type) {
 			case "phase":
 				this.update({ phase: event.phase });
@@ -252,8 +255,9 @@ export class AppJob {
 		this.publish({ type: "problem", jobId: this.view.id, result });
 	}
 
-	/** Add a line to the log, and tell it. */
+	/** Add a line to the log, and tell it. One that comes after the end is dropped: its secrets can't be hidden any more. */
 	private addLog(level: JobLogLine["level"], message: string): void {
+		if (!this.active) return;
 		const line: JobLogLine = { at: getNow(), level, text: cleanLine(this.hideSecrets(message)) };
 		this.log.push(line);
 		if (this.log.length > MAX_LOG_LINES) this.log.shift();

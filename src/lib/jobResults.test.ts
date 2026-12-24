@@ -41,6 +41,15 @@ describe("getCheckResult", () => {
 		expect(result.partialReasons[0]).toContain("<SECRET> went wrong");
 		expect(result.partialReasons.length).toBeGreaterThan(1);
 	});
+
+	it("counts all invalid links, also those that the report leaves out", () => {
+		const link = { raw: "http://[", from: `${SITE}/`, text: "" };
+		const findings = makeFindings({ invalidLinks: Array(100).fill(link), invalidLinkCount: 150 });
+		const { invalidLinks, summary } = getCheckResult(buildCheckReport(findings), hide);
+		expect(invalidLinks.items).toHaveLength(100);
+		expect(invalidLinks.total).toBe(150);
+		expect(summary.invalidLinks).toBe(150);
+	});
 });
 
 describe("getMirrorResult", () => {
@@ -54,6 +63,7 @@ describe("getMirrorResult", () => {
 			entries: [page, { ...page, kind: "asset", url: `${SITE}/a.png` }],
 			errors: [{ url: `${SITE}/b`, result: "failed", status: null, error: "hidden" }],
 			skipped: [{ url: `${SITE}/c`, reason: "depth" }],
+			hasMoreSkipped: true,
 		} as unknown as MirrorManifest;
 
 		const result = getMirrorResult({ manifest, manifestPath: "", homePath: null, isOldCopyKept: true }, hide);
@@ -65,5 +75,6 @@ describe("getMirrorResult", () => {
 		});
 		expect(result.errors.items[0].error).toBe("<SECRET>");
 		expect(result.skipped.total).toBe(1);
+		expect(result.hasMoreSkipped).toBe(true);
 	});
 });

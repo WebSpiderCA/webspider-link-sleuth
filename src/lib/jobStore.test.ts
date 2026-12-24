@@ -59,6 +59,9 @@ describe("JobStore", () => {
 			JSON.stringify(makeJob("4000000000000000", { folder: "../somewhere" })),
 			JSON.stringify(makeJob("5000000000000000", { status: "running" })),
 			JSON.stringify({ ...makeJob("6000000000000000"), fileNames: [1] }),
+			// As a text, this is "finished".
+			JSON.stringify(makeJob("7000000000000000", { status: ["finished"] as unknown as JobView["status"] })),
+			JSON.stringify(makeJob("8000000000000000", { mode: ["check"] as unknown as JobView["mode"] })),
 		];
 		for (const [i, text] of damaged.entries()) await writeFile(join(dir, `${i + 1}000000000000000.json`), text);
 		await writeFile(join(dir, "notes.json"), "mine");

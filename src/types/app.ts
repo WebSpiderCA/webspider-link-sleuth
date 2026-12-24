@@ -194,6 +194,7 @@ export type CheckResult = {
 	unread: PartialList<ResultUrl>;
 	redirects: PartialList<ResultUrl>;
 	brokenAnchors: PartialList<BrokenAnchor>;
+	/** The report has no more than the first 100 of these either. `total` counts them all. */
 	invalidLinks: PartialList<InvalidLink>;
 };
 
@@ -213,6 +214,8 @@ export type MirrorResult = {
 	pages: PartialList<ResultPage>;
 	errors: PartialList<MirrorError>;
 	skipped: PartialList<MirrorSkipped>;
+	/** Whether there were more skipped addresses than `skipped.total` says: a mirror notes the first 10,000. */
+	hasMoreSkipped: boolean;
 };
 
 export type JobResult = CheckResult | MirrorResult;

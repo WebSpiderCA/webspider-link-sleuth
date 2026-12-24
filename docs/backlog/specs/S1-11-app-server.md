@@ -132,7 +132,7 @@ const headers = { Authorization: `Bearer ${sessionStorage.getItem("webspider-sec
 		"id": "5f0c1e7a9b3d2c48", "mode": "mirror", "status": "running",
 		"startUrls": ["https://example.com/docs/"],
 		"settings": { "depth": 3, "concurrency": 4, "noParent": true, "…": "…" },
-		"secretSettings": { "hasUserAgent": false, "headerNames": ["X-Check"], "cookieNames": [], "hasLogin": false },
+		"secretSettings": { "hasUserAgent": false, "headerNames": ["x-check"], "cookieNames": [], "hasLogin": false },
 		"folder": "/home/someone/WebSpiderOut/example docs",
 		"createdAt": "2026-01-02T03:04:05.000Z", "startedAt": "2026-01-02T03:04:05.010Z", "endedAt": null,
 		"phase": "starting",
@@ -263,6 +263,10 @@ Only additions that fit the types as they were:
 - `links` can lead to a file that was deleted since: that tab then says so. `hasResult` and the result stay.
 - There is no "fail when links are broken" as in the prototype: a check that finds broken links is `finished`.
 - A folder for a check must be new, empty, or that of an earlier check.
+- **`MirrorResult.hasMoreSkipped`** is new (the review of S1-11a): `skipped.total` and `summary.skipped` stop at 10,000,
+  and this says when there were more.
+- `CheckResult.invalidLinks.total` counts all of them, though the report, too, keeps only the first 100.
+- An item of `headers` or `cookies` may only have a `name` and a `value`, and `settings` can be left out but not null.
 
 ## Folders
 
@@ -279,10 +283,11 @@ Only additions that fit the types as they were:
 - **Other places** come only from the desktop app's folder picker, which the user sees and the page can't fill in. S1-13
   gives the server a function that shows it.
 - **A name** is one folder: no separators, no names Windows keeps for devices, no dot at the start, at most 100
-  characters. A folder that is a link to elsewhere is refused.
+  characters and 255 bytes. A folder that is a link to elsewhere is refused.
 - **What is in the folder already:** S1-10 decides whether a mirror may use it: an empty one or an earlier mirror's. A
   check may only use an empty one or an earlier check's. Its files have ordinary names, such as `sitemap.xml`, and could
-  take the place of the user's own.
+  take the place of the user's own. An earlier check's folder is one whose `report.json` starts as this program writes it,
+  and that has no `mirror.json`. What else the user has put there stays, and doesn't keep the next check out.
 - **One job for each folder:** a second one is refused as long as the first runs or waits.
 - **The browser profile** for `keepLogins` is the app's own, in `base`. A request can't name another.
 
@@ -439,3 +444,23 @@ The opening of folders and of the browser is tested without really opening anyth
 | Earlier jobs are gone when the app is closed | Read |
 | A video in a preview can't be wound | Read |
 | On Windows, a folder with a comma in its path isn't shown | Read |
+
+## S1-11a review (PR #12)
+
+The first review, of 5039b2e, found three defects and ten smaller points. The fixes have tests.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | `invalidLinks.total` stops at 100; `skipped.total` at 10,000, without a word | Fixed. The second with a new field, `hasMoreSkipped` |
+| 2 | Any folder with a file called `report.json` is taken for an earlier check's, so a check replaces the user's own files in it | Fixed: the start of `report.json` is read. Not "only report files may be in it", as suggested: a note that the user adds would then keep the next check out, and is in no danger. Beside it: `report.json` that is a folder or a mirror's; `Mirror.json`; a folder that can't be read |
+| 3 | A saved job whose status is a list passes as ended, and blocks its folder for good | Fixed. The mode was right already, and has a test now |
+| 4 | `"settings": null` counts as left out | Fixed. `output` was right already, and has a test now |
+| 5 | An extra field in a header or cookie is ignored | Fixed, for both |
+| 6 | A failure of `addSite` makes a finished job a failed one, and its message can hold a secret | Fixed: the job stays as it ended, without links. Beside it: the same failure at the start kept the whole list from loading; a line of the log or an event that comes after a job's end could hold a secret, and is dropped now |
+| 7 | `readJsonBody` has no limit of its own | Fixed |
+| 8 | Two branches in `createJob` are the same | Not changed: without them the settings don't type-check, as the comment there says |
+| 9 | "Give the path of its program" can't be done in the app | Fixed in `browserFinder.ts`: `CHROME_PATH` works for the command line and the app |
+| 10 | A name of 100 characters can have more bytes than Linux allows | Fixed: at most 255 bytes, on every system |
+| 11 | Two comments name `appServer.test.ts`, which isn't here | By design: it comes with S1-11b |
+| 12 | The example has the header's name in capitals | Fixed in the example: names come back in lower case |
+| 13 | `parseSwitch` in `runOptions.ts` takes null for "left out" | Belongs to S1-08 (PR #11), and is passed on to its review |

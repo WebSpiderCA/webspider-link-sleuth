@@ -1,6 +1,7 @@
 import type { JobMode, OutputChoice } from "../types/app";
 
 import {
+	chmodSync,
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
@@ -16,7 +17,13 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { makeFindings } from "../../test/fixtures/sampleFindings";
+import { buildCheckReport } from "./checkReport";
 import { getFolderKey, OutputPlaces } from "./outputPlaces";
+import { renderJson } from "./reportJson";
+
+/** What a check writes in `report.json`. */
+const REPORT = [...renderJson(buildCheckReport(makeFindings({})))].join("");
 
 let root: string;
 let base: string;
@@ -104,6 +111,8 @@ describe("OutputPlaces", () => {
 		"a\nb",
 		"a\u202eb",
 		"x".repeat(101),
+		// 300 bytes, which Linux refuses.
+		"\u6f22".repeat(100),
 	])("refuses the name %j", (name) => {
 		expect(() => choose({ place: "base", name })).toThrow("can't be a folder's name");
 	});
@@ -134,10 +143,46 @@ describe("OutputPlaces", () => {
 		expect(() => choose({ place: "base", name: "mine" })).toThrow("has other files in it");
 		// The mirror looks for itself.
 		expect(choose({ place: "base", name: "mine" }, "mirror")).toBe(folder);
-		writeFileSync(join(folder, "report.json"), "{}");
-		expect(choose({ place: "base", name: "mine" })).toBe(folder);
+		// A file of the user's own can have this name too.
+		for (const own of ["", "{}", '{"tool": "other"}', REPORT.replace('"check"', '"mirror"')]) {
+			writeFileSync(join(folder, "report.json"), own);
+			expect(() => choose({ place: "base", name: "mine" })).toThrow("has other files in it");
+		}
+	});
+
+	it("gives an earlier check's folder, with what the user has put there since, but not when it is also a mirror's", () => {
+		const folder = join(base, "earlier");
+		mkdirSync(folder);
+		writeFileSync(join(folder, "report.json"), REPORT);
+		writeFileSync(join(folder, "notes.txt"), "mine");
+		expect(choose({ place: "base", name: "earlier" })).toBe(folder);
+		expect(choose({ job: "1" })).toBe(folder);
 		writeFileSync(join(folder, "mirror.json"), "{}");
-		expect(() => choose({ place: "base", name: "mine" })).toThrow("has other files in it");
+		expect(() => choose({ place: "base", name: "earlier" })).toThrow("has other files in it");
+	});
+
+	it.skipIf(process.platform === "linux")("knows a mirror's list by another letter case", () => {
+		const folder = join(base, "earlier");
+		mkdirSync(folder);
+		writeFileSync(join(folder, "report.json"), REPORT);
+		writeFileSync(join(folder, "Mirror.json"), "{}");
+		expect(() => choose({ place: "base", name: "earlier" })).toThrow("has other files in it");
+	});
+
+	it("doesn't take a folder called report.json for a report", () => {
+		mkdirSync(join(base, "odd", "report.json"), { recursive: true });
+		expect(() => choose({ place: "base", name: "odd" })).toThrow("has other files in it");
+	});
+
+	// Root may read everything, and Windows has no such modes.
+	it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("says that it can't look into a folder", () => {
+		const folder = join(base, "locked");
+		mkdirSync(folder, { mode: 0o000 });
+		try {
+			expect(() => choose({ place: "base", name: "locked" })).toThrow("can't be used");
+		} finally {
+			chmodSync(folder, 0o700);
+		}
 	});
 
 	it("gives the folder of an earlier job, and no folder for one that isn't there", () => {

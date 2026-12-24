@@ -126,6 +126,19 @@ describe("AppJob", () => {
 		expect(() => job.start()).toThrow("has ended");
 	});
 
+	it("tells nothing more once it has ended, since it can't hide the secrets any more", () => {
+		const { job, run } = startJob({ userAgent: "hidden-1" });
+		job.setEnd(END as unknown as End);
+		const count = events.length;
+		run.logger.warn("Late: hidden-1");
+		run.onEvent({ ...PROBLEM, problem: "hidden-1" });
+		run.onEvent({ type: "phase", phase: "crawling" });
+		job.setFailure(new Error("hidden-1"));
+		expect(events).toHaveLength(count);
+		expect(job.getView()).toMatchObject({ status: "finished", phase: null, error: null, lastUrl: "" });
+		expect(JSON.stringify(job.getSaved())).not.toContain("hidden");
+	});
+
 	it("keeps the newest lines of a long log", () => {
 		const { job, run } = startJob();
 		for (let i = 0; i < 600; i++) run.logger.warn(`Line ${i}`);

@@ -31,7 +31,8 @@ export function getCheckResult(report: CheckReport, hideSecrets: HideSecrets): C
 		unread: cutList(unread, (record) => getResultUrl(record, hideSecrets(record.crawlError ?? ""))),
 		redirects: cutList(report.redirects, toResultUrl),
 		brokenAnchors: cutList(report.brokenAnchors, (anchor) => ({ ...anchor })),
-		invalidLinks: cutList(report.invalidLinks, (link) => ({ ...link })),
+		// The report itself keeps only the first ones, but counts all.
+		invalidLinks: { ...cutList(report.invalidLinks, (link) => ({ ...link })), total: report.summary.invalidLinks },
 	};
 }
 
@@ -53,6 +54,7 @@ export function getMirrorResult({ manifest, isOldCopyKept }: MirrorOutcome, hide
 		pages: cutList(pages, ({ url, title, relPath, size }) => ({ url, title, relPath, size })),
 		errors: cutList(manifest.errors, (error) => ({ ...error, error: hideSecrets(error.error) })),
 		skipped: cutList(manifest.skipped, (skipped) => ({ ...skipped })),
+		hasMoreSkipped: manifest.hasMoreSkipped,
 	};
 }
 

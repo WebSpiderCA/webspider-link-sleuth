@@ -2,7 +2,7 @@ import type { JobMode, OutputChoice, OutputPlace } from "../types/app";
 import type { Stats } from "node:fs";
 
 import { randomBytes } from "node:crypto";
-import { lstatSync, mkdirSync, readdirSync, realpathSync, statSync } from "node:fs";
+import { closeSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import { getErrorMessage } from "./errors";
@@ -26,8 +26,14 @@ const PLACE_ID_BYTES = 8;
 /** The most folders that a user can pick in one session. The oldest one is forgotten then. */
 const MAX_PICKED_PLACES = 20;
 const MAX_NAME_LENGTH = 100;
+/** Linux counts a name's bytes: a hundred Chinese characters are too many. */
+const MAX_NAME_BYTES = 255;
 /** The most tries to find an automatic name that isn't taken. */
 const MAX_NAME_TRIES = 1000;
+
+/** How a check's `report.json` starts. A user's own file of that name doesn't. */
+const REPORT_START_PATTERN = /^\{\s*"tool": "webspider",\s*"version": "[^"]*",\s*"mode": "check",/;
+const REPORT_START_BYTES = 200;
 
 const OUTPUT_FIELD = "output";
 const NAME_FIELD = "output.name";
@@ -181,6 +187,7 @@ export function getFolderKey(folder: string, platform: NodeJS.Platform = process
 function checkFolderName(name: string): void {
 	const isGood =
 		name.length <= MAX_NAME_LENGTH &&
+		Buffer.byteLength(name) <= MAX_NAME_BYTES &&
 		!name.startsWith(".") &&
 		!name.startsWith(" ") &&
 		// It would be read as a part of an address.
@@ -207,10 +214,45 @@ function checkContent(folder: string, mode: JobMode): void {
 	}
 	if (mode === "mirror") return;
 	// A report's files have ordinary names, such as "sitemap.xml": they could take the place of the user's own.
-	const names = readdirSync(folder).filter((name) => !SYSTEM_NAMES.has(name.toLowerCase()));
-	const isOwn = names.includes(REPORT_FILE_NAMES.json) && !names.includes(MANIFEST_NAME);
-	if (names.length > 0 && !isOwn) {
-		throw new AppError("bad-folder", "This folder has other files in it. Choose an empty or new one.", OUTPUT_FIELD);
+	if (isEmptyFolder(folder) || isCheckFolder(folder)) return;
+	throw new AppError("bad-folder", "This folder has other files in it. Choose an empty or new one.", OUTPUT_FIELD);
+}
+
+/** Check whether a folder has nothing in it but what a system puts there by itself. */
+function isEmptyFolder(folder: string): boolean {
+	try {
+		return readdirSync(folder).every((name) => SYSTEM_NAMES.has(name.toLowerCase()));
+	} catch (err) {
+		throw makeFolderError(err);
+	}
+}
+
+/**
+ * Check whether a folder is an earlier check's: a check has written its report there, so the files that the next one
+ * replaces are a report's too. What else the user has put there stays as it is.
+ * @param folder The folder
+ * @return True when it is, and not also a mirror's
+ */
+function isCheckFolder(folder: string): boolean {
+	// Asked by name, so that the disk decides whether "Mirror.json" is the same file.
+	if (readStats(join(folder, MANIFEST_NAME)) !== null) return false;
+	const path = join(folder, REPORT_FILE_NAMES.json);
+	if (!readStats(path)?.isFile()) return false;
+	try {
+		return REPORT_START_PATTERN.test(readStart(path, REPORT_START_BYTES));
+	} catch (err) {
+		throw makeFolderError(err);
+	}
+}
+
+/** Read the first bytes of a file. The whole report can be larger than a text may be. */
+function readStart(path: string, maxBytes: number): string {
+	const file = openSync(path, "r");
+	try {
+		const bytes = Buffer.alloc(maxBytes);
+		return bytes.toString("utf8", 0, readSync(file, bytes, 0, maxBytes, 0));
+	} finally {
+		closeSync(file);
 	}
 }
 
@@ -220,6 +262,11 @@ function readStats(path: string): Stats | null {
 		return lstatSync(path);
 	} catch (err) {
 		if (getErrorCode(err) === "ENOENT") return null;
-		throw new AppError("bad-folder", `This folder can't be used: ${getErrorMessage(err)}.`, OUTPUT_FIELD);
+		throw makeFolderError(err);
 	}
+}
+
+/** Say why the folder that a request wants can't be looked at. */
+function makeFolderError(err: unknown): AppError {
+	return new AppError("bad-folder", `This folder can't be used: ${getErrorMessage(err)}.`, OUTPUT_FIELD);
 }

@@ -128,6 +128,25 @@ describe("JobManager", () => {
 		expect(manager.getDetail(id)).toMatchObject({ job: { links: LINKS }, seq: hub.getSeq() });
 	});
 
+	it("leaves a job as it ended when its result can't be shown, also after a restart, and goes on", async () => {
+		sites.addSite.mockImplementation(() => {
+			throw new Error("No room.");
+		});
+		try {
+			for (const name of ["a", "b", "c"]) add(name);
+			work.getRuns()[0].end();
+			await waitFor("a finished", "b running", "c running");
+			expect(manager.getViews().at(-1)).toMatchObject({ error: null, hasResult: true, links: null });
+			expect(LOGGER.error).toHaveBeenCalledWith(expect.stringContaining("can't be shown: No room."));
+			await manager.close();
+			const next = makeManager();
+			await next.load();
+			expect(next.getViews()).toHaveLength(3);
+		} finally {
+			sites.addSite.mockImplementation(() => LINKS);
+		}
+	});
+
 	it("removes a job that has ended, and only from the list", async () => {
 		const id = add("a");
 		expect(() => manager.removeJob(id)).toThrow("Cancel it first");
