@@ -9,6 +9,7 @@ import { _electron } from "playwright-core";
 
 import { PROJECT_ROOT } from "../../scripts/bundles";
 import { findElectron } from "../../scripts/electronProgram";
+import { waitWithTimeout } from "../../src/lib/cancel";
 
 /** What the page keeps the session's secret under. */
 export const SECRET_NAME = "webspider-secret";
@@ -140,20 +141,34 @@ export function getElectronArgs(home: string): string[] {
  * Start the built app, and wait until its page is connected. Its messages aren't shown but remembered, and nothing is opened
  * outside it.
  * @param home The user's home folder
- * @return A promise that resolves to the app, which the test must end
+ * @return A promise that resolves to the app, which the test must end. It rejects, with nothing left running, when the app
+ * doesn't start
  */
 export async function startDesktopApp(home: string): Promise<DesktopApp> {
+	// Not with the program's path: Playwright then doesn't hold the app back until it listens, and now and then waits forever.
 	const app = await _electron.launch({
-		executablePath: findElectron() ?? "",
 		// A computer without a camera would refuse it for that reason alone.
 		args: ["--use-fake-device-for-media-stream", ...getElectronArgs(home)],
 		env: getHomeEnv(home),
 		chromiumSandbox: true,
 	});
+	const child = app.process();
 	const output: string[] = [];
-	for (const stream of [app.process().stdout, app.process().stderr]) {
+	for (const stream of [child.stdout, child.stderr]) {
 		stream?.setEncoding("utf8").on("data", (text: string) => output.push(text));
 	}
+	try {
+		// Playwright waits without an end for a program that shows a message box of its own.
+		const page = await waitWithTimeout(connectApp(app), WAIT.timeout, "The app's page isn't there.");
+		return new DesktopApp(app, page, output);
+	} catch (err) {
+		child.kill("SIGKILL");
+		throw new Error(`The app didn't start: ${String(err)}\n${output.join("")}`, { cause: err });
+	}
+}
+
+/** Replace what would show something outside the window, and wait until the page has the session's secret. */
+async function connectApp(app: ElectronApplication): Promise<Page> {
 	await app.evaluate(({ dialog, shell }) => {
 		const state = globalThis as unknown as { seen: SeenByUser; answer: number | null };
 		state.seen = { messages: [], opened: [] };
@@ -177,5 +192,5 @@ export async function startDesktopApp(home: string): Promise<DesktopApp> {
 	await vi.waitFor(async () => {
 		if (!(await page.evaluate((name) => sessionStorage.getItem(name), SECRET_NAME))) throw new Error("Not connected.");
 	}, WAIT);
-	return new DesktopApp(app, page, output);
+	return page;
 }

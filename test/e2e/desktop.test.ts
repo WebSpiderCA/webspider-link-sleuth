@@ -159,8 +159,8 @@ describe.skipIf(skipReason !== null)(
 			expect(secret).toHaveLength(43);
 			await app.closeWindow();
 			expect(await app.waitForEnd()).toBe(0);
-			// Nobody was asked: no job was running.
-			expect(app.getOutput()).not.toMatch(/#start|ERROR/);
+			// Chromium has "ERROR" lines of its own on Linux. Nobody was asked: no job was running.
+			expect(app.getOutput()).not.toMatch(/#start|^ERROR/m);
 			// Chromium writes a page's storage in UTF-16.
 			const forms = [Buffer.from(secret), Buffer.from(secret, "utf16le")];
 			const leaks = listFiles(home).filter((path) => forms.some((form) => readFileSync(path).includes(form)));
@@ -276,13 +276,26 @@ describe.skipIf(skipReason !== null)(
 		it("comes to the front when it is started a second time, and stays the only one", async () => {
 			const app = await start();
 			const window = await app.getApp().browserWindow(app.getPage());
-			await window.evaluate((win) => win.minimize());
-			await vi.waitFor(async () => expect(await window.evaluate((win) => win.isMinimized())).toBe(true), WAIT);
+			await window.evaluate((win) => {
+				const focus = win.focus.bind(win);
+				Object.assign(win, { focusCount: 0 });
+				win.focus = () => {
+					(win as unknown as { focusCount: number }).focusCount++;
+					focus();
+				};
+				win.minimize();
+			});
+			const isMinimized = (): Promise<boolean> => window.evaluate((win) => win.isMinimized());
+			// The virtual screen on Linux has no window manager, which is what minimizes a window there.
+			if (process.platform !== "linux") await vi.waitFor(async () => expect(await isMinimized()).toBe(true), WAIT);
 
 			const { exitCode, stderr } = await runElectron();
 			expect(exitCode).toBe(0);
 			expect(stderr).toContain("The app is open already.");
-			await vi.waitFor(async () => expect(await window.evaluate((win) => win.isMinimized())).toBe(false), WAIT);
+			await vi.waitFor(async () => {
+				expect(await window.evaluate((win) => (win as unknown as { focusCount: number }).focusCount)).toBe(1);
+			}, WAIT);
+			expect(await isMinimized()).toBe(false);
 			expect(app.getApp().windows()).toHaveLength(1);
 		});
 

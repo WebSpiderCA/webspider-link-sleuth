@@ -26,6 +26,9 @@ const PAGE_DIR = join(import.meta.dirname, "app");
 const LARGE_ICON = join(PAGE_DIR, "assets/icon-512.png");
 const WINDOW_ICON = process.platform === "win32" ? join(PAGE_DIR, "assets/icon.ico") : LARGE_ICON;
 
+/** Electron crashed in 5 of 600 tries on Windows when it had to end in the moment it had started, and in none after this. */
+const EXIT_DELAY_MS = 300;
+
 const consoleLogger = createLogger({ verbose: false, quiet: false });
 /** The window shows how the jobs go. */
 const logger: Logger = { ...consoleLogger, info: consoleLogger.debug };
@@ -42,7 +45,7 @@ function failApp(message: string): void {
 	hasFailed = true;
 	dialog.showErrorBox(APP_NAME, message);
 	// Not "quit": that asks, and waits. The browsers of jobs end with the program.
-	app.exit(EXIT_CODES.failed);
+	setTimeout(() => app.exit(EXIT_CODES.failed), EXIT_DELAY_MS);
 }
 
 /** Handle an error that nothing else did. What still runs can't be trusted. */
@@ -129,33 +132,42 @@ async function startApp(endSignal: AbortSignal): Promise<void> {
 }
 
 /**
- * Notice when whatever started the app wants it to end: `npm run gui` (`scripts/gui.ts`), or the system. That can come
- * before there is anything to end.
- * @return What is aborted then
+ * Let whatever started the app end it: `npm run gui` (`scripts/gui.ts`), over Node's message channel.
+ * @param endRequest Gets aborted then. That can come before there is anything to end
  */
-function listenForEnd(): AbortSignal {
-	const controller = new AbortController();
+function listenToStarter(endRequest: AbortController): void {
+	// Only there when a Node program started this one. Losing it means that the terminal was closed.
+	process.on("message", () => endRequest.abort());
+	process.on("disconnect", () => endRequest.abort());
+}
+
+/**
+ * Let the system end the app, such as when the user signs out on Linux. Electron has to be ready: it sets handlers of its
+ * own while it starts, which would ask the user.
+ * @param endRequest Gets aborted then
+ */
+function listenToSystem(endRequest: AbortController): void {
 	const signals = new CancelSignals({
-		onCancel: () => controller.abort(),
+		onCancel: () => endRequest.abort(),
 		onStopNow: () => app.exit(EXIT_CODES.cancelled),
 	});
 	signals.listen();
-	// Only there when a Node program started this one. Losing it means that the terminal was closed.
-	process.on("message", () => controller.abort());
-	process.on("disconnect", () => controller.abort());
-	return controller.signal;
 }
 
 process.on("uncaughtException", handleFatalError);
 ignoreLostOutput();
-const endSignal = listenForEnd();
+const endRequest = new AbortController();
+listenToStarter(endRequest);
 app.enableSandbox();
 if (process.platform === "win32") app.setAppUserModelId(APP_ID);
 if (app.requestSingleInstanceLock()) {
 	// Not with "await" here: Electron isn't ready before this file has run to its end.
 	app
 		.whenReady()
-		.then(() => startApp(endSignal))
+		.then(() => {
+			listenToSystem(endRequest);
+			return startApp(endRequest.signal);
+		})
 		.catch((err: unknown) => {
 			const message = getErrorMessage(err);
 			logger.error(`ERROR: ${message}`);

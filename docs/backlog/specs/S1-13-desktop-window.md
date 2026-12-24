@@ -39,19 +39,19 @@ messages from the page: it uses the server's API, as in a browser.
 | What is kept | Nothing: its session is in memory, so the secret in `sessionStorage` never reaches the disk |
 | Spelling | Off: Electron would download word lists from the internet |
 
-The page's own Content-Security-Policy (S1-11) keeps it from asking other servers, so the window doesn't filter requests
-once more.
+The page's own Content-Security-Policy (S1-11) keeps it from asking other servers, so the window doesn't filter
+requests once more.
 
 ### Opening a folder
 
-The API takes a job's id, never a path. The window uses the server's own `openFolder` (`systemOpener.ts`), not Electron's
-`shell.openPath` as S1-11's spec suggests: on macOS that one starts a folder named `something.app` as a program. S1-11's
-checks that it is a folder, and names the file manager as the program that opens it.
+The API takes a job's id, never a path. The window uses the server's own `openFolder` (`systemOpener.ts`), not
+Electron's `shell.openPath` as S1-11's spec suggests: on macOS that one starts a folder named `something.app` as a
+program. S1-11's checks that it is a folder, and names the file manager as the program that opens it.
 
 ### Ending
 
-`AppEnding` holds `before-quit` and the window's `close` until `stop()` is done. Either would do while there is a window:
-quitting closes it.
+`AppEnding` holds `before-quit` and the window's `close` until `stop()` is done. Either would do while there is a
+window: quitting closes it.
 
 - **A job that runs or waits:** asks first. "Keep running" is what Enter and Esc choose.
 - **While jobs stop,** the window stays, with the page showing them stop. Closing it again changes nothing. It takes at
@@ -62,25 +62,26 @@ quitting closes it.
 
 ### The window
 
-- **Size and place:** Electron's `windowStatePersistence`. It is marked experimental, so an end-to-end test covers it. It
-  moves a window that would be off the screen back.
+- **Size and place:** Electron's `windowStatePersistence`. It is marked experimental, so an end-to-end test covers it.
+  It moves a window that would be off the screen back.
 - **One copy at a time:** Electron's lock, by the folder of its settings. A second start brings the first to the front.
 - **It appears when the page is loaded,** in the page's own background colour, light or dark.
-- **When something fails:** the server or the page doesn't start: a message that says why, exit code 3. The page crashes
-  later: a message with "Open it again", since the jobs go on. The address with the start code is in Electron's own error
-  text, so only its code is shown.
+- **When something fails:** the server or the page doesn't start: a message that says why, exit code 3. The page
+  crashes later: a message with "Open it again", since the jobs go on. The address with the start code is in Electron's
+  own error text, so only its code is shown.
 - **Zoom:** Ctrl and `+`, `=`, `-`, `0`, the number pad included. Reload: Ctrl+R, F5.
 
 ## The icon
 
-`assets/icon.ico` has 16, 24, 32, 48, 64, 128 and 256 pixels, each the same picture as `icon-<size>.png`. They came with
-the logo, before this part, rendered in a browser from the SVG files. No script for them: they change only with the logo.
-Windows gets the `.ico`; Linux and the macOS dock get the PNG of 512 pixels.
+`assets/icon.ico` has 16, 24, 32, 48, 64, 128 and 256 pixels, each the very file `icon-<size>.png`. They came with the
+logo, before this part; how they were rendered isn't recorded, and any program that turns an SVG into a PNG does it. No
+script for them: they change only with the logo. Windows gets the `.ico`; Linux and the macOS dock get the PNG of 512
+pixels.
 
 ## Electron's program
 
-`npm ci` doesn't download it (S1-02). `npm run gui` does the first time, about 160 MB, and says so. Without a network it
-says that, and how to go on. Electron's own installer checks the download against the checksums in its package.
+`npm ci` doesn't download it (S1-02). `npm run gui` does the first time, about 160 MB, and says so. Without a network
+it says that, and how to go on. Electron's own installer checks the download against the checksums in its package.
 
 The icon is easy to tell at 16 and 32 pixels, on light and dark: there, the web between the brackets becomes a dot.
 
@@ -95,8 +96,8 @@ The icon is easy to tell at 16 and 32 pixels, on light and dark: there, the web 
 ## Known limits
 
 - **macOS wasn't tried,** and CI doesn't run there.
-- **The computer shutting down or the user signing out on Windows** ends the app without waiting for its jobs, as it ends
-  `webspider gui`. A mirror's finished copy stays as it was.
+- **The computer shutting down or the user signing out on Windows** ends the app without waiting for its jobs, as it
+  ends `webspider gui`. A mirror's finished copy stays as it was.
 - **The size and place** come from an experimental part of Electron. If it goes, the window opens at its first size.
 - **A window that was put mostly off the screen** comes back with only a part of it on the screen, enough to drag it.
 - The zoom isn't remembered, since nothing of the session is kept.
@@ -110,6 +111,16 @@ nothing opens outside it. CI downloads Electron in a cached step and gives Linux
 
 Each of 18 defences was switched off once. Two had no test that failed: the session in memory (the test looked for the
 secret in the wrong encoding; it finds it now), and `before-quit`, which the window's `close` covers, as above.
+
+**Learned from running them:**
+
+- Start Electron in Playwright without `executablePath`: only then does Playwright hold the app back until it listens. With
+  it, 2 of 80 starts waited forever.
+- Electron on Windows sometimes crashes (5 of 600) when it ends in the moment it has started, so `failApp` waits 0.3
+  seconds. A message box takes the user longer than that anyway.
+- On Linux, Electron sets its own handlers for `SIGTERM` and the like while it starts. Ours must come after that.
+- Electron isn't ready before `main.ts` has run to its end, so an `await` for it at the top would wait forever.
+- `check.test.ts` "keeps to the site's crawl delay" fails now and then on GitHub, on other branches too (S1-07).
 
 ## Defects in the prototype
 
