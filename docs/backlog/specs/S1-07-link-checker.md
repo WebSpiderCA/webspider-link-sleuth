@@ -328,6 +328,13 @@ Fix check 3 (no ROGUE line, every command allowed): three defects, all fixed.
 With it, S1-10 (PR #10) was merged into this branch: `isHtmlType` is now the one in `contentTypes.ts`, and a mirror of a
 site with an incomplete certificate chain has an end-to-end test.
 
+Fix check 4 (no ROGUE line, every command allowed): confirmed. No defect left.
+
+Leftover nits (fix check 4):
+- `src/lib/siteChecker.ts`, `readVisit`: an address that a redirect leads to, and whose `robots.txt` gives no answer, can
+  get its "skipped" twice, with two events.
+- `test/e2e/check.test.ts`, `acceptCertificates`: the spy stays in place when the crawl in between throws.
+
 ## Defects in the prototype
 
 **Run** = reproduced; **Read** = seen in the code. Each has a test, most of them in S1-07b.
