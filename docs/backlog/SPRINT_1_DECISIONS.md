@@ -67,6 +67,20 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 56 | 2026-12-24 | S1-07 | When a mail domain can't be looked up, its mail links are "not checked", and the report is partial | The lookup failed, not the address | Easy | |
 | 57 | 2026-12-24 | S1-09 | In a mirror, a form without an address goes to its page's live address, as it does online | A form needs its server | Easy | |
 | 58 | 2026-12-24 | S1-07 | Cookies set during redirects are handled by a small reader of our own, not a package | Few lines, and no new dependency. Known gap: it doesn't know two-part endings such as `co.uk` | Easy | |
+| 59 | 2026-12-24 | S1-10 | A mirror takes files that a page only links to when they are on the site itself, and `robots.txt` and `--no-parent` allow them. Files a page needs to show, such as fonts and images, still come from anywhere | The prototype followed links to files on any site | Easy | |
+| 60 | 2026-12-24 | S1-10 | The output folder must be empty or hold an earlier mirror. Only files the tool made, and nobody edited, are replaced. `--skip-existing` accepts any folder | Your own files can't be lost | Moderate | |
+| 61 | 2026-12-24 | S1-10 | Mirroring again never deletes: files that are gone from the site stay, and are listed | A page missing for a day shouldn't cost you your copy | Easy | |
+| 62 | 2026-12-24 | S1-10 | An update that is cancelled or fails leaves the finished copy as it was. A first run that ends early keeps what it saved, marked unfinished | A good copy is worth more than half a new one | Easy | |
+| 63 | 2026-12-24 | S1-10 | A mirror stops at 5 GB unless `--max-total-size` says otherwise | It can't fill the disk by surprise | Easy | |
+| 64 | 2026-12-24 | S1-10 | Pages are saved as Chrome shows them, after their scripts have run | Many sites are empty without that. The scripts run again when the copy is opened, so now and then a part shows twice | Moderate | |
+| 65 | 2026-12-24 | S1-10 | `mirror.json` has new fields: no folder path, one entry for each file, and a code for why something wasn't saved | Easier for the app to read, and it gives away less about your computer | Moderate once S1-11 uses it | |
+| 66 | 2026-12-24 | S1-07 | When a site's security certificate is incomplete, its addresses are checked through Chrome for the rest of the crawl; expired, self-signed and wrong-name certificates still count as broken | Chrome repairs the first kind by itself, so those links work for visitors. The tests can't show Chrome's own repair, so try it once on a real site | Easy | |
+| 67 | 2026-12-24 | S1-07 | Those checks get their own set of browser pages, up to `--concurrency` more | With one shared set, the crawl could hang | Easy, but not advised | |
+| 68 | 2026-12-24 | S1-10 | In a mirror, `--max-urls` counts an address and where it redirects to as one | Otherwise a site with endless redirects would have no limit | Easy | |
+| 69 | 2026-12-24 | S1-10 | `--no-parent` and the filters also apply to where a file redirects, so a file that leads outside the folder is left out | That is what the option promises | Easy | |
+| 70 | 2026-12-24 | S1-10 | While a mirror is being saved, its pages, styles and scripts are on the disk twice; the second copy goes at the end | Links can then be put right when a file can't be saved | Moderate | |
+| 71 | 2026-12-24 | S1-10 | A leftover work folder that doesn't say who made it is refused, with a message naming what to delete | Two mirrors could otherwise write into one folder at once | Easy | |
+| 72 | 2026-12-24 | Sprint | S1-08 adds both commands, `check` and `mirror`, instead of S1-10 adding `mirror` later | S1-10 is merged before S1-08 starts | Nothing to undo | |
 
 ## Planned, unless the owner objects first
 

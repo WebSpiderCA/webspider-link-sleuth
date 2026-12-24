@@ -30,6 +30,8 @@ export type FixtureAnswer = {
 	bodyDelayMs?: number;
 	/** What HEAD gets instead, such as 405 for a server that refuses it. */
 	headStatus?: number;
+	/** Don't tell how long the body is. */
+	hasNoLength?: boolean;
 	/** Answer a `Range` request with that part of the body. */
 	hasRanges?: boolean;
 	/** Close the connection: "before" the answer, or in the "middle" of the body. */
@@ -198,7 +200,7 @@ export class FixtureSite {
 			}
 		}
 		// 204 (no content) and 304 (not modified) have no body, so no length either.
-		if (status !== 204 && status !== 304) headers["content-length"] = String(body.length);
+		if (status !== 204 && status !== 304 && !answer.hasNoLength) headers["content-length"] = String(body.length);
 		response.writeHead(status, { ...headers, ...answer.headers });
 
 		if (isHead || (answer.drop === undefined && answer.bodyDelayMs === undefined)) {

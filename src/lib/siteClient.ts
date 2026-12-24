@@ -58,6 +58,8 @@ type SiteRequest<T> = {
 	isRetried?: boolean;
 	/** Reads what is needed of the last answer's body. Without it, no body is downloaded. */
 	read?: (answer: HttpAnswer) => Promise<T>;
+	/** Says whether a redirect may be followed. Otherwise it is the last answer. Without this, all are followed. */
+	canFollow?: (target: URL) => Promise<boolean>;
 };
 
 /** What came of a request, redirects included. */
@@ -150,6 +152,9 @@ export class SiteClient {
 			if (redirects.length === MAX_REDIRECTS) {
 				const error = `More than ${MAX_REDIRECTS} redirects`;
 				return { ...place, status, headers, contentType, error, failure: "unreachable", content: null };
+			}
+			if (request.canFollow && !(await request.canFollow(target))) {
+				return { ...place, status, headers, contentType, error: null, failure: null, content: null };
 			}
 			redirects.push({ url: place.finalUrl, status });
 			cookies.push(...parseSetCookies(headers["set-cookie"] ?? "", current));

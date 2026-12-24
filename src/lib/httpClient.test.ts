@@ -74,6 +74,25 @@ describe("HttpClient", () => {
 		expect(await get("/", readText)).toBe("Hello");
 	});
 
+	it("leaves the compression as it is when asked", async () => {
+		const body = gzipSync("Hello");
+		site.add("/", { body, type: "text/plain", headers: { "content-encoding": "gzip" } });
+
+		expect(await get("/", ({ openBody }) => readBytes(openBody(true), 1000, TIMEOUT_MS))).toEqual(body);
+	});
+
+	it("gives a broken compression as an error, also to someone who reads late", async () => {
+		const body = gzipSync("Hello").subarray(0, -9);
+		site.add("/", { body, type: "text/plain", headers: { "content-encoding": "gzip" } });
+
+		const reading = get("/", async ({ openBody }) => {
+			const opened = openBody();
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			return readBytes(opened, 1000, TIMEOUT_MS);
+		});
+		await expect(reading).rejects.toMatchObject({ code: "Z_BUF_ERROR" });
+	});
+
 	it("doesn't download a body that nobody reads", async () => {
 		let sentBytes = 0;
 		const server = createServer((socket) => {
