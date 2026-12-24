@@ -43,7 +43,7 @@ afterEach(async () => {
 /** Let the site answer something at an address, and download it. */
 function download(answer: FixtureAnswer, path = "/file", isPageWanted = false): Promise<Download> {
 	site.add(path, answer);
-	return downloader.download(new URL(site.getUrl(path)), isPageWanted);
+	return downloader.download(new URL(site.getUrl(path)), { isPageWanted });
 }
 
 /** Get the bytes of a download that must have worked. */
@@ -72,7 +72,7 @@ describe("FileDownloader", () => {
 	it("asks once more when the connection drops halfway, and then saves nothing", async () => {
 		let count = 0;
 		site.add("/twice", () => ({ type: "video/mp4", body: VIDEO, drop: ++count === 1 ? "middle" : undefined }));
-		const result = await downloader.download(new URL(site.getUrl("/twice")), false);
+		const result = await downloader.download(new URL(site.getUrl("/twice")));
 		expect((await readSaved(result)).equals(VIDEO)).toBe(true);
 
 		expect(await download({ type: "video/mp4", body: VIDEO, drop: "middle" })).toMatchObject({
@@ -80,6 +80,8 @@ describe("FileDownloader", () => {
 			answer: { status: null },
 		});
 		expect(site.getRequests("/file")).toHaveLength(2);
+		await downloader.download(new URL(site.getUrl("/file")), { isRetried: false });
+		expect(site.getRequests("/file")).toHaveLength(3);
 		// Only the first one's file.
 		expect(await readdir(folder)).toHaveLength(1);
 	});
@@ -135,7 +137,7 @@ describe("FileDownloader", () => {
 	it("follows redirects", async () => {
 		site.add("/moved.pdf", { redirectTo: "/file" });
 		site.add("/file", { type: "application/pdf", body: "%PDF" });
-		const result = await downloader.download(new URL(site.getUrl("/moved.pdf")), false);
+		const result = await downloader.download(new URL(site.getUrl("/moved.pdf")));
 		expect(result.answer).toMatchObject({
 			finalUrl: site.getUrl("/file"),
 			redirects: [{ url: site.getUrl("/moved.pdf"), status: 302 }],

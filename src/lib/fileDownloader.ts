@@ -33,6 +33,13 @@ export type Download = { answer: Answer } & (
 	| { type: "failed" | "blocked"; error: string }
 );
 
+type DownloadOptions = {
+	/** Whether to leave a page alone, so that it can be opened instead. */
+	isPageWanted?: boolean;
+	/** Whether to ask once more when the connection breaks. It does, unless this is false. */
+	isRetried?: boolean;
+};
+
 /**
  * FileDownloader gets files from the site with requests of its own, each whole or not at all. It never asks for a piece
  * of one, as Chrome does for video.
@@ -54,13 +61,14 @@ export class FileDownloader {
 	/**
 	 * Download a file.
 	 * @param url Its address
-	 * @param isPageWanted Whether to leave a page alone, so that it can be opened instead
+	 * @param options How to ask
 	 * @return A promise that resolves to what came of it. It rejects when the crawl is cancelled, the browser is gone, or
 	 * the file can't be written
 	 */
-	public async download(url: URL, isPageWanted: boolean): Promise<Download> {
+	public async download(url: URL, options: DownloadOptions = {}): Promise<Download> {
+		const { isPageWanted = false, isRetried } = options;
 		const read = (answer: HttpAnswer): Promise<BodyResult | null> => this.readAnswer(url, answer, isPageWanted);
-		const { content, ...answer } = await this.client.request(url, { method: "GET", read });
+		const { content, ...answer } = await this.client.request(url, { method: "GET", isRetried, read });
 		const { status, error } = judgeAnswer(answer);
 		if (error !== null) return { answer, type: status === "blocked" ? "blocked" : "failed", error };
 		if (!content) return { answer, type: "failed", error: `HTTP ${answer.status}, without a file` };
