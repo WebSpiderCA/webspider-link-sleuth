@@ -175,7 +175,7 @@ function getFragment(url: URL): string {
  * @param text The text to decode
  * @return The decoded text
  */
-function decodePercent(text: string): string {
+export function decodePercent(text: string): string {
 	if (!text.includes("%")) return text;
 	const encoded = new TextEncoder().encode(text);
 	const decoded: number[] = [];

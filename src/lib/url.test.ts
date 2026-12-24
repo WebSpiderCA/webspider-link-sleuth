@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
 	decodeFragment,
+	decodePercent,
 	getSafeHref,
 	getUrlExtension,
 	getUrlKey,
@@ -216,5 +217,15 @@ describe("getSafeHref", () => {
 		for (const raw of ["javascript:alert(1)", " JaVa\nScript:alert(1)", "data:text/html,x", "vbscript:x", "/a", ""]) {
 			expect(getSafeHref(raw), raw).toBeNull();
 		}
+	});
+});
+
+describe("decodePercent", () => {
+	it("decodes UTF-8, and leaves what isn't an escape", () => {
+		expect(decodePercent("caf%C3%A9%2F100%")).toBe("café/100%");
+	});
+
+	it("never throws: wrong bytes become U+FFFD", () => {
+		expect(decodePercent("%E9a%")).toBe("\ufffda%");
 	});
 });
