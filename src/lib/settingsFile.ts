@@ -13,8 +13,8 @@ const ERROR_TEXTS: Readonly<Record<string, string>> = {
 	EPERM: "You may not read it",
 };
 
-/** A header or cookie itself, instead of a file with it. "C:\\" isn't the start of one. */
-const SETTING_PATTERN = /^[^\\/]*(?:=|:(?![\\/]))/;
+/** What a header or cookie has, and few files have in their names. The ":" of a drive, as in "C:\\", doesn't count. */
+const SETTING_PATTERN = /=|:(?![\\/])/;
 
 /**
  * Read a file with one setting a line, such as headers. Windows PowerShell writes UTF-16, which is read too.

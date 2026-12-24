@@ -124,14 +124,17 @@ describe("getRunCfg", () => {
 	});
 
 	it("refuses an address where a path belongs, and doesn't repeat its login", () => {
-		const addresses = ["ann:s3cret@example.com", "a:s3/cr et@example.com", "//ann:s3cret@h", "https://ann:s3cret@h/"];
+		const addresses = [
+			...["ann:s3cret@example.com", "a:s3/cr et@example.com", "//ann:s3cret@h", "https://ann:s3cret@h/"],
+			...["./ann:s3cret@h", "out/ann:s3cret@h", "C:\\out\\ann:s3cret@h", "C:/out/https://ann:s3cret@h"],
+		];
 		for (const name of ["output", "profile", "browser", "header-file", "cookie-file", "url-file"]) {
 			for (const address of addresses) {
 				const message = new RegExp(`^--${name} needs a value: <.+>\\. What it got looks like an address\\.$`);
 				expect(() => getConfig("check", URL, `--${name}`, address), address).toThrow(message);
 			}
 		}
-		for (const path of ["C:\\me@home\\out", "C:/me@home/out", "../me@home", "a@b"]) {
+		for (const path of ["C:\\me@home\\out", "C:/me@home/out", "../me@home", "a@b", "./a:b", "me@home/a:b"]) {
 			expect(() => getConfig("check", URL, "--output", path), path).not.toThrow();
 		}
 	});

@@ -27,8 +27,8 @@ const PATH_FLAGS: ReadonlySet<string> = new Set([
 	"cookie-file",
 	"url-file",
 ]);
-/** An address with its scheme, or a login without one ("name:password@"). "C:\\" isn't the start of either. */
-const ADDRESS_PATTERN = /^(?:[a-z][a-z\d+.-]+:\/\/|[\\/]*[^\\/:]+:(?![\\/]).*@)/i;
+/** An address with its scheme, or a login without one ("name:password@") in any folder. "C:\\" isn't the start of one. */
+const ADDRESS_PATTERN = /^[a-z][a-z\d+.-]+:\/\/|(?:^|[\\/])[^\\/:]+:(?![\\/]).*@/i;
 
 /** What the settings depend on besides the command line. Tests replace it. */
 type RunSurroundings = {

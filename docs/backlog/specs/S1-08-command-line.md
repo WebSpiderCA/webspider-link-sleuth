@@ -152,7 +152,7 @@ works for it as it is.
   to the wrong option.
 - Options that take a path (`--output`, `--profile`, `--browser` and the three files) refuse an address, with or without
   its scheme. The messages about files that follow, and a folder with that name, would show its login. A folder
-  whose name has the form `name:text@` can therefore not be used.
+  whose path has a part of the form `name:text@` can therefore not be used.
 
 ### Ending
 
@@ -230,3 +230,6 @@ agents and some build servers do, ignore Ctrl+C and pass that on to what they st
 | | Ours: "1 broken anchors" | Fixed wherever a count is printed: summaries, progress, messages, the HTML report |
 
 Beside 2: `--header-file`, `--cookie-file` and `--url-file` no longer repeat a name that looks like a header or cookie.
+
+**Fix check 1:** 2 was fixed for a value that starts with the login only. Now also for `./name:password@` and any other
+folder before it, and the same for headers and cookies.
