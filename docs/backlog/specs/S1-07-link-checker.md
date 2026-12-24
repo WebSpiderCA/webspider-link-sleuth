@@ -264,6 +264,9 @@ Leftover nits (fix check 1):
 - `src/lib/redirectCookies.ts`, `updateCookies`: cookies are kept by name only, so one that is deleted takes along
   another of the same name that has a different path or domain.
 
+Fix check 2 (no ROGUE line, every command allowed): confirmed. No defect left. The second half was put on top of the
+result by its recipe: types and all tests pass, and nothing in it has to change.
+
 ## Defects in the prototype
 
 **Run** = reproduced; **Read** = seen in the code. Each has a test, most of them in S1-07b.
