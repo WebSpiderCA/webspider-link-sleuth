@@ -7,23 +7,13 @@ import type { SiteAccess } from "./siteAccess";
 import type { SiteDelay } from "./siteDelay";
 import type { Page } from "playwright-core";
 
+import { getBrowserErrorText, isDroppedConnection, waitIfClosing } from "./browserErrors";
 import { sleep } from "./cancel";
-import { getErrorMessage } from "./errors";
 import { formatDuration } from "./format";
 import { LostPageError, loadPage } from "./pageLoader";
 
 /** The site asks for fewer requests. */
 const HTTP_TOO_MANY_REQUESTS = 429;
-/** How opening a page fails when the connection broke, which may not happen again. */
-const DROPPED_PATTERN =
-	/net::ERR_(?:CONNECTION_(?:RESET|CLOSED|ABORTED)|EMPTY_RESPONSE|NETWORK_CHANGED|NETWORK_IO_SUSPENDED|HTTP2_PROTOCOL_ERROR|QUIC_PROTOCOL_ERROR|INCOMPLETE_CHUNKED_ENCODING|CONTENT_LENGTH_MISMATCH)/;
-/** How it fails when the browser is being closed, which takes a moment: its pages go first. */
-const CLOSING_PATTERN = /net::ERR_ABORTED|has been closed|Target closed/;
-/** How long to wait then, in steps, until Playwright knows that the browser is gone. */
-const CLOSING_WAIT_MS = 100;
-const MAX_CLOSING_WAITS = 30;
-/** The address at the end of Playwright's message, which a report shows already. */
-const ERROR_ADDRESS_PATTERN = / at https?:\S+$/;
 /** The wait before a page is opened again. */
 const RETRY_WAIT_MS = 1000;
 
@@ -158,10 +148,10 @@ export class PageVisitor {
 		} catch (err) {
 			signal?.throwIfAborted();
 			await this.waitIfClosing(err);
-			const error = getErrorMessage(err).replace(ERROR_ADDRESS_PATTERN, "");
+			const error = getBrowserErrorText(err);
 			// Without the address here too: this message goes to the log.
 			if (!isBrowserRunning()) throw new Error(error, { cause: err });
-			if (canRetry && DROPPED_PATTERN.test(error)) return null;
+			if (canRetry && isDroppedConnection(error)) return null;
 			return { load: null, error, isLost: err instanceof LostPageError, durationMs: getDurationMs() };
 		}
 		const durationMs = getDurationMs();
@@ -171,17 +161,10 @@ export class PageVisitor {
 		return { load, content: await read(page, load), durationMs };
 	}
 
-	/**
-	 * Wait until a browser that is closing is gone, if that is how a page failed.
-	 * @param err How it failed
-	 * @return A promise that resolves when the browser is gone or doesn't seem to go, and rejects with the signal's reason
-	 * when the crawl is cancelled
-	 */
+	/** Wait until a browser that is closing is gone, if that is how a page failed. */
 	private async waitIfClosing(err: unknown): Promise<void> {
-		if (!CLOSING_PATTERN.test(String(err))) return;
-		for (let i = 0; i < MAX_CLOSING_WAITS && this.tools.isBrowserRunning(); i++) {
-			await this.sleep(CLOSING_WAIT_MS, this.options.signal);
-		}
+		const { isBrowserRunning } = this.tools;
+		await waitIfClosing(err, { isBrowserRunning, signal: this.options.signal, sleep: this.sleep });
 	}
 
 	/**

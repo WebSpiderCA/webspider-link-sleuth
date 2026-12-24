@@ -7,7 +7,7 @@ export type UrlStatus = "ok" | "redirect" | "broken" | "blocked" | "skipped" | "
 /** A page or a file of the site being checked, an address elsewhere, or a mail link. */
 export type UrlKind = "page" | "asset" | "external" | "mailto";
 
-/** How an address was checked: opened in a page, asked for directly, or as a mail address. */
+/** How an address was checked: opened and read as a page, only asked for, or as a mail address. */
 export type CheckMethod = "browser" | "request" | "mailto";
 
 /** Why an address was skipped: a rule in robots.txt, a robots.txt that can't be read, a filter, or `--no-external`. */

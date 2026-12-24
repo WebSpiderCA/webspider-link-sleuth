@@ -1,13 +1,14 @@
 import type { HttpLogin, RedirectHop } from "../types/browser";
 import type { Answer, RequestFailure } from "../types/crawl";
 import type { RobotsResponse } from "../types/robots";
-import type { HttpAnswer, HttpClient } from "./httpClient";
+import type { HttpAnswer, RequestClient } from "./httpClient";
 import type { RedirectCookie } from "./redirectCookies";
 import type { SiteAccess } from "./siteAccess";
 
 import { sleep } from "./cancel";
 import { getErrorMessage } from "./errors";
-import { getRequestFailure, readBytes } from "./httpClient";
+import { getRequestFailure, isChainIncomplete, readBytes } from "./httpClient";
+import { BrowserError } from "./pageClient";
 import { parseSetCookies, updateCookies } from "./redirectCookies";
 import { getUrlKey, parseHttpUrl } from "./url";
 
@@ -65,39 +66,55 @@ export type SiteAnswer<T> = Answer & {
 	content: T | null;
 	/** What kind of `error` there was, or null without one. */
 	failure: RequestFailure | null;
+	/** Whether the browser asked for the last address, always with GET, because Node can't check its certificate. */
+	isFromBrowser: boolean;
 };
 
 /** The outcome of one step: an answer, or the reason why there was none. */
-type Step<T> =
-	| { status: number; headers: Record<string, string>; target: URL | null; content: T | null; durationMs: number }
-	| { status: null; error: string; failure: RequestFailure; durationMs: number };
+type Step<T> = { durationMs: number; isFromBrowser: boolean } & (
+	| { status: number; headers: Record<string, string>; target: URL | null; content: T | null }
+	| { status: null; error: string; failure: RequestFailure }
+);
 
 /**
  * SiteClient makes the requests of a crawl that don't open a page. It makes them as the browser would, one redirect at a
- * time, and each when its site's turn has come.
+ * time, and each when its site's turn has come. Node makes them, because the browser would download every file whole. Only
+ * a site that Node refuses because its chain of certificates is incomplete is asked by the browser, which completes it.
  */
 export class SiteClient {
-	private httpClient: HttpClient;
+	private httpClient: RequestClient;
+	private pageClient: RequestClient;
 	private access: SiteAccess;
 	private identity: ClientIdentity;
 	private timeoutMs: number;
 	private signal: AbortSignal | undefined;
 	private sleep: typeof sleep;
+	/** The origins whose certificate Node can't check. Asking it again would only be one more request. */
+	private browserOrigins: Set<string>;
 
 	/**
 	 * Create the client for one crawl.
 	 * @param httpClient Makes the requests
+	 * @param pageClient Makes those that only the browser can make
 	 * @param access Says when
 	 * @param identity Who asks
 	 * @param options The time limit, what cancels the crawl, and the sleep to use
 	 */
-	public constructor(httpClient: HttpClient, access: SiteAccess, identity: ClientIdentity, options: SiteClientOptions) {
+	public constructor(
+		httpClient: RequestClient,
+		pageClient: RequestClient,
+		access: SiteAccess,
+		identity: ClientIdentity,
+		options: SiteClientOptions,
+	) {
 		this.httpClient = httpClient;
+		this.pageClient = pageClient;
 		this.access = access;
 		this.identity = identity;
 		this.timeoutMs = options.timeoutMs;
 		this.signal = options.signal;
 		this.sleep = options.sleep ?? sleep;
+		this.browserOrigins = new Set<string>();
 	}
 
 	/**
@@ -106,7 +123,7 @@ export class SiteClient {
 	 * @param url The address
 	 * @param request How to ask, and what to read of the answer
 	 * @return A promise that resolves to what came of it, also when there was no answer or it broke off. It rejects when
-	 * the crawl is cancelled, when the browser is gone, and when `read` fails for a reason of its own
+	 * the crawl is cancelled, when the browser is gone or fails, and when `read` fails for a reason of its own
 	 */
 	public async request<T = never>(url: URL, request: SiteRequest<T>): Promise<SiteAnswer<T>> {
 		const redirects: RedirectHop[] = [];
@@ -116,7 +133,8 @@ export class SiteClient {
 		for (;;) {
 			const step = await this.takeStep(current, request, cookies);
 			durationMs += step.durationMs;
-			const place = { finalUrl: getUrlKey(current), redirects, durationMs: Math.round(durationMs) };
+			const { isFromBrowser } = step;
+			const place = { finalUrl: getUrlKey(current), redirects, durationMs: Math.round(durationMs), isFromBrowser };
 			if (step.status === null) {
 				const { error, failure } = step;
 				return { ...place, status: null, headers: {}, contentType: "", error, failure, content: null };
@@ -144,8 +162,8 @@ export class SiteClient {
 		const url = new URL(address);
 		const timeoutMs = Math.min(ROBOTS_TIMEOUT_MS, this.timeoutMs);
 		const headers = await this.getHeaders(url, []);
-		return this.access.run(url, () =>
-			this.httpClient.request({ url, method: "GET", headers, timeoutMs, signal: this.signal }, async (answer) => {
+		return this.ask(url, (client) =>
+			client.request({ url, method: "GET", headers, timeoutMs, signal: this.signal }, async (answer) => {
 				const isRefused = answer.status === HTTP_TOO_MANY_REQUESTS;
 				return {
 					status: answer.status,
@@ -197,31 +215,53 @@ export class SiteClient {
 		cookies: readonly RedirectCookie[],
 	): Promise<Step<T>> {
 		const headers = await this.getHeaders(url, cookies);
-		return this.access.run(url, async () => {
-			const startedAt = performance.now();
-			const getDurationMs = (): number => performance.now() - startedAt;
-			let isReading = false;
+		let startedAt = performance.now();
+		const getDurationMs = (): number => performance.now() - startedAt;
+		let isReading = false;
+		let isFromBrowser = false;
+		const readStep = async (answer: HttpAnswer): Promise<Step<T>> => {
+			const durationMs = getDurationMs();
+			const { status, headers: answerHeaders } = answer;
+			const location = REDIRECT_STATUSES.has(status) ? findLocation(answer) : null;
+			if (location !== null && !URL.canParse(location, url)) throw new Error("It redirects to an invalid address");
+			// An address that isn't for the web, such as one that opens an app, can't be followed.
+			const target = location === null ? null : parseHttpUrl(location, url);
+			isReading = target === null;
+			const content = target || !read ? null : await read(answer);
+			return { status, headers: answerHeaders, target, content, durationMs, isFromBrowser };
+		};
+		try {
+			return await this.ask(url, (client) => {
+				startedAt = performance.now();
+				isFromBrowser = client === this.pageClient;
+				return client.request({ url, method, headers, timeoutMs, signal: this.signal }, readStep);
+			});
+		} catch (err) {
+			this.signal?.throwIfAborted();
+			if (err instanceof BrowserError) throw err;
+			const failure = getRequestFailure(err);
+			// The connection is fine, so it is the reader's own failure, such as a full disk.
+			if (isReading && failure === "unreachable") throw err;
+			return { status: null, error: getErrorMessage(err), failure, durationMs: getDurationMs(), isFromBrowser };
+		}
+	}
+
+	/**
+	 * Make a request when it is its turn: with Node, or with the browser when only that can check the site's certificate.
+	 * @param url The address
+	 * @param send Makes the request with the client it gets. It is called again when the first client can't do it
+	 * @return A promise that settles as the request does
+	 */
+	private async ask<T>(url: URL, send: (client: RequestClient) => Promise<T>): Promise<T> {
+		if (!this.browserOrigins.has(url.origin)) {
 			try {
-				const request = { url, method, headers, timeoutMs, signal: this.signal };
-				return await this.httpClient.request(request, async (answer): Promise<Step<T>> => {
-					const durationMs = getDurationMs();
-					const { status, headers: answerHeaders } = answer;
-					const location = REDIRECT_STATUSES.has(status) ? findLocation(answer) : null;
-					if (location !== null && !URL.canParse(location, url)) throw new Error("It redirects to an invalid address");
-					// An address that isn't for the web, such as one that opens an app, can't be followed.
-					const target = location === null ? null : parseHttpUrl(location, url);
-					isReading = target === null;
-					const content = target || !read ? null : await read(answer);
-					return { status, headers: answerHeaders, target, content, durationMs };
-				});
+				return await this.access.run(url, () => send(this.httpClient));
 			} catch (err) {
-				this.signal?.throwIfAborted();
-				const failure = getRequestFailure(err);
-				// The connection is fine, so it is the reader's own failure, such as a full disk.
-				if (isReading && failure === "unreachable") throw err;
-				return { status: null, error: getErrorMessage(err), failure, durationMs: getDurationMs() };
+				if (!isChainIncomplete(err)) throw err;
+				this.browserOrigins.add(url.origin);
 			}
-		});
+		}
+		return this.access.run(url, () => send(this.pageClient));
 	}
 
 	/**

@@ -38,20 +38,20 @@ export function waitOrCancel<T>(work: Promise<T>, signal?: AbortSignal): Promise
  * Wait for work that has no time limit of its own.
  * @param work The work to wait for. It may still finish later; its result is then dropped
  * @param ms The time limit, in milliseconds
- * @param message What the error says when the time is up
+ * @param error What to reject with when the time is up, or what that error says
  * @param signal Cancels the wait
- * @return A promise that settles as the work does, rejects with the message when the time is up first, and rejects with
+ * @return A promise that settles as the work does, rejects with that error when the time is up first, and rejects with
  * the signal's reason when cancelled first
  */
 export async function waitWithTimeout<T>(
 	work: Promise<T>,
 	ms: number,
-	message: string,
+	error: string | Error,
 	signal?: AbortSignal,
 ): Promise<T> {
 	const timer = new AbortController();
 	const timeout = sleep(ms, timer.signal).then((): never => {
-		throw new Error(message);
+		throw typeof error === "string" ? new Error(error) : error;
 	});
 	try {
 		return await waitOrCancel(Promise.race([work, timeout]), signal);

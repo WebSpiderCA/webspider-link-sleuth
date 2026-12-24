@@ -10,7 +10,8 @@ import { LinkChecker } from "./linkChecker";
 const URL_A = new URL("https://site.test/a");
 const LOGGER = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
 
-type FakeAnswer = Partial<SiteAnswer<never>> & { body?: string | Buffer };
+/** An answer, its body, and its type as the header has it. */
+type FakeAnswer = Partial<SiteAnswer<never>> & { body?: string | Buffer; fullType?: string };
 
 /** The checker of a test, and what it asked for. */
 type TestChecker = { checker: LinkChecker; request: Mock; getMethods: () => string[] };
@@ -19,7 +20,7 @@ type TestChecker = { checker: LinkChecker; request: Mock; getMethods: () => stri
 function makeChecker(head: FakeAnswer, get: FakeAnswer = {}): TestChecker {
 	const request = vi.fn<(url: URL, options: Parameters<SiteClient["request"]>[1]) => Promise<unknown>>(
 		async (_url, { method, read }) => {
-			const { body = "", ...changes } = method === "HEAD" ? head : get;
+			const { body = "", fullType, ...changes } = method === "HEAD" ? head : get;
 			const answer = {
 				status: 200,
 				headers: {},
@@ -27,10 +28,11 @@ function makeChecker(head: FakeAnswer, get: FakeAnswer = {}): TestChecker {
 				error: null,
 				failure: null,
 				content: null,
+				isFromBrowser: false,
 				...changes,
 			};
 			if (!read || answer.status === null) return answer;
-			const headers = { "content-type": answer.contentType };
+			const headers = { "content-type": fullType ?? answer.contentType };
 			const openBody = (): Readable => Readable.from([Buffer.from(body)]);
 			return { ...answer, content: await read({ status: answer.status, headers, openBody }) };
 		},
@@ -67,6 +69,7 @@ describe("LinkChecker", () => {
 		["the host isn't there", { status: null, failure: "unreachable", error: "No" }],
 		["there were too many requests", { status: 429 }],
 		["it is a test for people", { status: 403, headers: { "cf-mitigated": "challenge" } }],
+		["the browser had to ask, with GET", { status: 404, isFromBrowser: true }],
 		["there are too many redirects", { status: 302, failure: "unreachable", error: "More than 20 redirects" }],
 	])("doesn't ask again when %s", async (_name, head) => {
 		const { checker, getMethods } = makeChecker(head);
@@ -93,6 +96,17 @@ describe("LinkChecker", () => {
 		const { checker } = makeChecker({}, { ...answer, body: "url(a.png)" });
 
 		expect((await checker.check(URL_A, true)).content).toBe("");
+	});
+
+	it.each([
+		["its header", "text/css; charset=windows-1252", 'url("caf\xe9.png")'],
+		["its own label", "text/css", '@charset "iso-8859-1"; url("caf\xe9.png")'],
+		["UTF-8, without either", "text/css", 'url("caf\xc3\xa9.png")'],
+	])("reads a style sheet in the character set of %s", async (_name, fullType, bytes) => {
+		const body = Buffer.from(bytes, "latin1");
+		const { checker } = makeChecker({}, { contentType: "text/css", fullType, body });
+
+		expect((await checker.check(URL_A, true)).content).toContain('url("café.png")');
 	});
 
 	it("reads the start of a style sheet that is too long, and says so", async () => {

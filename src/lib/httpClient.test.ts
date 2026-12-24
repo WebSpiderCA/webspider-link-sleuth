@@ -2,13 +2,21 @@ import type { FixtureSite } from "../../test/fixtures/fixtureSite";
 import type { HttpAnswer } from "./httpClient";
 import type { AddressInfo, Server } from "node:net";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createServer } from "node:net";
 import { brotliCompressSync, deflateSync, gzipSync } from "node:zlib";
 
+import { makeTestAuthority } from "../../test/fixtures/certificates";
 import { startFixtureSite } from "../../test/fixtures/fixtureSite";
-import { getRequestFailure, HttpClient, readBytes } from "./httpClient";
+import { getRequestFailure, HttpClient, isChainIncomplete, readBytes, RequestError } from "./httpClient";
+
+/** The certificates that this computer trusts. */
+const trusted = vi.hoisted(() => ({ certs: [] as string[] }));
+vi.mock("node:tls", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	getCACertificates: () => trusted.certs,
+}));
 
 const TIMEOUT_MS = 5000;
 const LARGE_BYTES = 30_000_000;
@@ -163,6 +171,47 @@ describe("HttpClient", () => {
 		await expect(asking).rejects.toThrow("stopped");
 		await expect(client.request({ ...request, signal: controller.signal }, readText)).rejects.toThrow("stopped");
 		expect(site.getRequests()).toHaveLength(1);
+	});
+});
+
+describe("HttpClient with https", () => {
+	const authority = makeTestAuthority();
+	trusted.certs.push(authority.rootCert);
+
+	it.each([
+		["a good certificate", {}, 200, false],
+		["one whose issuer the site doesn't send", { issuer: "middle" as const }, "UNABLE_TO_VERIFY_LEAF_SIGNATURE", true],
+		["a self-signed one", { issuer: "site" as const }, "DEPTH_ZERO_SELF_SIGNED_CERT", false],
+		["one that has ended", { endDays: -1 }, "CERT_HAS_EXPIRED", false],
+		["one for another name", { host: "elsewhere.test" }, "ERR_TLS_CERT_ALTNAME_INVALID", false],
+		[
+			"one that has ended, whose issuer is missing",
+			{ issuer: "middle" as const, endDays: -1 },
+			"CERT_HAS_EXPIRED",
+			false,
+		],
+	])("tells what is wrong with %s", async (_name, options, expected, isIncomplete) => {
+		const secureSite = await startFixtureSite(authority.makeSite(options));
+		secureSite.add("/", "Home");
+		const request = { url: new URL(secureSite.getOtherSiteUrl("/")), method: "GET" as const, headers: {} };
+		const lax = new HttpClient({ ignoreHttpsErrors: true });
+		const ask = async (asker: HttpClient): Promise<unknown> =>
+			asker.request({ ...request, timeoutMs: TIMEOUT_MS }, async ({ status }) => status).catch((err: unknown) => err);
+		const outcome = await ask(client);
+		const laxOutcome = await ask(lax);
+		lax.close();
+		await secureSite.close();
+
+		if (expected === 200) expect(outcome).toBe(200);
+		else expect(outcome).toMatchObject({ code: expected });
+		expect(isChainIncomplete(outcome)).toBe(isIncomplete);
+		expect(laxOutcome).toBe(200);
+	});
+});
+
+describe("getRequestFailure", () => {
+	it("takes the word of an error that knows", () => {
+		expect(getRequestFailure(new RequestError("Late", "timeout"))).toBe("timeout");
 	});
 });
 

@@ -3,12 +3,14 @@ import type { HttpAnswer } from "./httpClient";
 import type { SiteAnswer, SiteClient } from "./siteClient";
 
 import { findChallenge, judgeAnswer } from "./answerStatus";
+import { decodeText } from "./charset";
 import { formatBytes } from "./format";
 import { readBytes } from "./httpClient";
 import { getUrlKey } from "./url";
 
 /** The longest wait for an answer to HEAD. Servers that don't know it often say nothing at all. */
 const HEAD_TIMEOUT_MS = 10_000;
+/** The first status that is an error, and the one for too many requests. */
 const HTTP_ERROR_MIN = 400;
 const HTTP_TOO_MANY_REQUESTS = 429;
 
@@ -84,13 +86,14 @@ export class LinkChecker {
 	 * doesn't arrive whole
 	 */
 	private async readCssText(url: URL, { status, headers, openBody }: HttpAnswer): Promise<string> {
-		if (status >= HTTP_ERROR_MIN || HTML_TYPE_PATTERN.test(headers["content-type"] ?? "")) return "";
+		const contentType = headers["content-type"] ?? "";
+		if (status >= HTTP_ERROR_MIN || HTML_TYPE_PATTERN.test(contentType)) return "";
 		const bytes = await readBytes(openBody(), MAX_CSS_BYTES, this.timeoutMs);
 		if (bytes.length > MAX_CSS_BYTES) {
 			const limit = formatBytes(MAX_CSS_BYTES);
 			this.logger.warn(`Only the first ${limit} of a style sheet were read for links: ${getUrlKey(url)}`);
 		}
-		return new TextDecoder().decode(bytes);
+		return decodeText(bytes, { kind: "css", contentType }).text;
 	}
 }
 
@@ -101,6 +104,8 @@ export class LinkChecker {
  */
 function isFinal(answer: LinkAnswer): boolean {
 	if (answer.status === null) return answer.failure === "unreachable";
+	// The browser has asked with GET already.
+	if (answer.isFromBrowser) return true;
 	if (answer.status === HTTP_TOO_MANY_REQUESTS || answer.error !== null) return true;
 	// A site that shows a test for people gets no second request.
 	return answer.status < HTTP_ERROR_MIN || findChallenge(answer.headers) !== null;
