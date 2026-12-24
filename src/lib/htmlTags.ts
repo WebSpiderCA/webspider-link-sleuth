@@ -1,0 +1,131 @@
+import type { DefaultTreeAdapterMap, Token } from "parse5";
+
+import { Parser } from "parse5";
+
+/** An attribute of a tag. */
+export type HtmlAttribute = {
+	/** Its value, with character references decoded. */
+	value: string;
+	/** Where it starts: at its name. */
+	start: number;
+	/** Where the text after it starts. */
+	end: number;
+};
+
+/** A start tag. */
+export type HtmlTag = {
+	/** The name in lower case. */
+	name: string;
+	/** Whether it stands inside SVG or MathML. The `<svg>` tag itself doesn't. */
+	isForeign: boolean;
+	isInTemplate: boolean;
+	start: number;
+	/** Where the text after the tag starts. */
+	end: number;
+	/** The attributes by name, in lower case. When a name is there twice, browsers use the first. */
+	attributes: Map<string, HtmlAttribute>;
+	/** Where the next tag starts. Up to there is the text of a `<style>` or a `<noscript>`. */
+	textEnd: number;
+	/** That text with character references decoded. Only for a `<style>` in SVG: elsewhere there are none in it. */
+	text: string;
+};
+
+/**
+ * TagReader is `parse5`'s parser, which also keeps every start tag as it is read. The parser knows what is a tag and
+ * what is text; its tree isn't used, because it leaves out tags that Chrome keeps, such as an image in a `<select>`.
+ */
+class TagReader extends Parser<DefaultTreeAdapterMap> {
+	private tags: HtmlTag[];
+	/** The tag whose text is being read, until the next tag. */
+	private currentTag: HtmlTag | null;
+	/** How many `<template>`s are open. */
+	private templateDepth: number;
+
+	/**
+	 * Create a reader for one page.
+	 * @param isScriptingOn Whether a `<noscript>` is only text
+	 */
+	public constructor(isScriptingOn: boolean) {
+		super({ sourceCodeLocationInfo: true, scriptingEnabled: isScriptingOn });
+		this.tags = [];
+		this.currentTag = null;
+		this.templateDepth = 0;
+	}
+
+	/**
+	 * Read a whole page. Call it once.
+	 * @param html The page
+	 * @return Its start tags in order
+	 */
+	public readAll(html: string): HtmlTag[] {
+		this.tokenizer.write(html, true);
+		this.endText(html.length);
+		return this.tags;
+	}
+
+	/** Keep a start tag, before the parser changes the names in it. */
+	public override onStartTag(token: Token.TagToken): void {
+		const location = token.location!;
+		this.endText(location.startOffset);
+		const attributes = new Map<string, HtmlAttribute>();
+		for (const { name, value } of token.attrs) {
+			const place = location.attrs?.[name];
+			if (place) attributes.set(name, { value, start: place.startOffset, end: place.endOffset });
+		}
+		this.currentTag = {
+			name: token.tagName,
+			isForeign: this.currentNotInHTML,
+			isInTemplate: this.templateDepth > 0,
+			start: location.startOffset,
+			end: location.endOffset,
+			attributes,
+			textEnd: location.endOffset,
+			text: "",
+		};
+		this.tags.push(this.currentTag);
+		if (token.tagName === "template" && !this.currentNotInHTML) this.templateDepth++;
+		// Only in SVG and MathML does "/>" end the element, so that the text after it isn't its own.
+		if (token.selfClosing && this.currentNotInHTML) this.currentTag = null;
+		super.onStartTag(token);
+	}
+
+	/** End the text before an end tag. */
+	public override onEndTag(token: Token.TagToken): void {
+		this.endText(token.location!.startOffset);
+		if (token.tagName === "template" && !this.currentNotInHTML && this.templateDepth > 0) this.templateDepth--;
+		super.onEndTag(token);
+	}
+
+	/** Keep text. */
+	public override onCharacter(token: Token.CharacterToken): void {
+		this.addText(token);
+		super.onCharacter(token);
+	}
+
+	/** Keep white space, which the parser gets apart from other text. */
+	public override onWhitespaceCharacter(token: Token.CharacterToken): void {
+		this.addText(token);
+		super.onWhitespaceCharacter(token);
+	}
+
+	/** Add text to a `<style>` in SVG. */
+	private addText({ chars }: Token.CharacterToken): void {
+		if (this.currentTag?.name === "style" && this.currentTag.isForeign) this.currentTag.text += chars;
+	}
+
+	/** Note where the current tag's text ends. */
+	private endText(end: number): void {
+		if (this.currentTag) this.currentTag.textEnd = end;
+		this.currentTag = null;
+	}
+}
+
+/**
+ * Find the start tags in HTML. What looks like a tag in a comment, a script or a `<textarea>` is text.
+ * @param html The page, without a byte order mark
+ * @param isScriptingOn Whether to read it as a browser that runs scripts: a `<noscript>` is then only text
+ * @return The tags in order, with their places in the text
+ */
+export function readTags(html: string, isScriptingOn = true): HtmlTag[] {
+	return new TagReader(isScriptingOn).readAll(html);
+}
