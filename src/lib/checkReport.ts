@@ -12,7 +12,7 @@ import type {
 } from "../types/report";
 
 import { VERSION } from "./appInfo";
-import { shortenText, toSingleLine } from "./format";
+import { formatQuantity, shortenText, toSingleLine } from "./format";
 import { redactText, redactValue } from "./redact";
 import { isSitemapUrl } from "./sitemap";
 import { isRecord } from "./typeGuards";
@@ -130,7 +130,8 @@ export function getPartialReasons(report: CheckReport): string[] {
 		);
 	}
 	if (summary.truncated) {
-		reasons.push(`The check reached its limit of ${options.maxUrls} addresses (--max-urls), so others were left out.`);
+		const limit = formatQuantity(options.maxUrls, "address", "addresses");
+		reasons.push(`The check reached its limit of ${limit} (--max-urls), so others were left out.`);
 	}
 	return reasons;
 }

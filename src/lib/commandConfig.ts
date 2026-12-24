@@ -18,6 +18,18 @@ const AUTO_BROWSER = "auto";
 /** What messages call the start addresses, which have no option of their own. */
 const ADDRESSES_LABEL = "Start addresses";
 
+/** The options that name a file, a folder or a program. */
+const PATH_FLAGS: ReadonlySet<string> = new Set([
+	"output",
+	"profile",
+	"browser",
+	"header-file",
+	"cookie-file",
+	"url-file",
+]);
+/** An address with its scheme, or a login without one ("name:password@"). "C:\\" isn't the start of either. */
+const ADDRESS_PATTERN = /^(?:[a-z][a-z\d+.-]+:\/\/|[\\/]*[^\\/:]+:(?![\\/]).*@)/i;
+
 /** What the settings depend on besides the command line. Tests replace it. */
 type RunSurroundings = {
 	/** The folder the command was given in. */
@@ -37,25 +49,41 @@ export function getRunCfg(
 	{ command, flags, addresses }: Extract<CommandLine, { kind: "run" }>,
 	surroundings: RunSurroundings = { cwd: process.cwd(), now: new Date(), getBrowser },
 ): RunConfig {
+	checkPathFlags(command, flags);
 	const startUrls = [...addresses, ...readFiles(flags, "url-file")];
 	if (startUrls.length === 0) {
 		throw new Error(`Which site? Give its address, as in "webspider ${command} https://example.com/".`);
 	}
 	const raw = { ...getRawOptions(command, flags), startUrls };
-	try {
-		// First without the places: a wrong option shouldn't wait for a browser to be found.
-		const noPlaces: RunPlaces = { outputDir: "", browser: { name: "", path: "" } };
-		const parseOptions = command === "check" ? parseCheckOptions : parseMirrorOptions;
-		parseOptions(raw, noPlaces);
-	} catch (err) {
-		throw err instanceof OptionError ? new Error(`${getLabel(command, flags, err)} ${err.getProblem()}`) : err;
-	}
+	const parseOptions = <T>(parse: (raw: RawOptions, places: RunPlaces) => T, places: RunPlaces): T => {
+		try {
+			return parse(raw, places);
+		} catch (err) {
+			throw err instanceof OptionError ? new Error(`${getLabel(command, flags, err)} ${err.getProblem()}`) : err;
+		}
+	};
+	// First without the places: a wrong option shouldn't wait for a browser to be found.
+	const noPlaces: RunPlaces = { outputDir: "", browser: { name: "", path: "" } };
+	parseOptions<unknown>(command === "check" ? parseCheckOptions : parseMirrorOptions, noPlaces);
 
 	const places = getPlaces(command, flags, startUrls[0], surroundings);
 	const output = { isJson: flags.has("json"), isQuiet: flags.has("quiet"), isVerbose: flags.has("verbose") };
 	return command === "check"
-		? { output, command, options: parseCheckOptions(raw, places), failOnBroken: flags.has("fail-on-broken") }
-		: { output, command, options: parseMirrorOptions(raw, places) };
+		? { output, command, options: parseOptions(parseCheckOptions, places), failOnBroken: flags.has("fail-on-broken") }
+		: { output, command, options: parseOptions(parseMirrorOptions, places) };
+}
+
+/**
+ * Check that no option that needs a path got an address. Messages about files, and the names of the folders we make,
+ * would repeat the login in it.
+ * @param command The command
+ * @param flags The options. It throws at the first one that has an address
+ */
+function checkPathFlags(command: CommandName, flags: FlagValues): void {
+	for (const { name, value } of getCommandFlags(command)) {
+		if (!PATH_FLAGS.has(name) || !flags.get(name)?.some((path) => ADDRESS_PATTERN.test(path.trim()))) continue;
+		throw new Error(`--${name} needs a value: ${value}. What it got looks like an address.`);
+	}
 }
 
 /** Get the values of the options that are settings of a check or a mirror, by the setting's name. */
@@ -99,7 +127,7 @@ function readFiles(flags: FlagValues, name: string): string[] {
  */
 function getLabel(command: CommandName, flags: FlagValues, error: OptionError): string {
 	const flag = getCommandFlags(command).find(({ option }) => option === error.getOption());
-	if (!flag) return ADDRESSES_LABEL;
+	if (!flag) return flags.has("url-file") ? `${ADDRESSES_LABEL} (also those in --url-file)` : ADDRESSES_LABEL;
 	const names = [flag.name, `${flag.name}-file`].filter((name) => flags.has(name));
 	return names.map((name) => `--${name}`).join(" or ");
 }

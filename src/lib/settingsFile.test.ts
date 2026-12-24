@@ -33,6 +33,15 @@ describe("readSettingsFile", () => {
 		expect(readSettingsFile(write("\ufeffa=é"))).toEqual(["a=é"]);
 	});
 
+	it("doesn't repeat a header or cookie that was given instead of a file", () => {
+		for (const setting of ["X-Thing: s3cret", "X-Thing:s3cret/a", "laravel=s3cret", "laravel=a/s3cret"]) {
+			expect(() => readSettingsFile(setting), setting).toThrow(
+				"can't use the file with that name. There is no such file.",
+			);
+		}
+		expect(() => readSettingsFile("C:/gone/a=b.txt")).toThrow('"C:/gone/a=b.txt"');
+	});
+
 	it("refuses a file that is missing, a folder, or empty", () => {
 		expect(() => readSettingsFile(join(folder, "gone.txt"))).toThrow(
 			/^can't use the file ".+"\. There is no such file\.$/,

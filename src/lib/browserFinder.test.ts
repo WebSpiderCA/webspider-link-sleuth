@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { findBrowsers, getBrowserPath } from "./browserFinder";
+import { findBrowsers, getBrowserPath, NoBrowserError } from "./browserFinder";
 
 const WINDOWS_CHROME = "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe";
 const WINDOWS_USER_CHROME = "C:\\Users\\me\\AppData\\Local\\Google\\Chrome\\Application\\chrome.exe";
@@ -114,5 +114,15 @@ describe("getBrowserPath", () => {
 
 	it("says so when no browser is installed", () => {
 		expect(() => getBrowserPath("auto", makeSearch("linux", []))).toThrow("No Chrome, Edge or Chromium found");
+	});
+
+	it("tells a computer without a browser from a wrong choice", () => {
+		const search = makeSearch("linux", []);
+
+		expect(() => getBrowserPath("auto", search)).toThrow(NoBrowserError);
+		for (const choice of ["chrome", "/opt/none"]) {
+			expect(() => getBrowserPath(choice, search)).not.toThrow(NoBrowserError);
+			expect(() => getBrowserPath(choice, search)).toThrow();
+		}
 	});
 });

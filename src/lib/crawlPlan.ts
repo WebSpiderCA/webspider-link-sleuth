@@ -12,6 +12,7 @@ import { judgeAnswer } from "./answerStatus";
 import { describeUrl } from "./checkReport";
 import { getAnswerResult, getRedirectResult, isHtmlAnswer, makeResult } from "./checkResults";
 import { isHtmlType } from "./contentTypes";
+import { formatQuantity } from "./format";
 import { getUrlKey, isAssetUrl } from "./url";
 
 /** The `tag` of an address another one leads to. */
@@ -144,7 +145,8 @@ export class CrawlPlan {
 		const entry = this.tools.records.add(key, place);
 		if (this.tools.records.getCount() > count) reporter.addFound();
 		if (!wasFull && this.tools.records.hasLeftOut()) {
-			logger.warn(`WARN: There are more than ${this.options.maxUrls} addresses (--max-urls). The rest is left out.`);
+			const limit = formatQuantity(this.options.maxUrls, "address", "addresses");
+			logger.warn(`WARN: There are more than ${limit} (--max-urls). The rest is left out.`);
 		}
 		return entry;
 	}

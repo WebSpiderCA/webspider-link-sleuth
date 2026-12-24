@@ -13,6 +13,9 @@ const ERROR_TEXTS: Readonly<Record<string, string>> = {
 	EPERM: "You may not read it",
 };
 
+/** A header or cookie itself, instead of a file with it. "C:\\" isn't the start of one. */
+const SETTING_PATTERN = /^[^\\/]*(?:=|:(?![\\/]))/;
+
 /**
  * Read a file with one setting a line, such as headers. Windows PowerShell writes UTF-16, which is read too.
  * @param path The file
@@ -24,12 +27,17 @@ export function readSettingsFile(path: string): string[] {
 		bytes = readFileSync(path);
 	} catch (err) {
 		const reason = ERROR_TEXTS[getErrorCode(err)] ?? "It can't be read";
-		throw new Error(`can't use the file "${path}". ${reason}.`, { cause: err });
+		throw new Error(`can't use ${describeFile(path)}. ${reason}.`, { cause: err });
 	}
 	const { text } = decodeText(bytes, { kind: "other", contentType: "" });
 	const lines = text.split(/\r\n?|\n/).map((line) => line.trim());
 	const settings = lines.filter((line) => line && !line.startsWith(NOTE_MARK));
 	// Going on would crawl the site as somebody who isn't signed in.
-	if (settings.length === 0) throw new Error(`can't use the file "${path}". There is nothing in it.`);
+	if (settings.length === 0) throw new Error(`can't use ${describeFile(path)}. There is nothing in it.`);
 	return settings;
+}
+
+/** Name a file in a message, unless its name may be a secret that was given to the wrong option. */
+function describeFile(path: string): string {
+	return SETTING_PATTERN.test(path) ? "the file with that name" : `the file "${path}"`;
 }

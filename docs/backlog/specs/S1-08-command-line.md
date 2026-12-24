@@ -100,8 +100,11 @@ Kept from the prototype with their meaning and defaults, unless the last column 
 | 0 | Done, whatever was found | 0 |
 | 1 | Done, and `--fail-on-broken` found something | 1 |
 | 2 | The command line is wrong. Nothing was started | 2 |
-| 3 | It failed: the browser didn't start or stopped halfway, a file couldn't be written, a mirror saved nothing at all, or an error nobody expected | 2, or 0 for the mirror |
+| 3 | It failed: there is no browser, it didn't start or stopped halfway, a file couldn't be written, a mirror saved nothing at all, or an error nobody expected | 2, or 0 for the mirror |
 | 130 | Cancelled, also when something broken was found by then | 130, without a result |
+
+A browser that is missing is wrong usage (2) only when `--browser` names it. With none installed, or a wrong
+`CHROME_PATH`, the computer is the problem, so that is 3.
 
 Failure gets its own code so that a build server can tell a mistyped option from a site that couldn't be checked. S1-06
 suggested 1 for a report file that can't be written; that would look like broken links.
@@ -132,8 +135,8 @@ works for it as it is.
 - **Results go to stdout, progress and problems to stderr.** So `webspider check … > result.txt` still shows progress.
 - **A wrong command line** gives one line on stderr, no help after it, exit code 2, and nothing is started or written.
 - **Progress** is one line that changes in a terminal: counts and time, never an address. In a pipe, on a build server
-  (`CI` is set) or in a "dumb" terminal, it is a plain line at each step and every 10 seconds. With `--quiet` or `--json`
-  there is none.
+  (`CI` is set) or in a "dumb" terminal, it is a plain line at each step and every 10 seconds, also
+  while nothing happens. With `--quiet` or `--json` there is none.
 - **No colours at all,** so `NO_COLOR` is respected without looking at it.
 - **Text from pages** reaches the terminal only through the logger, which makes it one line without control characters.
   `--json` escapes the few that JSON would leave.
@@ -147,6 +150,9 @@ works for it as it is.
 - A file that is missing or empty is refused: going on would check the site as somebody who isn't signed in.
 - No message repeats the value of a header or cookie, or what comes before an `@` in an address, also when it was given
   to the wrong option.
+- Options that take a path (`--output`, `--profile`, `--browser` and the three files) refuse an address, with or without
+  its scheme. The messages about files that follow, and a folder with that name, would show its login. A folder
+  whose name has the form `name:text@` can therefore not be used.
 
 ### Ending
 
@@ -204,6 +210,23 @@ agents and some build servers do, ignore Ctrl+C and pass that on to what they st
 
 ## Known limits
 
-- The live line was tested with a made-up terminal only, as the tests have no real one.
+- The automatic tests of the live line use a made-up terminal. It was tried by hand in a real Windows console, 50 and
+  120 columns wide: one line that is redrawn in place, with messages above it and nothing left of it at the end.
 - Closing the terminal window on Windows gives a program about ten seconds, too few to write a very large report.
 - The help is in English only, as everything else.
+
+## S1-08 review (PR #11)
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | A wrong `re:` pattern is repeated with the login in it, also in the `OptionError` | Fixed in `urlFilter.ts` |
+| 2 | `name:password@` given to an option that takes a path is repeated | Fixed: refused before anything is started. Not in `redactText`: it also cleans the texts of reports and the log, where `name:text@` is seldom a login |
+| 3 | In a pipe, no progress while one page is slow | Fixed: a clock, as in a terminal |
+| 4 | No browser on the computer ends with 2 | Fixed: 3 |
+| 5 | A test depends on a fixed two seconds | Fixed: the error waits for a file the test makes. The old one also passed for the wrong reason: `NODE_OPTIONS` had dropped its quotes |
+| 6 | `npm run dev … --json` has a line of the build before the JSON | Fixed: it goes to stderr. npm's own lines need `npm run dev --silent` |
+| | Nits: a bare `1024`; the label of an address from `--url-file`; the second reading of the settings; the text at Ctrl+C before the browser starts; line separators and direction marks in `--json` | Fixed |
+| | Nit: `parseArgs` without `default` and `multiple` | By design, and now said in the code: only its tokens are used, and the defaults are shared with the app |
+| | Ours: "1 broken anchors" | Fixed wherever a count is printed: summaries, progress, messages, the HTML report |
+
+Beside 2: `--header-file`, `--cookie-file` and `--url-file` no longer repeat a name that looks like a header or cookie.

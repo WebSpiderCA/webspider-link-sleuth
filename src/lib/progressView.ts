@@ -2,7 +2,7 @@ import type { CommandName } from "../types/commandLine";
 import type { CrawlEvent, CrawlPhase, CrawlProgress } from "../types/crawl";
 import type { Logger } from "../types/logger";
 
-import { formatDuration } from "./format";
+import { formatDuration, formatQuantity } from "./format";
 
 /** How progress is shown: one line that changes, a new line now and then, or not at all. */
 export type ProgressMode = "live" | "plain" | "off";
@@ -53,7 +53,7 @@ export class ProgressView {
 	private startedMs: number;
 	private phase: CrawlPhase | null;
 	private progress: CrawlProgress | null;
-	private shownMs: number;
+	private phaseStartedMs: number;
 	private timer: NodeJS.Timeout | null;
 
 	/**
@@ -69,7 +69,7 @@ export class ProgressView {
 		this.startedMs = performance.now();
 		this.phase = null;
 		this.progress = null;
-		this.shownMs = 0;
+		this.phaseStartedMs = 0;
 		this.timer = null;
 	}
 
@@ -78,21 +78,19 @@ export class ProgressView {
 		if (this.mode === "off" || event.type === "result") return;
 		if (event.type === "progress") {
 			this.progress = event;
-			if (this.mode === "live") this.drawLine();
-			else if (performance.now() - this.shownMs >= PLAIN_INTERVAL_MS) this.writeLine();
+			this.drawLine();
 			return;
 		}
 		this.phase = event.phase;
+		this.phaseStartedMs = performance.now();
 		this.progress = null;
-		if (this.mode === "plain") {
-			this.writeLine();
-			return;
-		}
-		this.drawLine();
-		this.timer ??= setInterval(() => this.drawLine(), TICK_MS).unref();
+		this.showLine();
+		// The clock shows the line, not the events: while one page is slow, there are none.
+		if (this.timer) clearInterval(this.timer);
+		this.timer = setInterval(() => this.showLine(), this.mode === "live" ? TICK_MS : PLAIN_INTERVAL_MS).unref();
 	}
 
-	/** Remove the live line, for good. */
+	/** Remove the live line, and show nothing from now on. */
 	public close(): void {
 		if (this.timer) clearInterval(this.timer);
 		this.timer = null;
@@ -119,7 +117,13 @@ export class ProgressView {
 		};
 	}
 
-	/** Write the line anew in the same place. */
+	/** Show the line in the way of the mode. */
+	private showLine(): void {
+		if (this.mode === "live") this.drawLine();
+		else this.stream.write(`${this.getText()}\n`);
+	}
+
+	/** Write the live line anew in the same place. */
 	private drawLine(): void {
 		if (this.mode !== "live" || !this.phase) return;
 		// A line as wide as the terminal would go on in the next one, which can't be wiped.
@@ -132,21 +136,17 @@ export class ProgressView {
 		if (this.mode === "live" && this.phase) this.stream.write(CLEAR_LINE);
 	}
 
-	/** Write the line as one of its own. */
-	private writeLine(): void {
-		this.shownMs = performance.now();
-		this.stream.write(`${this.getText()}\n`);
-	}
-
 	/** Get what the line says, in ASCII: a file that Windows PowerShell writes garbles anything else. */
 	private getText(): string {
 		if (!this.phase) return "";
 		const text = PHASE_TEXTS[this.command][this.phase];
-		if (!this.progress) return `${text}...`;
+		const nowMs = performance.now();
+		const elapsed = formatElapsed(nowMs - this.startedMs);
+		if (!this.progress) return `${text}...${nowMs - this.phaseStartedMs < TICK_MS ? "" : ` ${elapsed}`}`;
 		const { found, finished, pagesRead, broken, blocked } = this.progress;
 		return (
-			`${text}: ${finished} of ${found} addresses, ${pagesRead} pages read, ${broken} broken, ${blocked} blocked, ` +
-			formatElapsed(performance.now() - this.startedMs)
+			`${text}: ${finished} of ${formatQuantity(found, "address", "addresses")}, ` +
+			`${formatQuantity(pagesRead, "page")} read, ${broken} broken, ${blocked} blocked, ${elapsed}`
 		);
 	}
 }

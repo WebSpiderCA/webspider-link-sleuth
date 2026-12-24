@@ -5,7 +5,7 @@ import type { FixtureSite } from "../fixtures/fixtureSite";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -24,8 +24,9 @@ const STUCK_BROWSER = {
 	NODE_OPTIONS: `--import=${new URL("../fixtures/stuckBrowser.ts", import.meta.url).href}`,
 };
 
-/** Makes the program fail in a place that nothing handles, two seconds after its start. */
-const LATE_ERROR = { NODE_OPTIONS: '--import=data:text/javascript,setTimeout(()=>{throw(Error("Late"))},2000)' };
+/** Makes the program fail in a place that nothing handles, once there is a file with this name in its folder. */
+const LATE_ERROR = { NODE_OPTIONS: `--import=${new URL("../fixtures/lateError.ts", import.meta.url).href}` };
+const LATE_ERROR_FILE = "throw-now";
 
 let folder: string;
 let site: FixtureSite;
@@ -64,7 +65,7 @@ async function expectNoBrowser(): Promise<void> {
 /** Check that the program said it was cancelled, and that no browser of it still runs. */
 async function expectCancelled({ exitCode, stderr }: ProgramResult): Promise<void> {
 	expect(exitCode).toBe(130);
-	expect(stderr).toContain("Stopping. What was found so far will be written.");
+	expect(stderr).toContain("Stopping. Anything found so far will be written.");
 	await expectNoBrowser();
 }
 
@@ -125,11 +126,12 @@ describe("Ctrl+C", () => {
 describe("an error that nothing handles", () => {
 	it("ends the program with 3, which isn't the code for broken links, and its browser too", async () => {
 		const program = await startRun("check", LATE_ERROR);
+		writeFileSync(join(folder, LATE_ERROR_FILE), "");
 		const { exitCode, stderr } = await program.result;
 
 		expect(exitCode).toBe(3);
 		expect(stderr).toContain("ERROR: Something went wrong that shouldn't.");
-		expect(stderr).toContain("Error: Late");
+		expect(stderr).toMatch(/^Error: Late$/m);
 		await expectNoBrowser();
 	});
 });

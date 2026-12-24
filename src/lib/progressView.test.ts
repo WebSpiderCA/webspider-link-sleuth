@@ -85,6 +85,32 @@ describe("ProgressView", () => {
 		]);
 	});
 
+	it("goes on writing lines while nothing happens, when it isn't a terminal", () => {
+		const view = makeView("plain");
+		view.showEvent({ type: "phase", phase: "starting" });
+		vi.advanceTimersByTime(9000);
+		view.showEvent({ type: "phase", phase: "crawling" });
+		vi.advanceTimersByTime(30_000);
+		view.close();
+		vi.advanceTimersByTime(30_000);
+
+		expect(written).toEqual([
+			"Starting the browser...\n",
+			"Checking...\n",
+			"Checking... 19s\n",
+			"Checking... 29s\n",
+			"Checking... 39s\n",
+		]);
+	});
+
+	it("says one and several properly", () => {
+		const view = makeView("live");
+		view.showEvent({ type: "phase", phase: "crawling" });
+		view.showEvent({ type: "progress", found: 1, finished: 1, broken: 0, blocked: 0, pagesRead: 1 });
+
+		expect(written.at(-1)).toBe(`${CLEAR}Checking: 1 of 1 address, 1 page read, 0 broken, 0 blocked, 0s`);
+	});
+
 	it("writes nothing when it is off, and never shows an address", () => {
 		makeView("off").showEvent({ type: "phase", phase: "crawling" });
 		makeView("live").showEvent({

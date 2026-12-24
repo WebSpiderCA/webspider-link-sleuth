@@ -76,8 +76,9 @@ describe("webspider check", () => {
 		expect(report.urls.map(({ url }) => url)).toContain(sample.getUrl("/img/imported.png"));
 		expect(exitCode).toBe(0);
 		expect(stdout).toContain(`Report:     ${join(cwd, "out", "report.html")}`);
-		// A pipe gets whole lines, and progress stays out of the result.
-		expect(stderr.split("\n")).toEqual(["Starting the browser...", "Checking...", "Writing the report...", ""]);
+		// A pipe gets whole lines, and progress stays out of the result. A slow computer adds some with the time.
+		const steps = stderr.split("\n").filter((line) => !/\d+s$/.test(line));
+		expect(steps).toEqual(["Starting the browser...", "Checking...", "Writing the report...", ""]);
 		expect(stdout + stderr).not.toMatch(CONTROL_PATTERN);
 
 		const page = await browser.context.newPage();
@@ -207,6 +208,16 @@ describe("the command line", () => {
 		expect(stderr).toMatch(/^ERROR: The browser ".+" didn't start: /m);
 	});
 
+	it("ends with 3 when the computer has no browser, which isn't wrong usage", async () => {
+		const cwd = makeRunFolder();
+		const env = { CHROME_PATH: join(cwd, "gone") };
+		const { exitCode, stderr } = await runProgram(["check", sample.getUrl("/"), "-o", "out"], cwd, env);
+
+		expect(exitCode).toBe(3);
+		expect(stderr).toMatch(/^ERROR: CHROME_PATH names a browser that isn't there: /);
+		expect(readdirSync(cwd)).toEqual([]);
+	});
+
 	it("shows its help and version", async () => {
 		const cwd = makeRunFolder();
 		const help = await runProgram(["--help"], cwd);
@@ -252,6 +263,10 @@ describe("the command line", () => {
 			["check", url, `--hedaer=X-Key: ${SECRET}`],
 			["check", url, `--quiet=${SECRET}`],
 			["check", `ann:${SECRET}@example.com`],
+			["check", url, "--exclude", `re:ann:${SECRET}@example.com/(`],
+			["check", url, "--browser", `ann:${SECRET}@example.com`],
+			["check", url, "--output", `ann:${SECRET}@example.com`],
+			["check", url, "--cookie-file", `laravel=${SECRET}`],
 			[url.replace("://", `://ann:${SECRET}@`)],
 		]) {
 			const { exitCode, stderr } = await runProgram(args, folder);

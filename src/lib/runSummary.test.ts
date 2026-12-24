@@ -58,6 +58,24 @@ describe("getCheckSummary", () => {
 		expect(json).toMatchObject({ mode: "check", output: FOLDER, files: FILES, summary: { broken: 1 } });
 	});
 
+	it("says one and several properly", () => {
+		const anchor = { from: "https://example.com/", text: "", to: "https://example.com/a", fragment: "x" };
+		const invalid = { from: "https://example.com/", text: "", raw: "http://[" };
+		const urls = [makeUrl("/a", { status: "redirect" })];
+		const one = summarizeCheck({ urls, brokenAnchors: [anchor], invalidLinks: [invalid], invalidLinkCount: 1 });
+		const two = summarizeCheck({
+			urls: [...urls, makeUrl("/b", { status: "redirect" })],
+			brokenAnchors: [anchor, { ...anchor, fragment: "y" }],
+			invalidLinks: [invalid],
+			invalidLinkCount: 2,
+		});
+
+		expect(one.lines).toContain("  Addresses:  1: 1 redirect");
+		expect(one.lines).toContain("  Also:       1 broken anchor, 1 invalid address");
+		expect(two.lines).toContain("  Addresses:  2: 2 redirects");
+		expect(two.lines).toContain("  Also:       2 broken anchors, 2 invalid addresses");
+	});
+
 	it("counts everything there is to repair as broken, and pages that couldn't be read", () => {
 		const link = { from: "https://example.com/", text: "" };
 		const broken: Partial<CheckFindings>[] = [
@@ -104,7 +122,7 @@ describe("getMirrorSummary", () => {
 		expect(lines).toEqual([
 			"Mirror done after 2.00s",
 			"  Start:      https://example.com/",
-			"  Saved:      1 pages, 2 files, 1.00 KB",
+			"  Saved:      1 page, 2 files, 1.00 KB",
 			`  Folder:     ${FOLDER}`,
 			`  Open:       ${join(FOLDER, "index.html")}`,
 			`  List:       ${join(FOLDER, "mirror.json")}`,
@@ -142,10 +160,10 @@ describe("getMirrorSummary", () => {
 
 describe("renderSummaryJson", () => {
 	it("escapes what could control a terminal, and stays the same JSON", () => {
-		const value = { text: "\x1b[2J\x9b\u202eé\x7f" };
+		const value = { text: "\x1b[2J\x9b\u202eé\x7f\u2028\u2029\u200e\u200f\u061c" };
 		const json = renderSummaryJson(value);
 
-		expect(json).toContain("\\u001b[2J\\u009b\\u202eé\\u007f");
+		expect(json).toContain("\\u001b[2J\\u009b\\u202eé\\u007f\\u2028\\u2029\\u200e\\u200f\\u061c");
 		expect(JSON.parse(json)).toEqual(value);
 	});
 });

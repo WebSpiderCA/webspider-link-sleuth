@@ -106,7 +106,14 @@ export function runReportScript(showTree: typeof showSiteTree): void {
 			create("li", "", createLink(address), text ? create("span", "muted", ` “${text}”`) : ""),
 		);
 		const missingCount = row.placeCount - places.length;
-		if (missingCount > 0) items.push(create("li", "muted", `and ${missingCount.toLocaleString("en")} more places`));
+		if (missingCount > 0)
+			items.push(
+				create(
+					"li",
+					"muted",
+					`and ${missingCount.toLocaleString("en")} more ${missingCount === 1 ? "place" : "places"}`,
+				),
+			);
 		if (!items.length) return "";
 		const cell = create("div", "", create("ul", "places", ...items.slice(0, PLACES_SHOWN)));
 		if (items.length > PLACES_SHOWN) {

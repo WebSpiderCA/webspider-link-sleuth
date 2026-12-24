@@ -4,6 +4,7 @@ import type { CrawlListener } from "./types/crawl";
 import type { Logger } from "./types/logger";
 
 import { VERSION } from "./lib/appInfo";
+import { NoBrowserError } from "./lib/browserFinder";
 import { CancelledError, CancelSignals } from "./lib/cancelSignals";
 import { CheckProcessor } from "./lib/checkProcessor";
 import { getRunCfg } from "./lib/commandConfig";
@@ -44,7 +45,7 @@ async function main(args: readonly string[]): Promise<number> {
 		config = getRunCfg(commandLine);
 	} catch (err) {
 		errorLogger.error(`ERROR: ${err instanceof Error ? err.message : String(err)}`);
-		return EXIT_CODES.wrongUsage;
+		return err instanceof NoBrowserError ? EXIT_CODES.failed : EXIT_CODES.wrongUsage;
 	}
 	return runCommand(config);
 }
@@ -67,7 +68,7 @@ async function runCommand(config: RunConfig): Promise<number> {
 	const logger = view.wrapLogger(createLogger({ verbose: isVerbose, quiet: hasNoMessages }));
 	const signals = new CancelSignals({
 		onCancel: () =>
-			logger.warn("Stopping. What was found so far will be written. To stop at once, press Ctrl+C again."),
+			logger.warn("Stopping. Anything found so far will be written. To stop at once, press Ctrl+C again."),
 		// The browser ends with the program: Playwright sees to that when it exits.
 		onStopNow: () => process.exit(EXIT_CODES.cancelled),
 	});

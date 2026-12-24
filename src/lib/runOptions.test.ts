@@ -127,7 +127,12 @@ describe("the settings of both", () => {
 	});
 
 	it("refuses a pattern that can't be used, and names the setting", () => {
-		expect(getProblem({ exclude: ["re:("] })).toMatch(/^exclude can't be used\. The filter pattern 're:\('/);
+		expect(getProblem({ exclude: ["re:("] })).toMatch(/^exclude can't be used\. The filter pattern "re:\("/);
+		for (const option of ["include", "exclude"]) {
+			for (const login of [`ann:${SECRET}@`, `https://ann:${SECRET}@`]) {
+				expect(getProblem({ [option]: [`re:${login}example.com/(`] }), login).not.toContain(SECRET);
+			}
+		}
 		expect(getProblem({ include: [" "] })).toMatch(/^include can't be used\. A filter pattern is empty/);
 	});
 

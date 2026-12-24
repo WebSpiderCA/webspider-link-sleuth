@@ -44,7 +44,10 @@ export function parseCmdArgs(args: readonly string[]): CommandLine {
 	return { kind: "run", command, flags: getFlagValues(command, options), addresses };
 }
 
-/** Get how `parseArgs` reads an option. */
+/**
+ * Get how `parseArgs` reads an option. It has no `default` or `multiple`: only the tokens are used, which have every
+ * value there was, and the defaults are those the app has too (`optionLimits.ts`).
+ */
 function getParseRule({ value, short }: Flag): ParseArgsOptionsConfig[string] {
 	const type = value === undefined ? "boolean" : "string";
 	return short === undefined ? { type } : { type, short };

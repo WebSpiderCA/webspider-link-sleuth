@@ -123,10 +123,37 @@ describe("getRunCfg", () => {
 		expect(options.cookies.map(({ name }) => name)).toEqual(["a", "b"]);
 	});
 
+	it("refuses an address where a path belongs, and doesn't repeat its login", () => {
+		const addresses = ["ann:s3cret@example.com", "a:s3/cr et@example.com", "//ann:s3cret@h", "https://ann:s3cret@h/"];
+		for (const name of ["output", "profile", "browser", "header-file", "cookie-file", "url-file"]) {
+			for (const address of addresses) {
+				const message = new RegExp(`^--${name} needs a value: <.+>\\. What it got looks like an address\\.$`);
+				expect(() => getConfig("check", URL, `--${name}`, address), address).toThrow(message);
+			}
+		}
+		for (const path of ["C:\\me@home\\out", "C:/me@home/out", "../me@home", "a@b"]) {
+			expect(() => getConfig("check", URL, "--output", path), path).not.toThrow();
+		}
+	});
+
+	it("doesn't repeat the login in a pattern that is wrong", () => {
+		for (const name of ["include", "exclude"]) {
+			for (const login of ["ann:s3cret@", "https://ann:s3cret@"]) {
+				const run = (): RunConfig => getConfig("check", URL, `--${name}`, `re:${login}example.com/(`);
+				expect(run).toThrow(/example\.com\/\(" isn't valid\. .+: Unterminated group\.$/);
+				expect(run).not.toThrow("s3cret");
+			}
+		}
+	});
+
 	it("names the option that is wrong", () => {
 		const cases: [args: string[], message: string][] = [
 			[["check"], 'Which site? Give its address, as in "webspider check https://example.com/".'],
 			[["check", "example.com"], "Start addresses must be whole web addresses"],
+			[
+				["check", "--url-file", write("addresses", "example.com")],
+				"Start addresses (also those in --url-file) must be whole web addresses",
+			],
 			[["check", URL, "--wait", "x"], '--wait must be a whole number of milliseconds from 0 to 3600000, not "x".'],
 			[["mirror", URL, "--max-size", "0"], '--max-size must be a size such as 500k, 100m or 2g, not "0".'],
 			[["check", URL, "--header", "x"], '--header must look like "Name: value".'],

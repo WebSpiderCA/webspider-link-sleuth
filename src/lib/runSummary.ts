@@ -7,16 +7,18 @@ import { dirname } from "node:path";
 
 import { getPartialReasons } from "./checkReport";
 import { EXIT_CODES } from "./exitCodes";
-import { formatBytes, formatDuration, toSingleLine } from "./format";
+import { formatBytes, formatDuration, formatQuantity, toSingleLine } from "./format";
 import { redactText } from "./redact";
 
 /** How wide the labels of a summary are. */
 const LABEL_WIDTH = 12;
-/** Characters that JSON may hold as they are, but that control a terminal or turn the text around. */
-const TERMINAL_CHARACTER_PATTERN = /[\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g;
+/** Characters that JSON may hold as they are, but that control a terminal, start a new line or turn the text around. */
+const TERMINAL_CHARACTER_PATTERN = /[\x7f-\x9f\u061c\u200e\u200f\u2028-\u202e\u2066-\u2069]/g;
 
 /** A line of a summary: what it is about, and what it says. Null leaves it out. */
 type SummaryRow = [label: string, text: string | null];
+/** A number and what it counts. The name for several is left out when it is the same, as in "2 broken". */
+type Count = readonly [count: number, name: string, plural?: string];
 
 /**
  * Say how a check ended.
@@ -37,7 +39,7 @@ export function getCheckSummary({ report, files }: CheckOutcome, failOnBroken: b
 						[summary.ok, "ok"],
 						[summary.broken, "broken"],
 						[summary.blocked, "blocked"],
-						[summary.redirect, "redirects"],
+						[summary.redirect, "redirect", "redirects"],
 						[summary.skipped, "skipped"],
 						[summary.unchecked, "not checked"],
 					]),
@@ -46,8 +48,8 @@ export function getCheckSummary({ report, files }: CheckOutcome, failOnBroken: b
 			[
 				"Also",
 				joinCounts([
-					[summary.brokenAnchors, "broken anchors"],
-					[summary.invalidLinks, "invalid addresses"],
+					[summary.brokenAnchors, "broken anchor", "broken anchors"],
+					[summary.invalidLinks, "invalid address", "invalid addresses"],
 				]) || null,
 			],
 			...getPartialReasons(report).map((reason): SummaryRow => ["Partial", reason]),
@@ -75,7 +77,10 @@ export function getMirrorSummary(outcome: MirrorOutcome): RunSummary {
 			["Start", describeStart(startUrls)],
 			[
 				"Saved",
-				isOldCopyKept ? null : `${summary.pages} pages, ${summary.assets} files, ${formatBytes(summary.bytes)}`,
+				isOldCopyKept
+					? null
+					: `${formatQuantity(summary.pages, "page")}, ${formatQuantity(summary.assets, "file")}, ` +
+						formatBytes(summary.bytes),
 			],
 			["Not saved", describeUnsaved(summary)],
 			...getMirrorNotes(outcome).map((note): SummaryRow => ["Note", note]),
@@ -130,7 +135,7 @@ function getMirrorNotes({ manifest, homePath, isOldCopyKept }: MirrorOutcome): s
 
 /** Say how many addresses weren't saved, or null when all were. */
 function describeUnsaved({ errors, blocked, skipped }: MirrorSummary): string | null {
-	const counts: [number, string][] = [
+	const counts: Count[] = [
 		[errors, "failed"],
 		[blocked, "blocked"],
 		[skipped, "skipped"],
@@ -151,10 +156,10 @@ function describeStart(startUrls: readonly string[]): string {
 }
 
 /** Write the counts that aren't 0, with commas between. */
-function joinCounts(counts: readonly (readonly [count: number, name: string])[]): string {
+function joinCounts(counts: readonly Count[]): string {
 	return counts
 		.filter(([count]) => count > 0)
-		.map(([count, name]) => `${count} ${name}`)
+		.map(([count, name, plural = name]) => formatQuantity(count, name, plural))
 		.join(", ");
 }
 
