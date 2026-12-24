@@ -1,10 +1,14 @@
 import type { FixtureSite } from "../../test/fixtures/fixtureSite";
+import type { RequestClient } from "./httpClient";
 import type { ClientIdentity } from "./siteClient";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Readable } from "node:stream";
+
 import { startFixtureSite } from "../../test/fixtures/fixtureSite";
-import { HttpClient, readBytes } from "./httpClient";
+import { HttpClient, readBytes, RequestError } from "./httpClient";
+import { BrowserError } from "./pageClient";
 import { RobotsChecker } from "./robotsChecker";
 import { SiteAccess } from "./siteAccess";
 import { SiteClient } from "./siteClient";
@@ -16,11 +20,14 @@ const LOGGER = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
 let site: FixtureSite;
 let httpClient: HttpClient;
 let waits: number[];
+/** Stands in for the browser. */
+let pageClient: RequestClient;
 
 beforeEach(async () => {
 	site = await startFixtureSite();
 	httpClient = new HttpClient();
 	waits = [];
+	pageClient = { request: () => Promise.reject(new Error("The browser isn't needed")) };
 	site.add("/ok", { body: "Fine", type: "Text/Plain; charset=utf-8" });
 });
 
@@ -46,7 +53,7 @@ function makeClient(identity: Partial<ClientIdentity> = {}, signal?: AbortSignal
 		getCookies: async () => [],
 		...identity,
 	};
-	return new SiteClient(httpClient, access, who, { timeoutMs: 1000, signal, sleep: wait });
+	return new SiteClient(httpClient, pageClient, access, who, { timeoutMs: 1000, signal, sleep: wait });
 }
 
 /** Get what each request to the site was, in a word or two. */
@@ -116,6 +123,20 @@ describe("SiteClient.request", () => {
 		});
 		expect(other).toMatchObject({ "user-agent": "Tester/1.0", "accept-language": "fr-CA" });
 		expect(Object.keys(other)).not.toEqual(expect.arrayContaining([expect.stringMatching(/cookie|auth|x-own/)]));
+	});
+
+	it("tells whether a redirect names a part of the page, wherever on the way", async () => {
+		site.add("/named", { redirectTo: "/plain#x" });
+		site.add("/plain", { redirectTo: "/ok" });
+		const ask = async (path: string): Promise<boolean> =>
+			(await makeClient().request(new URL(site.getUrl(path)), { method: "HEAD" })).hasFragment;
+
+		expect([await ask("/named"), await ask("/plain"), await ask("/plain#own"), await ask("/ok#own")]).toEqual([
+			true,
+			false,
+			false,
+			false,
+		]);
 	});
 
 	it("lists the redirects, and keeps the method", async () => {
@@ -229,6 +250,117 @@ describe("SiteClient.request", () => {
 		setTimeout(() => controller.abort(new Error("stopped")), 20);
 
 		await expect(asking).rejects.toThrow("stopped");
+	});
+});
+
+describe("a SiteClient whose site sends no certificate for its issuer", () => {
+	const URL_S = new URL("https://127.0.0.1/a");
+	/** What Node was asked for, and what the browser was. */
+	let asked: string[];
+	let nodeCode: string;
+
+	beforeEach(() => {
+		asked = [];
+		nodeCode = "UNABLE_TO_VERIFY_LEAF_SIGNATURE";
+		httpClient.close();
+		vi.spyOn(httpClient, "request").mockImplementation(async ({ url }) => {
+			asked.push(`node ${url.pathname}`);
+			throw Object.assign(new Error("No"), { code: nodeCode });
+		});
+	});
+
+	/** Let the browser give this answer. */
+	function answerInBrowser(status: number, headers: Record<string, string> = {}, body = ""): void {
+		pageClient = {
+			request: async ({ url }, read) => {
+				asked.push(`browser ${url.pathname}`);
+				return read({ status, headers, openBody: () => Readable.from([Buffer.from(body)]) });
+			},
+		};
+	}
+
+	it.each(["UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY", "UNABLE_TO_GET_ISSUER_CERT"])(
+		"asks the browser before it says that nothing works (%s)",
+		async (code) => {
+			nodeCode = code;
+			answerInBrowser(200, { "content-type": "image/png" });
+
+			expect(await makeClient().request(URL_S, { method: "HEAD" })).toMatchObject({
+				status: 200,
+				contentType: "image/png",
+				finalUrl: URL_S.href,
+				error: null,
+				isFromBrowser: true,
+			});
+			expect(asked).toEqual(["node /a", "browser /a"]);
+		},
+	);
+
+	it.each([
+		"CERT_HAS_EXPIRED",
+		"DEPTH_ZERO_SELF_SIGNED_CERT",
+		"SELF_SIGNED_CERT_IN_CHAIN",
+		"ERR_TLS_CERT_ALTNAME_INVALID",
+	])("doesn't ask the browser about a certificate that is wrong (%s)", async (code) => {
+		nodeCode = code;
+		answerInBrowser(200);
+
+		expect(await makeClient().request(URL_S, { method: "GET" })).toMatchObject({
+			status: null,
+			failure: "unreachable",
+			isFromBrowser: false,
+		});
+		expect(asked).toEqual(["node /a"]);
+	});
+
+	it("asks only the browser from then on, robots.txt included, but Node for other sites", async () => {
+		answerInBrowser(200, {}, "User-agent: *");
+		const client = makeClient();
+		const read = async ({ openBody }: Parameters<Parameters<typeof pageClient.request>[1]>[0]): Promise<string> =>
+			String(await readBytes(openBody(), 100, 1000));
+
+		expect(await client.request(URL_S, { method: "GET", read })).toMatchObject({ content: "User-agent: *" });
+		expect(String((await client.fetchRobots("https://127.0.0.1/robots.txt")).body)).toBe("User-agent: *");
+		await client.request(new URL("https://other.test/b"), { method: "GET" });
+		expect(asked).toEqual(["node /a", "browser /a", "browser /robots.txt", "node /b", "browser /b"]);
+	});
+
+	it("follows the browser's redirects itself", async () => {
+		pageClient = {
+			request: async ({ url }, read) => {
+				const isEnd = url.pathname === "/end";
+				const headers: Record<string, string> = isEnd ? {} : { location: "/end" };
+				return read({ status: isEnd ? 404 : 301, headers, openBody: () => Readable.from([]) });
+			},
+		};
+
+		expect(await makeClient().request(URL_S, { method: "GET" })).toMatchObject({
+			status: 404,
+			finalUrl: "https://127.0.0.1/end",
+			redirects: [{ url: URL_S.href, status: 301 }],
+		});
+	});
+
+	it("gives the browser's reason when that gets no answer either, and tries a broken connection again", async () => {
+		const request = vi.fn(() => Promise.reject(new RequestError("net::ERR_CERT_AUTHORITY_INVALID", "unreachable")));
+		pageClient = { request };
+		const client = makeClient();
+
+		expect(await client.request(URL_S, { method: "GET" })).toMatchObject({
+			status: null,
+			failure: "unreachable",
+			error: "net::ERR_CERT_AUTHORITY_INVALID",
+		});
+		expect(request).toHaveBeenCalledTimes(1);
+		request.mockImplementation(() => Promise.reject(new RequestError("net::ERR_EMPTY_RESPONSE", "dropped")));
+		expect(await client.request(URL_S, { method: "GET" })).toMatchObject({ failure: "dropped" });
+		expect(request).toHaveBeenCalledTimes(3);
+	});
+
+	it("rejects when the browser fails, instead of blaming the address", async () => {
+		pageClient = { request: () => Promise.reject(new BrowserError("Target closed")) };
+
+		await expect(makeClient().request(URL_S, { method: "GET" })).rejects.toThrow("Target closed");
 	});
 });
 

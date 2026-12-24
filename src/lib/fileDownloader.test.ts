@@ -30,7 +30,7 @@ beforeEach(async () => {
 	folder = await mkdtemp(join(tmpdir(), "webspider-download-"));
 	const access = new SiteAccess(new SiteDelay(0), LOGGER, () => true);
 	const identity = { userAgent: "Tester/1.0", lang: "en", getOwnHeaders: () => ({}), getCookies: async () => [] };
-	const client = new SiteClient(httpClient, access, identity, { timeoutMs: 2000, sleep: async () => {} });
+	const client = new SiteClient(httpClient, httpClient, access, identity, { timeoutMs: 2000, sleep: async () => {} });
 	downloader = new FileDownloader(client, new DownloadStore(folder, { maxFileBytes: 100_000, maxTotalBytes: 10 ** 6 }));
 });
 

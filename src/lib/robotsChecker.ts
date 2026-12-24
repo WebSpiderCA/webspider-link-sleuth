@@ -1,6 +1,8 @@
 import type { RobotsDecision, RobotsFetch, RobotsResponse, RobotsRules } from "../types/robots";
 
 import { sleep, waitOrCancel } from "./cancel";
+import { getErrorMessage } from "./errors";
+import { BrowserError } from "./pageClient";
 import { isPathAllowed, parseRobots } from "./robotsParser";
 
 /** Redirects to follow, the least RFC 9309 asks for (section 2.3.1.2). */
@@ -128,6 +130,8 @@ export class RobotsChecker {
 		if (!file) {
 			file = this.loadFile(origin);
 			this.files.set(origin, file);
+			// A failure that says nothing about the site isn't kept: the next page asks again.
+			file.catch(() => this.files.delete(origin));
 		}
 		return file;
 	}
@@ -149,7 +153,7 @@ export class RobotsChecker {
 	/**
 	 * Request an origin's file once, following redirects.
 	 * @param origin Such as `https://example.com`
-	 * @return A promise that resolves to the outcome, and rejects only when the crawl is cancelled
+	 * @return A promise that resolves to the outcome. It rejects only when the crawl is cancelled or the browser fails
 	 */
 	private async requestFile(origin: string): Promise<RobotsFile> {
 		let address = `${origin}/robots.txt`;
@@ -161,10 +165,10 @@ export class RobotsChecker {
 			} catch (err) {
 				// Cancelling can make the request itself fail. That says nothing about the site.
 				this.signal?.throwIfAborted();
-				const msg = err instanceof Error ? err.message : String(err);
-				// Playwright adds the request's headers on the lines below, and those can hold a secret.
-				const [summary] = msg.split(/[\r\n]/, 1);
-				return { isReachable: false, status: null, error: `robots.txt couldn't be read: ${summary}`, isFinal: false };
+				// Nor does a failure of the browser itself.
+				if (err instanceof BrowserError) throw err;
+				const error = `robots.txt couldn't be read: ${getErrorMessage(err)}`;
+				return { isReachable: false, status: null, error, isFinal: false };
 			}
 
 			const { status } = response;

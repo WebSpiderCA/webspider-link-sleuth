@@ -1,7 +1,10 @@
+import type { SiteCertificate } from "./certificates";
 import type { IncomingHttpHeaders, IncomingMessage, Server, ServerResponse } from "node:http";
+import type { Server as HttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
 
 import { createServer } from "node:http";
+import { createServer as createHttpsServer } from "node:https";
 
 /** Only this computer can reach the site. */
 const HOST = "127.0.0.1";
@@ -52,10 +55,11 @@ export type FixtureRequest = {
 
 /**
  * Start a site for one test file. It answers 404 until addresses are added.
+ * @param certificate Makes it an https site. Without it, the site is http
  * @return A promise that resolves to the site, which the test must close
  */
-export async function startFixtureSite(): Promise<FixtureSite> {
-	const site = new FixtureSite();
+export async function startFixtureSite(certificate?: SiteCertificate): Promise<FixtureSite> {
+	const site = new FixtureSite(certificate);
 	await site.start();
 	return site;
 }
@@ -64,14 +68,17 @@ export async function startFixtureSite(): Promise<FixtureSite> {
  * FixtureSite is a web server on this computer that answers as a test tells it to, and remembers what it was asked.
  */
 export class FixtureSite {
-	private server: Server;
+	private server: Server | HttpsServer;
+	private scheme: string;
 	private port: number;
 	private pages: Map<string, FixturePage>;
 	private received: FixtureRequest[];
 	private timers: Set<NodeJS.Timeout>;
 
-	public constructor() {
-		this.server = createServer((request, response) => this.handleRequest(request, response));
+	public constructor(certificate?: SiteCertificate) {
+		const answer = (request: IncomingMessage, response: ServerResponse): void => this.handleRequest(request, response);
+		this.server = certificate ? createHttpsServer(certificate, answer) : createServer(answer);
+		this.scheme = certificate ? "https" : "http";
 		this.port = 0;
 		this.pages = new Map<string, FixturePage>();
 		this.received = [];
@@ -106,12 +113,12 @@ export class FixtureSite {
 
 	/** Get the full address of a path on the site. */
 	public getUrl(path: string): string {
-		return `http://${HOST}:${this.port}${path}`;
+		return `${this.scheme}://${HOST}:${this.port}${path}`;
 	}
 
 	/** Get the full address of a path under the site's other name, which counts as another site. */
 	public getOtherSiteUrl(path: string): string {
-		return `http://${OTHER_HOST}:${this.port}${path}`;
+		return `${this.scheme}://${OTHER_HOST}:${this.port}${path}`;
 	}
 
 	/**

@@ -7,6 +7,7 @@ import { validateHeaderName, validateHeaderValue } from "node:http";
 import { BrowserClient } from "./browserClient";
 import { getErrorMessage } from "./errors";
 import { HttpClient } from "./httpClient";
+import { PageClient } from "./pageClient";
 import { PagePool } from "./pagePool";
 import { PageVisitor } from "./pageVisitor";
 import { RobotsChecker } from "./robotsChecker";
@@ -84,7 +85,10 @@ export async function startCrawl(
 		getOwnHeaders: browser.getOwnHeaders,
 		getCookies: (url: URL) => browser.context.cookies(url.href),
 	};
-	const client = new SiteClient(httpClient, access, identity, { timeoutMs, signal: crawlSignal });
+	// Pages of its own: one that is open can need a robots.txt before it is read.
+	const requestPool = new PagePool(browser.context, options.concurrency, crawlSignal);
+	const pageClient = new PageClient(requestPool, { isBrowserRunning: browser.isRunning, signal: crawlSignal });
+	const client = new SiteClient(httpClient, pageClient, access, identity, { timeoutMs, signal: crawlSignal });
 	const robots = new RobotsChecker((address) => client.fetchRobots(address), {
 		isIgnored: options.ignoreRobots,
 		signal: crawlSignal,

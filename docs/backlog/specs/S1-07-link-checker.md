@@ -17,13 +17,13 @@ mirror".
 
 ## Two pull requests
 
-The whole part is about 6,600 added lines, over the limit of 6,000, so it is split where the shared code ends. Both
+The whole part is about 7,900 added lines, over the limit of 6,000, so it is split where the shared code ends. Both
 halves were written and tested together, against each other.
 
 | | What | State |
 |---|---|---|
-| S1-07a | What any crawl needs: the rows with "a" below, `loadPage`'s cut-off pages, noindex and canonical in `extractPage`, the login | In the first pull request |
-| S1-07b | The link check: the rows with "b" | Built and tested, for the second pull request: see "The second half" |
+| S1-07a | What any crawl needs: the rows with "a" below, `loadPage`'s cut-off pages, noindex and canonical in `extractPage`, the login | Merged (PR #8) |
+| S1-07b | The link check: the rows with "b" | In the second pull request, with two additions: incomplete certificate chains, and the character set of style sheets |
 
 ## Design
 
@@ -34,6 +34,8 @@ halves were written and tested together, against each other.
 | `crawlScope.ts` | `CrawlScope`: the start addresses, which addresses are the site's own, the filters, the site's login | a |
 | `crawlSession.ts` | `startCrawl(options)`: starts the browser and everything a crawl shares; `stop`, `close` | a |
 | `httpClient.ts` | `HttpClient`: one HTTP request with Node, its body read only when asked for | a |
+| `pageClient.ts` | `PageClient`: the same request made by Chrome, for a site whose certificate chain is incomplete | b |
+| `browserErrors.ts` | What an error of Playwright's means. Taken out of `PageVisitor`, which now uses it | b |
 | `siteAccess.ts` | `SiteAccess`: when a request may start: the site's delay, requests at once, pauses after 429 | a |
 | `siteClient.ts` | `SiteClient`: a request outside a page, made as the browser would: cookies, headers, login, redirects | a |
 | `redirectCookies.ts` | `parseSetCookies`, `updateCookies`: the cookies set on the way to an address | a |
@@ -53,11 +55,11 @@ halves were written and tested together, against each other.
 | `siteChecker.ts` | `SiteChecker`: the crawl itself | b |
 | `checkProcessor.ts` | `CheckProcessor`: the whole workflow, from the folder check to the written report | b |
 
-S1-10 uses all of "a", as "How the callers use it" says.
+S1-10 uses all of "a", and gets `pageClient.ts` with it, as "How the callers use it" says.
 
 Changed: `extractPage` also gives `url`, `isNoindex` and `canonicalUrl`; `loadPage` also gives `isCutOff` and
 `isShown()`; `SiteDelay` has `pause`; `BrowserLaunchOptions` has `login`; `describeUrl` shows why an address couldn't be
-checked (b).
+checked (b); `SiteClient` gets a `PageClient` (b).
 
 ### Order
 
@@ -71,8 +73,8 @@ checked (b).
 
 ### Pages
 
-1. `robots.txt` says no: `skipped`. It couldn't be read: `skipped` with `robots-unreachable`, or `broken` when the host
-   didn't answer at all.
+1. `robots.txt` says no: `skipped`. It couldn't be read: `skipped` with `robots-unreachable`, or `broken` when the site
+   didn't answer any request at all. One that answers later, or only for other addresses, makes that `skipped` too.
 2. `siteDelay.wait`, then `loadPage`, in a page of its own.
 3. **A dropped connection** is tried once more, a second later. **A 429** too, after the pause below.
 4. **Chrome couldn't open it:** it is asked for directly, with one GET. When that works, the page itself isn't broken:
@@ -84,7 +86,9 @@ checked (b).
    be that page's. It counts as `partial` or `failed`, and where it went is checked as one of its links.
 7. **A page cut off by its own download** (below): `partial`.
 
-- Files, and addresses elsewhere, aren't looked up in `robots.txt`, as before. Pages past `--depth` are.
+- Files, and addresses elsewhere, aren't looked up in `robots.txt`, as before. Pages past `--depth` are, also when only a
+  redirect or the answer shows that there is a page.
+- **An answer without a content type** counts as a page's when the address looks like a page: Chrome finds out.
 - **Frames of other sites** are left out: their links aren't this site's. A frame of the site that couldn't be read
   makes the page `partial`; one that never loaded doesn't, since its own address is checked as a link.
 - **A start address that leads to the same host with or without `www.`** makes that host the site too: otherwise a check
@@ -100,7 +104,7 @@ values and the login for the site's own addresses only. Certificates are checked
 |---|---|
 | 1. `HEAD` | At most 10 seconds. Good with any status below 400. 429 and a challenge page aren't asked again with GET |
 | 2. `GET` | When `HEAD` gave another error, or no answer. It stops after the headers. Not after a refused connection, an unknown host or a bad certificate: GET would get the same |
-| Style sheets | `GET` at once, body included: at most 10 MB |
+| Style sheets | `GET` at once, body included: at most 10 MB. Asked again when a page uses it as one only after its check. Read in the character set of the header, the byte order mark or `@charset`, and else as UTF-8 (`decodeText`, S1-09) |
 
 - **Redirects:** one at a time, at most 20, as Chrome does. Each step waits for its site's delay and gets the headers
   for its own address. Cookies set on the way are sent on by the browser's rules (host, `Domain`, `Path`, `Secure`,
@@ -110,6 +114,28 @@ values and the login for the site's own addresses only. Certificates are checked
   after that at most one a second. The address is then tried once more. A longer `Retry-After`, or a fourth pause for
   the same host, means `blocked` at once. A `robots.txt` isn't asked for again then either.
 - **A dropped connection** (GET): once more, a second later. A host that isn't there, or refuses: no.
+
+### An incomplete certificate chain
+
+Some servers forget to send the certificate between their own and a trusted one. Browsers find it themselves, Node
+doesn't, so every file of such a site would look broken, and every page too, because of its `robots.txt`.
+
+- **Three error codes** of Node's can mean this (`isChainIncomplete`): `UNABLE_TO_VERIFY_LEAF_SIGNATURE`,
+  `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` and `UNABLE_TO_GET_ISSUER_CERT`. They can also mean that there is no trusted
+  certificate at all, so Chrome decides.
+- **`PageClient` asks Chrome:** it opens the address in a page and stops it at the answer's headers, with the `Fetch`
+  part of Chrome's DevTools protocol. Nothing is shown, no script runs and nothing else is loaded. The body is read only
+  when asked for, in pieces: `robots.txt` and style sheets. Files to download and pictures work the same way.
+- **It stands in for `HttpClient`,** one address at a time, inside `SiteClient`. So redirects, delays, the limit for
+  other hosts, 429 and second tries stay as they are. The user's headers, cookies and login are sent by Chrome.
+- **Once for each origin:** after the first such failure, the origin is asked through Chrome only. Its answer is always
+  one to GET, so nothing is asked again after an error (`isFromBrowser`).
+- **What Chrome refuses too is broken,** with Chrome's reason. A certificate that is expired, self-signed or for another
+  name has other codes: it is broken at once, and Chrome isn't asked.
+- **A failure of the browser itself** (`BrowserError`) says nothing about the address: `unchecked`, with the error.
+- **Pages of its own:** `PageClient` has a second `PagePool`. A page that is open can need the `robots.txt` of the
+  address it was led to, and with one pool it would wait for itself.
+- In the report, `method` is `request` for these too: they were only asked for, not read as a page.
 
 ### Broken or blocked
 
@@ -133,6 +159,7 @@ values and the login for the site's own addresses only. Certificates are checked
 
 ### Mail links
 
+- `mailto://someone@example.com` is broken: what follows `//` is a server, and no mail address.
 - Each address in the link is checked for its form: several with commas, `to=`, and percent-encoding included. A link
   without any address (`mailto:?subject=…`) is fine: it is how "share by mail" works.
 - `--check-mailto`: the domain must have a mail server (MX), or else an address (A or AAAA), as the mail standard says
@@ -196,6 +223,8 @@ try {
   such as a full disk, rejects `request`.
 - **S1-10: `request` doesn't reject for a missing answer:** look at `status` and `error`. `judgeAnswer` tells broken
   from blocked. `scope.followStart` must be asked about each start address, or a site that adds "www." isn't mirrored.
+- **S1-10: a site with an incomplete certificate chain** needs nothing special: `request` and `robots.txt` go through
+  Chrome by themselves, and `openBody()` gives the raw bytes in pieces, as it does from Node.
 - **S1-10: after a rejection, look at `session.isBrowserRunning()`.** When it is `false`, call `session.stop(…)` and
   report the rest as not attempted.
 - **S1-08, S1-11: `CheckOptions`** wants every setting, in the prototype's defaults: depth `null`, concurrency 4, delay
@@ -213,29 +242,20 @@ A crawl of 50,000 addresses (10,000 pages with 70 links and 200 ids each, 40,000
 6.5 minutes. This program held 124 MB at most (293 MB with everything Node adds), growing by about 2 MB for each 1,000
 addresses. No file was downloaded.
 
-## The second half
-
-S1-07b is finished: commit `99dc927`, on this branch, has both halves, and passed the whole gate. Its pull request is
-made once this one is merged, from a new branch off `backlog-sprint-1`:
-
-```bash
-for name in linkChecker anchorChecker mailChecker linkRecords checkResults pageReading crawlPlan siteChecker \
-	checkProcessor; do git checkout 99dc927 -- "src/lib/$name.ts" "src/lib/$name.test.ts"; done
-git checkout 99dc927 -- test/e2e/check.test.ts test/fixtures/checkOptions.ts
-git diff origin/backlog-sprint-1 99dc927 -- src/types/crawl.ts src/types/report.ts src/lib/checkReport.ts \
-	src/lib/checkReport.test.ts
-```
-
-The last line shows what else to put back: the type `CheckOptions`, and a few lines so that an `unchecked` address shows
-its `error`. What the review changes in S1-07a stays. It is about 3,000 added lines.
-
 ## Known limits
 
-- A site whose certificate chain is incomplete opens in Chrome, which fetches the rest, but its files count as broken.
-- `https` requests outside pages were tried by hand only, with a self-signed certificate: a test needs a private key.
+- For a site with an incomplete certificate chain: a cookie set on the way there by a step that Node asked for, such as
+  the site's own http address, isn't sent. Cookies of the site itself stay in the browser. A body that breaks off is noticed only when the site
+  gives its length and doesn't compress it.
+- An archive that is sent with `Content-Encoding: gzip`, such as a `.tgz`, comes from Chrome with that compression undone.
+  A mirror of a site with an incomplete chain then says that it couldn't be saved, or, when the site doesn't tell its
+  length, saves what is in it.
+- That Chrome finds a missing certificate can't be tested here: it would need an authority the computer trusts. The
+  tests use one made for the test, and a Chrome that takes any certificate.
 - Digest logins work for pages, not for files: those are then `blocked`.
 - `--cookie` values are set for the start addresses' own hosts: not for the one with `www.` that they may lead to.
-- Style sheets are read as UTF-8. S1-09 has a `charset` module that could help here.
+- A style sheet that doesn't name its character set is read as UTF-8. A browser uses the set of the page it is on, which
+  matters only for old pages with accents in the addresses in their CSS.
 
 ## S1-07a review (PR #8)
 
@@ -267,6 +287,54 @@ Leftover nits (fix check 1):
 Fix check 2 (no ROGUE line, every command allowed): confirmed. No defect left. The second half was put on top of the
 result by its recipe: types and all tests pass, and nothing in it has to change.
 
+## S1-07b review (PR #9)
+
+One run, no ROGUE line, every command allowed.
+
+| Finding | Outcome |
+|---|---|
+| 1. `mailto://user:password@host` shows the password in the report | Fixed: the password is left out. The name stays, since it is mostly a mail address written wrong. Beside it: with a `?subject=` such a link counted as fine |
+| 2. Anchors aren't looked up behind a redirect that was only asked for | Fixed, unless a redirect names a part of its own (`hasFragment`). Links by way of another site still aren't: their anchors are never looked up |
+| 3. `robots.txt` isn't asked about a page past `--depth` that a redirect leads to | Fixed, also for a page whose address looks like a file. Beside it: a page that has answered isn't broken when its `robots.txt` gives no answer |
+| 4. A style sheet that is first found as a link isn't always read | Fixed: GET reads it too, and it is asked again when it turns out to be used as one |
+| 5. A page without a content type that Chrome can't open counts as fine and read | Fixed, and such an answer is opened as a page wherever it is found |
+| 6. A cookie of a redirect made by Node isn't sent by Chrome | Known limit, now worded for any such step. Giving it to Chrome would keep it for the rest of the crawl |
+| 7. Errors of `robots.txt` bypass `getErrorMessage` | Fixed. Beside it: a failure of the browser itself was blamed on the site there |
+| 8. Anchors of pages left out by `--max-urls` are kept | Fixed. No limit for the broken ones in the report: each is something to repair |
+| Nits: comments, an unused export, `!`, an empty error, the texts for "unchecked", the order of anchors, invalid addresses and schemes, the steps of endless redirects, the body of a redirect that can't be followed, one byte too many of a style sheet | Fixed |
+
+Fix check 1 (no ROGUE line, every command allowed): all fixed. Three defects, all fixed:
+- N1: a style sheet read again got a new result, so a page that Chrome couldn't open no longer counted as unread. It now
+  keeps its result, unless the second request fails.
+- A page within the depth that has answered was still broken when its `robots.txt` gave no answer.
+- A redirect in Chrome to `/page#`, the top of the page, was taken for one without a fragment: a false broken anchor.
+
+Leftover nits (fix check 1):
+- `src/lib/crawlPlan.ts`, `planCheck`: several links to one style sheet that must be read again each queue a check. Only
+  the first makes a request.
+
+Fix check 2 (no ROGUE line, every command allowed): two defects, both fixed.
+- The page behind a redirect was still broken when its `robots.txt` gave no answer and it had a check of its own. The
+  cause was wider: all pages of a site that answers everything but `robots.txt` were broken, and the report didn't say
+  that it was partial. Now an origin that has answered any request isn't gone.
+- N1: a style sheet read again that is now redirected lost the redirect and the address it leads to.
+
+Fix check 3 (no ROGUE line, every command allowed): three defects, all fixed.
+- N1: each origin that answered gave every address that still seemed gone the same result again, with its event.
+- N2: a style sheet read again that isn't redirected this time lost where Chrome had been led, and counted as a page past
+  the depth.
+- An origin that only answered with a redirect to nowhere still counted as gone.
+
+With it, S1-10 (PR #10) was merged into this branch: `isHtmlType` is now the one in `contentTypes.ts`, and a mirror of a
+site with an incomplete certificate chain has an end-to-end test.
+
+Fix check 4 (no ROGUE line, every command allowed): confirmed. No defect left.
+
+Leftover nits (fix check 4):
+- `src/lib/siteChecker.ts`, `readVisit`: an address that a redirect leads to, and whose `robots.txt` gives no answer, can
+  get its "skipped" twice, with two events.
+- `test/e2e/check.test.ts`, `acceptCertificates`: the spy stays in place when the crawl in between throws.
+
 ## Defects in the prototype
 
 **Run** = reproduced; **Read** = seen in the code. Each has a test, most of them in S1-07b.
@@ -289,3 +357,5 @@ result by its recipe: types and all tests pass, and nothing in it has to change.
 | Style sheets over 2 MB are ignored without a word | Read |
 | A page that can't be read is reported broken, although it opens | Read |
 | `robots.txt` isn't asked about where a redirect ends | Read |
+| A link is broken when its site doesn't send the certificate between its own and a trusted one, although Chrome opens it | Read |
+| Style sheets in an older character set are read as UTF-8, so files with accents in their names look broken | Read |

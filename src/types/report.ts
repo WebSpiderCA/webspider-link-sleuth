@@ -1,13 +1,13 @@
 /**
  * What came of an address. "redirect" works too. "blocked" means that the site turned the checker away, so nobody knows
- * whether the address works. "unchecked" means that the check stopped before its turn.
+ * whether the address works. "unchecked" means that the check stopped before its turn, or couldn't be made.
  */
 export type UrlStatus = "ok" | "redirect" | "broken" | "blocked" | "skipped" | "unchecked";
 
 /** A page or a file of the site being checked, an address elsewhere, or a mail link. */
 export type UrlKind = "page" | "asset" | "external" | "mailto";
 
-/** How an address was checked: opened in a page, asked for directly, or as a mail address. */
+/** How an address was checked: opened and read as a page, only asked for, or as a mail address. */
 export type CheckMethod = "browser" | "request" | "mailto";
 
 /** Why an address was skipped: a rule in robots.txt, a robots.txt that can't be read, a filter, or `--no-external`. */
@@ -52,7 +52,7 @@ export type UrlRecord = {
 	finalUrl: string | null;
 	/** Every step before `finalUrl`, this address first. */
 	redirects: RedirectStep[];
-	/** Why it is broken or blocked, or why robots.txt couldn't be read. */
+	/** Why it is broken or blocked, why robots.txt couldn't be read, or why the address couldn't be checked. */
 	error: string | null;
 	/** Why it was skipped. */
 	reason: SkipReason | null;

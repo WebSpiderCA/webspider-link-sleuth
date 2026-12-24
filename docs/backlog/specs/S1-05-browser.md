@@ -175,8 +175,8 @@ await session.close(); // In a finally.
   `findSrcsetLinks` and `findRefreshLink` give the positions to replace.
 - **S1-11: a request may choose only from `findBrowsers()`,** by its `kind` or its place in the list. Never pass text
   from a request to `getBrowserPath`: it accepts any program.
-- **Not covered by the fixture site:** https, which `--ignore-https-errors` is about. A certificate needs a private key,
-  which this repository mustn't hold; a test would have to make one.
+- **https on the fixture site,** which `--ignore-https-errors` is about: `startFixtureSite(certificate)`, since S1-07b.
+  `makeTestAuthority()` makes the certificate during the test, because this repository mustn't hold a private key.
 
 ## Defects in the prototype
 

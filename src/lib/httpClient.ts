@@ -26,9 +26,19 @@ const DROPPED_CODES: ReadonlySet<string> = new Set([
 /** The start of the codes for an answer that isn't HTTP, or whose compression is broken (gzip, then Brotli). */
 const GARBLED_CODE_PATTERN = /^(?:HPE_|Z_|ERR__)/;
 const TIMEOUT_CODE = "ETIMEDOUT";
+/**
+ * Error codes for a certificate that nothing links to a trusted one: OpenSSL's names. Mostly the site forgot to send the
+ * certificate in between, which browsers then fetch themselves. A certificate that is expired, self-signed or for another
+ * name has codes of its own.
+ */
+const INCOMPLETE_CHAIN_CODES: ReadonlySet<string> = new Set([
+	"UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+	"UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+	"UNABLE_TO_GET_ISSUER_CERT",
+]);
 
 /** One request. */
-type HttpRequest = {
+export type HttpRequest = {
 	url: URL;
 	method: "GET" | "HEAD";
 	/** The client adds only those that HTTP itself needs. */
@@ -52,6 +62,27 @@ export type HttpAnswer = {
 	openBody: (isRaw?: boolean) => Readable;
 };
 
+/** What makes a request. */
+export type RequestClient = {
+	request: <T>(request: HttpRequest, read: (answer: HttpAnswer) => Promise<T>) => Promise<T>;
+};
+
+/** RequestError says why a request got no answer, when there is no code for it. */
+export class RequestError extends Error {
+	public readonly failure: RequestFailure;
+
+	/**
+	 * Create the error.
+	 * @param message What went wrong
+	 * @param failure What kind of failure it is
+	 * @param options The error behind it
+	 */
+	public constructor(message: string, failure: RequestFailure, options?: ErrorOptions) {
+		super(message, options);
+		this.failure = failure;
+	}
+}
+
 /** A time limit that ran out, with the code Node uses for one of its own. */
 class HttpTimeoutError extends Error {
 	public readonly code = TIMEOUT_CODE;
@@ -61,7 +92,7 @@ class HttpTimeoutError extends Error {
  * HttpClient makes requests with Node's own HTTP client. Playwright's downloads every body whole, which costs the
  * checked site a download for each link to a large file.
  */
-export class HttpClient {
+export class HttpClient implements RequestClient {
 	private ignoreHttpsErrors: boolean;
 	private httpAgent: HttpAgent;
 	/** Null until the first https request: reading the computer's certificates takes a moment. */
@@ -161,9 +192,20 @@ export class HttpClient {
  * @return Whether the same request may work later ("dropped", "timeout") or not ("unreachable")
  */
 export function getRequestFailure(err: unknown): RequestFailure {
-	const code = isRecord(err) ? String(err.code ?? "") : "";
+	if (err instanceof RequestError) return err.failure;
+	const code = getCode(err);
 	if (code === TIMEOUT_CODE) return "timeout";
 	return DROPPED_CODES.has(code) || GARBLED_CODE_PATTERN.test(code) ? "dropped" : "unreachable";
+}
+
+/**
+ * Check whether a request failed only because the site doesn't send all certificates between its own and a trusted one.
+ * Browsers find the missing ones, and Node doesn't. It can also be that there is no trusted one: only a browser can tell.
+ * @param err What the request failed with
+ * @return True when a browser may get an answer
+ */
+export function isChainIncomplete(err: unknown): boolean {
+	return INCOMPLETE_CHAIN_CODES.has(getCode(err));
 }
 
 /**
@@ -258,6 +300,11 @@ function findDecoder(encoding: string | undefined): ReturnType<typeof createGunz
 		default:
 			return null;
 	}
+}
+
+/** Get the code of a failure, or "" when it has none. */
+function getCode(err: unknown): string {
+	return isRecord(err) ? String(err.code ?? "") : "";
 }
 
 /** Say how long there was no answer. */

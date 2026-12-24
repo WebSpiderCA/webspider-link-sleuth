@@ -67,6 +67,9 @@ export function buildCheckReport(findings: CheckFindings): CheckReport {
 		fragment: anchor.fragment,
 		text: cleanText(anchor.text),
 	}));
+	brokenAnchors.sort(
+		(a, b) => compareText(a.from, b.from) || compareText(a.to, b.to) || compareText(a.fragment, b.fragment),
+	);
 	const anchorCounts = new Map<string, number>();
 	for (const { to } of brokenAnchors) anchorCounts.set(to, (anchorCounts.get(to) ?? 0) + 1);
 
@@ -88,13 +91,15 @@ export function buildCheckReport(findings: CheckFindings): CheckReport {
 		blocked: urls.filter((record) => record.status === "blocked"),
 		redirects: urls.filter((record) => record.status === "redirect"),
 		brokenAnchors,
-		invalidLinks: findings.invalidLinks.map((link) => ({
-			// Redacted before it is cut: half a password in an address no longer looks like one.
-			raw: cleanText(redactText(toSingleLine(link.raw))),
-			from: cleanAddress(link.from),
-			text: cleanText(link.text),
-		})),
-		ignoredSchemes: { ...findings.ignoredSchemes },
+		invalidLinks: findings.invalidLinks
+			.map((link) => ({
+				// Redacted before it is cut: half a password in an address no longer looks like one.
+				raw: cleanText(redactText(toSingleLine(link.raw))),
+				from: cleanAddress(link.from),
+				text: cleanText(link.text),
+			}))
+			.sort((a, b) => compareText(a.from, b.from) || compareText(a.raw, b.raw)),
+		ignoredSchemes: sortCounts(findings.ignoredSchemes),
 		mailto: urls.filter((record) => record.kind === "mailto"),
 		sitemap: urls
 			.filter(isSitemapUrl)
@@ -136,7 +141,7 @@ export function getPartialReasons(report: CheckReport): string[] {
  * @return The text, or "" when there is nothing to say
  */
 export function describeUrl(record: UrlRecord): string {
-	if (record.status === "unchecked") return "The check stopped before its turn";
+	if (record.status === "unchecked") return record.error || "The check stopped before its turn";
 	const reason = record.reason ? SKIP_REASON_TEXTS[record.reason] : "";
 	if (reason) return record.error ? `${reason}: ${record.error}` : reason;
 	if (record.error) return record.error;
@@ -200,7 +205,7 @@ function getSummary(findings: CheckFindings, urls: readonly UrlRecord[]): CheckS
 		externalChecked: count((record) => record.kind === "external" && isChecked(record)),
 		brokenAnchors: findings.brokenAnchors.length,
 		invalidLinks: findings.invalidLinkCount,
-		ignoredSchemes: { ...findings.ignoredSchemes },
+		ignoredSchemes: sortCounts(findings.ignoredSchemes),
 		truncated: findings.truncated,
 		stopReason: findings.stopReason,
 		isPartial:
@@ -304,6 +309,15 @@ function cleanError(error: string | null): string | null {
  */
 function compareRecords(a: UrlRecord, b: UrlRecord): number {
 	return STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || compareText(a.url, b.url);
+}
+
+/**
+ * Copy counts in the order of their names, so that two checks of one site give the same report.
+ * @param counts The counts by name
+ * @return The copy
+ */
+function sortCounts(counts: Readonly<Record<string, number>>): Record<string, number> {
+	return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => compareText(a, b)));
 }
 
 /**
