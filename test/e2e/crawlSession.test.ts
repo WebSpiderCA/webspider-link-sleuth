@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseCrawlScope } from "../../src/lib/crawlScope";
 import { startCrawl } from "../../src/lib/crawlSession";
 import { extractPage } from "../../src/lib/pageExtractor";
+import { makeTestAuthority } from "../fixtures/certificates";
 import { makeCrawlOptions } from "../fixtures/crawlOptions";
 import { startFixtureSite } from "../fixtures/fixtureSite";
 import { makePage } from "../fixtures/sampleSite";
@@ -140,6 +141,20 @@ describe("startCrawl", () => {
 		expect(await waiting).toMatchObject([ended, ended, ended]);
 		await expect(session.client.request(url, { method: "GET" })).rejects.toThrow();
 		expect(site.getRequests("/hang")).toHaveLength(1);
+	});
+
+	it("asks the browser for a robots.txt while its only page is open", async () => {
+		site.add("/", makePage("Home", ""));
+		const session = await start({ concurrency: 1 });
+		const secureSite = await startFixtureSite(makeTestAuthority().makeSite({ issuer: "middle" }));
+		const url = new URL(secureSite.getOtherSiteUrl("/"));
+		const visit = await session.visitor.visit(new URL(site.getUrl("/")), () => session.visitor.checkRobots(url));
+		await secureSite.close();
+
+		// Chrome doesn't know the authority either. With one page for both, this would never end.
+		expect(visit).toMatchObject({
+			content: { isAllowed: false, error: expect.stringContaining("ERR_CERT_AUTHORITY") },
+		});
 	});
 
 	it.each([

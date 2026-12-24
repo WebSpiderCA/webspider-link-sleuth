@@ -2,6 +2,7 @@ import type { CheckOutcome } from "../../src/lib/checkProcessor";
 import type { MailResolver } from "../../src/lib/mailChecker";
 import type { CheckOptions, CrawlEvent } from "../../src/types/crawl";
 import type { CheckReport, UrlRecord } from "../../src/types/report";
+import type { SiteCertificate } from "../fixtures/certificates";
 import type { FixtureSite } from "../fixtures/fixtureSite";
 
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -12,9 +13,17 @@ import { join } from "node:path";
 
 import { BrowserClient } from "../../src/lib/browserClient";
 import { CheckProcessor } from "../../src/lib/checkProcessor";
+import { makeTestAuthority } from "../fixtures/certificates";
 import { makeCheckOptions } from "../fixtures/checkOptions";
 import { startFixtureSite } from "../fixtures/fixtureSite";
 import { addSamplePages, makePage } from "../fixtures/sampleSite";
+
+/** The certificates that this computer trusts. */
+const trusted = vi.hoisted(() => ({ certs: [] as string[] }));
+vi.mock("node:tls", async (importOriginal) => ({
+	...(await importOriginal<object>()),
+	getCACertificates: () => trusted.certs,
+}));
 
 const LARGE_BYTES = 20_000_000;
 
@@ -33,6 +42,8 @@ type TestExtras = {
 	startPath?: string;
 	login?: string;
 	mailResolver?: MailResolver;
+	/** Makes it an https site. */
+	certificate?: SiteCertificate;
 	signal?: AbortSignal;
 	onEvent?: (event: CrawlEvent) => void;
 };
@@ -51,7 +62,7 @@ afterAll(async () => {
 
 /** Check a site made of these pages, from its home page. */
 async function check(addPages: (site: FixtureSite) => void, extras: TestExtras = {}): Promise<TestCheck> {
-	const site = await startFixtureSite();
+	const site = await startFixtureSite(extras.certificate);
 	sites.push(site);
 	addPages(site);
 	const { options = {}, login = "", mailResolver, signal, onEvent } = extras;
@@ -454,5 +465,61 @@ describe("a link check whose browser stops", () => {
 
 		expect(run.report).toMatchObject({ stopReason: "failed", stopError: "The browser stopped unexpectedly" });
 		expect(run.report.summary).toMatchObject({ ok: 1, unchecked: 2, broken: 0, isPartial: true });
+	});
+});
+
+describe("a link check of sites that don't send every certificate", () => {
+	it("calls broken only what the browser warns about, for the site itself and for others", async () => {
+		const authority = makeTestAuthority();
+		trusted.certs.push(authority.rootCert);
+		const others = {
+			incomplete: await startFixtureSite(authority.makeSite({ issuer: "middle" })),
+			ended: await startFixtureSite(authority.makeSite({ endDays: -1 })),
+			selfSigned: await startFixtureSite(authority.makeSite({ issuer: "site" })),
+			misnamed: await startFixtureSite(authority.makeSite({ host: "elsewhere.test" })),
+		};
+		sites.push(...Object.values(others));
+		for (const other of Object.values(others)) other.add("/", { body: "Fine", type: "text/plain" });
+		const otherUrls = Object.values(others).map((other) => other.getOtherSiteUrl("/"));
+		const launch = BrowserClient.prototype.launch;
+		// Chrome would fetch the missing certificate, but not for an authority made up here. So this one takes any: what is
+		// still broken then never got as far as the browser.
+		const spy = vi.spyOn(BrowserClient.prototype, "launch").mockImplementation(function (this: BrowserClient, options) {
+			return launch.call(this, { ...options, ignoreHttpsErrors: true });
+		});
+		const run = await check(
+			(site) => {
+				const files = `<link rel="stylesheet" href="/old.css"><a href="/a.zip">Zip</a><a href="/gone.pdf">Gone</a>`;
+				const links = [...otherUrls, others.incomplete.getOtherSiteUrl("/gone")].map((url) => `<a href="${url}">O</a>`);
+				site.add("/robots.txt", { body: "User-agent: *\nDisallow: /private", type: "text/plain" });
+				site.add("/", makePage("Home", `<a href="/next">Next</a><a href="/private">P</a>${files}${links.join("")}`));
+				site.add("/next", makePage("Next", ""));
+				site.add("/a.zip", { body: Buffer.alloc(LARGE_BYTES), type: "application/zip" });
+				const css = Buffer.from("a { background: url(caf\xe9.png) }", "latin1");
+				site.add("/old.css", { body: css, type: "text/css; charset=windows-1252" });
+				site.add("/caf%C3%A9.png", { body: "png", type: "image/png" });
+			},
+			{ certificate: authority.makeSite({ issuer: "middle" }) },
+		);
+		spy.mockRestore();
+
+		expect(run.get("/next")).toMatchObject({ status: "ok", crawl: "done" });
+		expect(run.get("/private")).toMatchObject({ status: "skipped", reason: "robots.txt" });
+		expect(run.get("/a.zip")).toMatchObject({ status: "ok", size: LARGE_BYTES, contentType: "application/zip" });
+		expect(run.get("/old.css")).toMatchObject({ status: "ok" });
+		expect(run.get("/caf%C3%A9.png")).toMatchObject({ status: "ok", referrers: [{ tag: "css" }] });
+		expect(run.get("/gone.pdf")).toMatchObject({ status: "broken", httpStatus: 404 });
+		// One request each: the browser's GET says it all.
+		expect(run.site.getRequests("/gone.pdf")).toHaveLength(1);
+		expect(run.get(others.incomplete.getOtherSiteUrl("/gone"))).toMatchObject({ status: "broken", httpStatus: 404 });
+
+		const results = otherUrls.map((url) => run.get(url)).map((record) => [record?.status, record?.error]);
+		expect(results).toEqual([
+			["ok", null],
+			["broken", "certificate has expired"],
+			["broken", "self-signed certificate"],
+			["broken", expect.stringContaining("does not match certificate's altnames")],
+		]);
+		for (const other of [others.ended, others.selfSigned, others.misnamed]) expect(other.getRequests()).toEqual([]);
 	});
 });

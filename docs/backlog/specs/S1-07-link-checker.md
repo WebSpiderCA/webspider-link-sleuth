@@ -17,13 +17,13 @@ mirror".
 
 ## Two pull requests
 
-The whole part is about 6,600 added lines, over the limit of 6,000, so it is split where the shared code ends. Both
+The whole part is about 7,900 added lines, over the limit of 6,000, so it is split where the shared code ends. Both
 halves were written and tested together, against each other.
 
 | | What | State |
 |---|---|---|
-| S1-07a | What any crawl needs: the rows with "a" below, `loadPage`'s cut-off pages, noindex and canonical in `extractPage`, the login | In the first pull request |
-| S1-07b | The link check: the rows with "b" | Built and tested, for the second pull request: see "The second half" |
+| S1-07a | What any crawl needs: the rows with "a" below, `loadPage`'s cut-off pages, noindex and canonical in `extractPage`, the login | Merged (PR #8) |
+| S1-07b | The link check: the rows with "b" | In the second pull request, with two additions: incomplete certificate chains, and the character set of style sheets |
 
 ## Design
 
@@ -34,6 +34,8 @@ halves were written and tested together, against each other.
 | `crawlScope.ts` | `CrawlScope`: the start addresses, which addresses are the site's own, the filters, the site's login | a |
 | `crawlSession.ts` | `startCrawl(options)`: starts the browser and everything a crawl shares; `stop`, `close` | a |
 | `httpClient.ts` | `HttpClient`: one HTTP request with Node, its body read only when asked for | a |
+| `pageClient.ts` | `PageClient`: the same request made by Chrome, for a site whose certificate chain is incomplete | b |
+| `browserErrors.ts` | What an error of Playwright's means. Taken out of `PageVisitor`, which now uses it | b |
 | `siteAccess.ts` | `SiteAccess`: when a request may start: the site's delay, requests at once, pauses after 429 | a |
 | `siteClient.ts` | `SiteClient`: a request outside a page, made as the browser would: cookies, headers, login, redirects | a |
 | `redirectCookies.ts` | `parseSetCookies`, `updateCookies`: the cookies set on the way to an address | a |
@@ -53,11 +55,11 @@ halves were written and tested together, against each other.
 | `siteChecker.ts` | `SiteChecker`: the crawl itself | b |
 | `checkProcessor.ts` | `CheckProcessor`: the whole workflow, from the folder check to the written report | b |
 
-S1-10 uses all of "a", as "How the callers use it" says.
+S1-10 uses all of "a", and gets `pageClient.ts` with it, as "How the callers use it" says.
 
 Changed: `extractPage` also gives `url`, `isNoindex` and `canonicalUrl`; `loadPage` also gives `isCutOff` and
 `isShown()`; `SiteDelay` has `pause`; `BrowserLaunchOptions` has `login`; `describeUrl` shows why an address couldn't be
-checked (b).
+checked (b); `SiteClient` gets a `PageClient` (b).
 
 ### Order
 
@@ -100,7 +102,7 @@ values and the login for the site's own addresses only. Certificates are checked
 |---|---|
 | 1. `HEAD` | At most 10 seconds. Good with any status below 400. 429 and a challenge page aren't asked again with GET |
 | 2. `GET` | When `HEAD` gave another error, or no answer. It stops after the headers. Not after a refused connection, an unknown host or a bad certificate: GET would get the same |
-| Style sheets | `GET` at once, body included: at most 10 MB |
+| Style sheets | `GET` at once, body included: at most 10 MB. Read in the character set of the header, the byte order mark or `@charset`, and else as UTF-8 (`decodeText`, S1-09) |
 
 - **Redirects:** one at a time, at most 20, as Chrome does. Each step waits for its site's delay and gets the headers
   for its own address. Cookies set on the way are sent on by the browser's rules (host, `Domain`, `Path`, `Secure`,
@@ -110,6 +112,28 @@ values and the login for the site's own addresses only. Certificates are checked
   after that at most one a second. The address is then tried once more. A longer `Retry-After`, or a fourth pause for
   the same host, means `blocked` at once. A `robots.txt` isn't asked for again then either.
 - **A dropped connection** (GET): once more, a second later. A host that isn't there, or refuses: no.
+
+### An incomplete certificate chain
+
+Some servers forget to send the certificate between their own and a trusted one. Browsers find it themselves, Node
+doesn't, so every file of such a site would look broken, and every page too, because of its `robots.txt`.
+
+- **Three error codes** of Node's can mean this (`isChainIncomplete`): `UNABLE_TO_VERIFY_LEAF_SIGNATURE`,
+  `UNABLE_TO_GET_ISSUER_CERT_LOCALLY` and `UNABLE_TO_GET_ISSUER_CERT`. They can also mean that there is no trusted
+  certificate at all, so Chrome decides.
+- **`PageClient` asks Chrome:** it opens the address in a page and stops it at the answer's headers, with the `Fetch`
+  part of Chrome's DevTools protocol. Nothing is shown, no script runs and nothing else is loaded. The body is read only
+  when asked for, in pieces: `robots.txt` and style sheets. Files to download and pictures work the same way.
+- **It stands in for `HttpClient`,** one address at a time, inside `SiteClient`. So redirects, delays, the limit for
+  other hosts, 429 and second tries stay as they are. The user's headers, cookies and login are sent by Chrome.
+- **Once for each origin:** after the first such failure, the origin is asked through Chrome only. Its answer is always
+  one to GET, so nothing is asked again after an error (`isFromBrowser`).
+- **What Chrome refuses too is broken,** with Chrome's reason. A certificate that is expired, self-signed or for another
+  name has other codes: it is broken at once, and Chrome isn't asked.
+- **A failure of the browser itself** (`BrowserError`) says nothing about the address: `unchecked`, with the error.
+- **Pages of its own:** `PageClient` has a second `PagePool`. A page that is open can need the `robots.txt` of the
+  address it was led to, and with one pool it would wait for itself.
+- In the report, `method` is `request` for these too: they were only asked for, not read as a page.
 
 ### Broken or blocked
 
@@ -196,6 +220,8 @@ try {
   such as a full disk, rejects `request`.
 - **S1-10: `request` doesn't reject for a missing answer:** look at `status` and `error`. `judgeAnswer` tells broken
   from blocked. `scope.followStart` must be asked about each start address, or a site that adds "www." isn't mirrored.
+- **S1-10: a site with an incomplete certificate chain** needs nothing special: `request` and `robots.txt` go through
+  Chrome by themselves, and `openBody()` gives the raw bytes in pieces, as it does from Node.
 - **S1-10: after a rejection, look at `session.isBrowserRunning()`.** When it is `false`, call `session.stop(…)` and
   report the rest as not attempted.
 - **S1-08, S1-11: `CheckOptions`** wants every setting, in the prototype's defaults: depth `null`, concurrency 4, delay
@@ -213,29 +239,17 @@ A crawl of 50,000 addresses (10,000 pages with 70 links and 200 ids each, 40,000
 6.5 minutes. This program held 124 MB at most (293 MB with everything Node adds), growing by about 2 MB for each 1,000
 addresses. No file was downloaded.
 
-## The second half
-
-S1-07b is finished: commit `99dc927`, on this branch, has both halves, and passed the whole gate. Its pull request is
-made once this one is merged, from a new branch off `backlog-sprint-1`:
-
-```bash
-for name in linkChecker anchorChecker mailChecker linkRecords checkResults pageReading crawlPlan siteChecker \
-	checkProcessor; do git checkout 99dc927 -- "src/lib/$name.ts" "src/lib/$name.test.ts"; done
-git checkout 99dc927 -- test/e2e/check.test.ts test/fixtures/checkOptions.ts
-git diff origin/backlog-sprint-1 99dc927 -- src/types/crawl.ts src/types/report.ts src/lib/checkReport.ts \
-	src/lib/checkReport.test.ts
-```
-
-The last line shows what else to put back: the type `CheckOptions`, and a few lines so that an `unchecked` address shows
-its `error`. What the review changes in S1-07a stays. It is about 3,000 added lines.
-
 ## Known limits
 
-- A site whose certificate chain is incomplete opens in Chrome, which fetches the rest, but its files count as broken.
-- `https` requests outside pages were tried by hand only, with a self-signed certificate: a test needs a private key.
+- For a site with an incomplete certificate chain: a cookie that another host sets on the way there, in a redirect,
+  isn't sent, and cookies of the site itself stay in the browser. A body that breaks off is noticed only when the site
+  gives its length and doesn't compress it.
+- That Chrome finds a missing certificate can't be tested here: it would need an authority the computer trusts. The
+  tests use one made for the test, and a Chrome that takes any certificate.
 - Digest logins work for pages, not for files: those are then `blocked`.
 - `--cookie` values are set for the start addresses' own hosts: not for the one with `www.` that they may lead to.
-- Style sheets are read as UTF-8. S1-09 has a `charset` module that could help here.
+- A style sheet that doesn't name its character set is read as UTF-8. A browser uses the set of the page it is on, which
+  matters only for old pages with accents in the addresses in their CSS.
 
 ## S1-07a review (PR #8)
 
@@ -289,3 +303,5 @@ result by its recipe: types and all tests pass, and nothing in it has to change.
 | Style sheets over 2 MB are ignored without a word | Read |
 | A page that can't be read is reported broken, although it opens | Read |
 | `robots.txt` isn't asked about where a redirect ends | Read |
+| A link is broken when its site doesn't send the certificate between its own and a trusted one, although Chrome opens it | Read |
+| Style sheets in an older character set are read as UTF-8, so files with accents in their names look broken | Read |

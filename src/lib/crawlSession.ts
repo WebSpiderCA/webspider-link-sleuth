@@ -5,7 +5,6 @@ import type { CrawlScope } from "./crawlScope";
 import { validateHeaderName, validateHeaderValue } from "node:http";
 
 import { BrowserClient } from "./browserClient";
-import { waitIfClosing } from "./browserErrors";
 import { getErrorMessage } from "./errors";
 import { HttpClient } from "./httpClient";
 import { PageClient } from "./pageClient";
@@ -79,23 +78,16 @@ export async function startCrawl(
 	const httpClient = new HttpClient({ ignoreHttpsErrors });
 	const siteDelay = new SiteDelay(delayMs, { signal: crawlSignal });
 	const access = new SiteAccess(siteDelay, logger, isOwnUrl, { signal: crawlSignal });
-	const closing = { isBrowserRunning: browser.isRunning, signal: crawlSignal };
 	const identity = {
 		userAgent: browser.userAgent,
 		lang: options.lang,
 		login: scope.getLogin(),
 		getOwnHeaders: browser.getOwnHeaders,
-		getCookies: async (url: URL) => {
-			try {
-				return await browser.context.cookies(url.href);
-			} catch (err) {
-				// Whoever gets this error asks next whether the browser is gone.
-				await waitIfClosing(err, closing);
-				throw err;
-			}
-		},
+		getCookies: (url: URL) => browser.context.cookies(url.href),
 	};
-	const pageClient = new PageClient(new PagePool(browser.context, options.concurrency, crawlSignal), closing);
+	// Pages of its own: one that is open can need a robots.txt before it is read.
+	const requestPool = new PagePool(browser.context, options.concurrency, crawlSignal);
+	const pageClient = new PageClient(requestPool, { isBrowserRunning: browser.isRunning, signal: crawlSignal });
 	const client = new SiteClient(httpClient, pageClient, access, identity, { timeoutMs, signal: crawlSignal });
 	const robots = new RobotsChecker((address) => client.fetchRobots(address), {
 		isIgnored: options.ignoreRobots,
