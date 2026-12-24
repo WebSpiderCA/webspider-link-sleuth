@@ -87,7 +87,7 @@ export async function startCrawl(
 		getCookies: (url: URL) => browser.context.cookies(url.href),
 	};
 	// Pages of its own: one that is open can need a robots.txt before it is read.
-	const requestPool = new PagePool(browser.context, options.concurrency, crawlSignal);
+	const requestPool = new PagePool(browser, options.concurrency, crawlSignal);
 	const pageClient = new PageClient(requestPool, { isBrowserRunning: browser.isRunning, signal: crawlSignal });
 	const client = new SiteClient(httpClient, pageClient, access, identity, { timeoutMs, signal: crawlSignal });
 	const robots = new RobotsChecker((address) => client.fetchRobots(address), {
@@ -96,7 +96,7 @@ export async function startCrawl(
 	});
 	const hasRequestRules = options.blockMedia || Object.keys(options.headers).length > 0;
 	const beforeClose = hasRequestRules ? stopRequests : undefined;
-	const pool = new PagePool(browser.context, options.concurrency, crawlSignal, beforeClose);
+	const pool = new PagePool(browser, options.concurrency, crawlSignal, beforeClose);
 	const visitor = new PageVisitor(
 		{ pool, access, siteDelay, robots, logger, isBrowserRunning: browser.isRunning },
 		{ timeoutMs, waitMs, delayMs, signal: crawlSignal },

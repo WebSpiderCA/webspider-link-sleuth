@@ -9,10 +9,8 @@ const COOKIE_HEADER = "cookie";
 
 /** What to do with the requests pages make. */
 type RequestRules = {
-	/** The user's headers, with their names in lower case. */
-	headers: Readonly<Record<string, string>>;
-	/** Says which addresses get the headers. */
-	isOwnUrl: (url: URL) => boolean;
+	/** Whether pages send the user's headers (`addOwnHeaders`). One that a profile has kept was made without them. */
+	hasHeaders: boolean;
 	blockMedia: boolean;
 };
 
@@ -37,13 +35,62 @@ export function parseOwnHeaders(headers: Readonly<Record<string, string>>): Reco
  * @return A promise that resolves when the rules hold
  */
 export async function applyRequestRules(context: BrowserContext, rules: RequestRules): Promise<void> {
-	if (!rules.blockMedia && Object.keys(rules.headers).length === 0) return;
+	if (!rules.blockMedia && !rules.hasHeaders) return;
 	await context.route("**/*", (route) => handleRequest(route, rules));
 }
 
 /**
+ * Make a page send the user's headers with each request to their site. Each step of a redirect is looked at by itself:
+ * Playwright's own way to set headers repeats them to whatever site a redirect leads to. Frames of other sites run apart
+ * from the page, so what they ask of the user's site goes without the headers.
+ * @param page A page that has shown nothing yet
+ * @param headers The headers, with their names in lower case
+ * @param isOwnUrl Says which addresses get them
+ * @return A promise that resolves when it holds for every request from now on
+ */
+export async function addOwnHeaders(
+	page: Page,
+	headers: Readonly<Record<string, string>>,
+	isOwnUrl: (url: URL) => boolean,
+): Promise<void> {
+	if (Object.keys(headers).length === 0) return;
+	const cdp = await page.context().newCDPSession(page);
+	const send = async (requestId: string, request: { url: string; headers: Record<string, string> }): Promise<void> => {
+		const url = parseHttpUrl(request.url);
+		try {
+			const isOwn = url !== null && isOwnUrl(url);
+			await cdp.send("Fetch.continueRequest", {
+				requestId,
+				...(isOwn && { headers: mergeHeaders(request.headers, headers) }),
+			});
+		} catch {
+			// The page was closed, or the browser refused a header. An unanswered request would wait for ever: end it.
+			await cdp.send("Fetch.failRequest", { requestId, errorReason: "Failed" }).catch(() => {
+				/* It ended with its page. */
+			});
+		}
+	};
+	cdp.on("Fetch.requestPaused", ({ requestId, request }) => void send(requestId, request));
+	await cdp.send("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
+}
+
+/**
+ * Put the user's headers among a request's own, in the form Chrome's DevTools protocol has them.
+ * @param headers The request's headers
+ * @param ownHeaders The user's, with their names in lower case. They replace those of the same name
+ * @return All headers
+ */
+function mergeHeaders(
+	headers: Readonly<Record<string, string>>,
+	ownHeaders: Readonly<Record<string, string>>,
+): Array<{ name: string; value: string }> {
+	const others = Object.entries(headers).filter(([name]) => !(name.toLowerCase() in ownHeaders));
+	return [...others, ...Object.entries(ownHeaders)].map(([name, value]) => ({ name, value }));
+}
+
+/**
  * Make a page ask for nothing more, before it is closed. When a page closes, Chrome lets the requests go that wait for
- * `handleRequest`: without the user's headers, and those that `--block-media` stops too.
+ * the rules: without the user's headers, and those that `--block-media` stops too.
  * @param page The page. It can't be used after this
  * @return A promise that resolves when its scripts and its loading have stopped
  */
@@ -54,7 +101,7 @@ export async function stopRequests(page: Page): Promise<void> {
 }
 
 /**
- * Let one request go on, with the user's headers when it is for their site, or stop it.
+ * Let one request go on, or stop it.
  * @param route The request
  * @param rules What to do
  * @return A promise that resolves when the request is on its way. It never rejects
@@ -66,11 +113,9 @@ async function handleRequest(route: Route, rules: RequestRules): Promise<void> {
 			await route.abort();
 			return;
 		}
-		const url = parseHttpUrl(request.url());
-		const isOwn = url !== null && rules.isOwnUrl(url);
-		await route.continue(isOwn ? { headers: { ...request.headers(), ...rules.headers } } : {});
+		await route.continue();
 	} catch {
-		// The page was closed, or the browser refused a header. An unanswered request would wait for ever: end it.
+		// The page was closed. An unanswered request would wait for ever: end it.
 		await route.abort().catch(() => {
 			/* It ended with its page. */
 		});
