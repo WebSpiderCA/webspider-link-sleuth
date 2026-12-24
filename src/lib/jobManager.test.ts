@@ -103,7 +103,7 @@ describe("JobManager", () => {
 
 	it("refuses two jobs in one folder, waiting ones included, until the first has ended", async () => {
 		for (const name of ["a", "b", "c"]) add(name);
-		expect(() => add("C")).toThrow("Another job is writing");
+		expect(() => add("c")).toThrow("Another job is writing");
 		work.getRuns()[0].end();
 		await waitFor("a finished", "b running", "c running");
 		expect(() => add("a")).not.toThrow();

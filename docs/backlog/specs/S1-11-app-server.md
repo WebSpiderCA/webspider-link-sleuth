@@ -14,6 +14,16 @@ under "Changes to the API".
 - Results go to `WebSpiderOut` in the user's home folder, in a folder with an automatic name, unless chosen otherwise.
 - The report and the mirrored site can be opened from the app, and so can the job's folder.
 
+## Two pull requests
+
+The whole part is about 6,500 added lines, over the limit of 6,000, so it is split. Both halves were written and tested
+together.
+
+| | What | State |
+|---|---|---|
+| S1-11a | The jobs, without any connection: the API's types, and the rows with "a" under "Design" | In the first pull request |
+| S1-11b | The two servers, the API and the page: the rows with "b", and the end-to-end tests | Written; its pull request follows once the first is merged. The command `webspider gui` goes into it, once S1-08 is merged |
+
 ## Two origins
 
 | | The app | Results |
@@ -202,7 +212,7 @@ async function readEvents(after, onEvent) {
   a second. A result isn't in it: ask for `GET /api/jobs/<id>` once `hasResult` is true.
 - **`problem`** is for a list that fills while the job runs. Keep one entry for each address; drop it when a later event
   for that address has a status other than `broken` or `blocked`.
-- **`ping`** comes after 15 seconds of silence. A page that hears nothing for 45 seconds should connect again.
+- **`ping`** comes every 15 seconds. A page that hears nothing for 45 seconds should connect again.
 - In a `JobDetail`, everything up to its `seq` is included: skip older events.
 
 ### Errors
@@ -245,7 +255,14 @@ Every reply that isn't a success is an `AppErrorReply`. `message` is written for
 
 ### Changes to the API
 
-None yet.
+Only additions that fit the types as they were:
+
+- `ping` comes every 15 seconds, whether something happened or not.
+- A size (`maxFileBytes`, `maxTotalBytes`) can also be a text such as `"100m"`, and a list of extensions one text with
+  commas: S1-08's settings reader takes both.
+- `links` can lead to a file that was deleted since: that tab then says so. `hasResult` and the result stay.
+- There is no "fail when links are broken" as in the prototype: a check that finds broken links is `finished`.
+- A folder for a check must be new, empty, or that of an earlier check.
 
 ## Folders
 
@@ -263,32 +280,162 @@ None yet.
   gives the server a function that shows it.
 - **A name** is one folder: no separators, no names Windows keeps for devices, no dot at the start, at most 100
   characters. A folder that is a link to elsewhere is refused.
-- `S1-10` still decides whether a mirror may use the folder: only an empty one or an earlier mirror's.
+- **What is in the folder already:** S1-10 decides whether a mirror may use it: an empty one or an earlier mirror's. A
+  check may only use an empty one or an earlier check's. Its files have ordinary names, such as `sitemap.xml`, and could
+  take the place of the user's own.
+- **One job for each folder:** a second one is refused as long as the first runs or waits.
 - **The browser profile** for `keepLogins` is the app's own, in `base`. A request can't name another.
 
 ## Design
 
-`startAppServer(options)` → `AppServer` (the app's origin) and `ContentServer` (the results' origin), around one
-`JobManager`.
+`startAppServer(options)` makes everything and listens on both origins, around one `JobManager`.
 
-| File | What |
+| File | What | Half |
+|---|---|---|
+| `src/types/app.ts` | The API's types | a |
+| `httpReplies.ts` | `AppError`, replies and their headers, reading a JSON body | a |
+| `eventHub.ts` | `EventHub`: numbers the events, keeps the last ones, and sends them to the open streams | a |
+| `browserChoice.ts` | The browsers found here, with an id for each; the one an id stands for | a |
+| `jobRequest.ts` | `parseJobRequest`: a request's JSON as a job's settings, and those as the page sees them | a |
+| `jobSecrets.ts` | `createSecretHider`: takes a job's own secrets out of a text, by their values | a |
+| `outputPlaces.ts` | `OutputPlaces`: which folder a job gets | a |
+| `jobRunner.ts`, `jobResults.ts` | `runJob`: runs S1-07's or S1-10's processor; its outcome as a `JobResult` | a |
+| `appJob.ts` | `AppJob`: one job's state, and what the page sees of it | a |
+| `jobStore.ts` | `JobStore`: ended jobs on the disk, a file each | a |
+| `jobManager.ts` | `JobManager`: the queue, cancelling, the list, the end of the app | a |
+| `appSession.ts` | `AppSession`: the secret and the start codes | b |
+| `requestGuard.ts` | Whether a request may be answered at all, decided from its headers | b |
+| `localServer.ts` | A server that only this computer reaches, with its time limits | b |
+| `appApi.ts` | `AppApi`: which request does what | b |
+| `appPage.ts` | The page's files, read once at the start; its headers; the small page until S1-12 | b |
+| `fileSender.ts` | `sendFile`: one file of a folder, or a part of it | b |
+| `mirrorSite.ts`, `contentServer.ts` | The results' origin: mirrored sites and reports, each on a name of its own | b |
+| `systemOpener.ts` | Shows a folder in the file manager; opens an address in the user's own browser | b |
+| `appServer.ts` | `startAppServer`: makes the parts, listens, stops everything | b |
+
+Settings, their defaults and limits come from S1-08's `runOptions.ts` and `optionLimits.ts`. Small changes elsewhere:
+`cleanLine` (`logger.ts`), `SYSTEM_NAMES` (`mirrorFolder.ts`) and `REPORT_FILE_NAMES` (`reportWriter.ts`) are exported.
+
+### How a request is judged
+
+In this order, and before its body is read: a plain path → `Host` → `Origin` and `Sec-Fetch-Site` → the secret → the
+address → the method → the type → the length. So nobody without the secret learns which addresses exist, and a refused
+body is never read: the connection ends instead.
+
+- **Against another website, several of these are enough alone:** it doesn't know the secret; its requests carry its own
+  `Origin`; and one with JSON or the secret needs a permission (CORS) that the server never gives.
+- **DNS rebinding,** where somebody's own name is made to lead to this computer, makes the browser take the two for one
+  site. `Host` still has the wrong name then, and the page they could read doesn't hold the secret.
+- **No path of a request reaches the disk.** The page's files are in memory by their paths. A report has a fixed list of
+  names, and a mirror the paths of its `entries`. `sendFile` still follows every link and checks that the end is inside
+  the job's folder.
+- The secret and the codes are compared by their hashes, in constant time.
+
+### Jobs
+
+- **They run in the server's own process,** not in one of their own as in the prototype: a cancel can then let the job
+  write its result, and secrets aren't in a process's arguments. Every failure of a job ends as that job's `failed`.
+- **Secrets** are only in `AppJob`'s active part, which is dropped when the job ends. The page gets names, not values.
+  Messages lose the secrets twice: by their names (`redactText`), and by their values, whatever they are called. A value
+  of fewer than 4 characters isn't looked for. Addresses in lists stay whole, as in a report (S1-03).
+- **The folder is chosen without waiting for anything,** so two requests can't get the same one.
+- **The result the page gets** is made from the processor's outcome, never by reading `report.json` back. So the size of
+  that file doesn't matter.
+- **Ended jobs** are kept in `WebSpiderOut/.webspider-app/jobs`, one file each: two apps that are open at once don't
+  overwrite each other's list. The files have the log and the cut lists, and no secrets. Only the user can look in that
+  folder, which also has the browser profile.
+- **Closing the app** cancels all jobs and waits up to a minute for their results. Then the streams get `end`.
+
+### Showing results
+
+- **Each preview has the address of its job's name,** so the browser keeps mirrored sites, reports and the app apart
+  like any websites: no reading, cookies or storage of each other. A `Host` that isn't a known name gets nothing.
+- **Only `GET`,** with `nosniff`, the type that `mirror.json` gives (when it is a type), no CORS and no referrer.
+- **`report.html` has two policies:** its own, with the hashes of its script and styles, and a header that also holds
+  when somebody has put another file there. The report's other files are only saved, never shown.
+- **The top of a mirror's address** leads to the page of its first start address, as `homePath` does, read from the
+  `mirror.json` on the disk. So it is right for an earlier copy that stayed, and after the mirror is brought up to date.
+- **Ranges** are answered, so a mirrored video can be wound.
+
+### Limits
+
+| What | Limit |
 |---|---|
-| `src/types/app.ts` | The API's types |
-| `src/lib/appServer.ts` | `startAppServer`: makes the parts, listens, stops everything |
-| `src/lib/appApi.ts` | `AppApi`: which request does what |
-| `src/lib/requestGuard.ts` | Whether a request may be answered at all, decided from its headers |
-| `src/lib/httpReplies.ts` | Replies, their headers, `AppError`, and reading a JSON body |
-| `src/lib/appSession.ts` | `AppSession`: the secret and the start codes |
-| `src/lib/appPage.ts` | The page's files, read once at the start; the placeholder |
-| `src/lib/eventHub.ts` | `EventHub`: the last events, and the open streams |
-| `src/lib/jobRequest.ts` | `parseJobRequest`: a request's JSON as settings |
-| `src/lib/outputPlaces.ts` | `OutputPlaces`: which folder a job gets |
-| `src/lib/jobManager.ts` | `JobManager`: the queue, cancelling, the list |
-| `src/lib/appJob.ts` | `AppJob`: one job's state, and what the page sees of it |
-| `src/lib/jobRunner.ts` | `runJob`: runs a check or a mirror, and gives its result |
-| `src/lib/jobResults.ts` | A report or a manifest as a `JobResult` |
-| `src/lib/jobStore.ts` | `JobStore`: ended jobs on the disk |
-| `src/lib/contentServer.ts` | `ContentServer`: reports and mirrored sites, each on a name of its own |
-| `src/lib/systemOpener.ts` | Opens a folder in the file manager, or an address in the user's browser |
+| A command's body | 256 KB |
+| Jobs that run, wait, stay in the list | 2, 10, 100 |
+| Start addresses of a job | 20 |
+| Streams | 8; one whose reader falls 16 MB behind is ended |
+| Events kept | 2,000, and 4 million characters |
+| A job's log, its problems while it runs, a list of its result | 500 lines, 100, 100 |
+| A request's headers, all of it | 10 and 15 seconds to arrive |
+| A connection with nothing on it | 1 minute |
+| Connections, for each server | 100 |
 
-The rest of this section is completed with the code.
+## How the callers use it
+
+```ts
+const app = await startAppServer({ logger, pageDir, assetsDir, pickFolder, openFolder });
+await openAddress(app.createStartAddress()); // A new address each time the app is opened.
+await app.stop(); // Cancels the jobs, waits for their results, ends the browsers, frees the ports.
+```
+
+- **`webspider gui`:** print the start address too, for when no browser opens. Give a new one when the user asks again:
+  each works once. `logger` gets no addresses and no secrets. Stop on Ctrl+C, and wait for `stop()`.
+- **S1-13: load `createStartAddress()`** in the window. The page gets the secret by itself, so the window needs no
+  bridge to it (no preload script).
+- **S1-13: `pickFolder`** shows `dialog.showOpenDialog` and gives the path, or null. **`openFolder`** gets the folder of
+  a job, never a path from the page: check that it is a folder, then `shell.openPath`.
+- **S1-13: let the window go nowhere but `app.address`.** Every other address, those in `links` included, opens in the
+  user's browser or in a window without any bridge. Only `http`, `https` and `mailto`.
+- **S1-13: quitting** waits for `stop()`: hold `before-quit` until it is done.
+- **Don't use `runOptions` or the processors with anything from a request yourself:** `parseJobRequest` is the only way
+  in.
+- The bundle mustn't use `keepNames`: the small page's script is sent as text.
+
+## Known limits
+
+- **Safari** wasn't tried. It may not know names that end in `.localhost`, which Chrome, Edge and Firefox do: previews
+  would then not open there. The report and the copy can be opened from their folder.
+- **Another program of the same user** can read the start address when the browser is started with it. The code in it
+  works once, so if somebody else uses it first, the user's own page says that it isn't connected.
+- **A mistake in the crawl's code that nobody catches** ends the whole app. A process for each job would prevent that,
+  but needs a second program in the bundle.
+- **`keepLogins`:** the profile stays until its folder, `WebSpiderOut/.webspider-app/browser-profile`, is deleted. The
+  app has no button for that yet.
+- A mirrored script that came with a wrong type doesn't run in the preview (`nosniff`), though it may from disk.
+- The folder of a job that is running can't be used by another job of this app. For other programs, S1-10's own lock
+  guards mirrors only.
+
+## Tests
+
+Unit tests for each module; `appServer.test.ts` attacks the running server over a connection: wrong and missing secrets,
+names, origins, types, lengths, half-open requests. End to end (`test/e2e/app.test.ts`): a whole check and a whole
+mirror, two jobs at once, a cancel, a browser that dies, a reload, the app closing in the middle, and the attacks in a
+real Chrome from another website, from a name that is made to lead here, and from a mirrored site, each even with the
+secret.
+
+The opening of folders and of the browser is tested without really opening anything.
+
+## Defects in the prototype
+
+**Run** = reproduced; **Read** = seen in the code. Each has a test here.
+
+| Defect | How |
+|---|---|
+| Any website can start a job (Run), cancel one or make a folder dialog appear (Read): no secret, no `Origin` check, any content type | Run |
+| A request names any program as the browser, and it is started | Run |
+| A mirrored site is shown on the app's own address, so its scripts can do all of that and read other jobs | Read |
+| No `Host` check: a name made to lead here reads everything (DNS rebinding) | Read |
+| A request names any folder for the output, and any for the browser profile | Read |
+| Everything in a job's folder is served, also what the job didn't make, and through links to anywhere | Read |
+| `//other.host/api/jobs` is taken for `/api/jobs` | Read |
+| A command that is too long gets no answer, and others are read whole before they are refused | Read |
+| Passwords in start addresses are in the replies, in the log, and in the arguments of a process that others can list | Read |
+| Cancelling kills the job at once: no report, and on Windows never one | Read |
+| Closing doesn't wait for the job, so its browser can stay | Read |
+| A job's failure is explained by the last line of its log with the word "error" in it, which can be a checked address | Read |
+| Two jobs for one site in the same second write into the same folder | Read |
+| Whole reports stay in memory, for up to 40 jobs; one over 500 MB can't be shown at all | Read |
+| Earlier jobs are gone when the app is closed | Read |
+| A video in a preview can't be wound | Read |
+| On Windows, a folder with a comma in its path isn't shown | Read |

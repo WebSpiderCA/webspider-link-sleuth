@@ -7,6 +7,7 @@ import {
 	readdirSync,
 	realpathSync,
 	rmSync,
+	statSync,
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
@@ -38,7 +39,7 @@ function choose(choice: OutputChoice | undefined, mode: JobMode = "check", inUse
 		choice,
 		mode,
 		startUrl: new URL("https://site.test/a"),
-		isInUse: (folder) => inUse.map(getFolderKey).includes(getFolderKey(folder)),
+		isInUse: (folder) => inUse.some((used) => getFolderKey(used) === getFolderKey(folder)),
 		findJobFolder: (id) => (id === "1" ? join(base, "earlier") : null),
 	});
 }
@@ -48,6 +49,10 @@ describe("OutputPlaces", () => {
 		expect(readdirSync(base)).toEqual([".webspider-app"]);
 		expect(existsSync(places.getJobsDir())).toBe(true);
 		expect(places.getPlaces()).toEqual([{ id: "base", path: base }]);
+	});
+
+	it.skipIf(process.platform === "win32")("lets only the user look at the logins", () => {
+		expect(statSync(join(base, ".webspider-app")).mode & 0o077).toBe(0);
 	});
 
 	it("says which folder can't be made", () => {
@@ -140,8 +145,8 @@ describe("OutputPlaces", () => {
 		expect(() => choose({ job: "2" })).toThrow("no such job");
 	});
 
-	it("doesn't give a folder that a job is writing in, in any letter case", () => {
-		expect(() => choose({ place: "base", name: "A" }, "mirror", [join(base, "a")])).toThrow("Another job");
+	it("doesn't give a folder that a job is writing in", () => {
+		expect(() => choose({ place: "base", name: "a" }, "mirror", [join(base, "a")])).toThrow("Another job");
 		expect(() => choose({ job: "1" }, "check", [join(base, "earlier")])).toThrow("Another job");
 	});
 
@@ -164,5 +169,14 @@ describe("OutputPlaces", () => {
 			return places.addPicked(join(root, `p${i}`)).id;
 		});
 		expect(places.getPlaces().map(({ id }) => id)).toEqual(["base", ...ids.slice(1)]);
+	});
+});
+
+describe("getFolderKey", () => {
+	it("knows a folder by another letter case where the system does", () => {
+		for (const platform of ["win32", "darwin"] as const) {
+			expect(getFolderKey("/out/A", platform)).toBe(getFolderKey("/out/a", platform));
+		}
+		expect(getFolderKey("/out/A", "linux")).not.toBe(getFolderKey("/out/a", "linux"));
 	});
 });

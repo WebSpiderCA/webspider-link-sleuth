@@ -167,10 +167,11 @@ export class OutputPlaces {
 /**
  * Get the text that two folders share when they are the same one.
  * @param folder Its full path
- * @return The text to compare. On Linux it can also be the same for two folders that differ only in letter case
+ * @param platform The system. Only Linux takes "A" and "a" for two folders
+ * @return The text to compare
  */
-export function getFolderKey(folder: string): string {
-	return getNameKey(folder);
+export function getFolderKey(folder: string, platform: NodeJS.Platform = process.platform): string {
+	return platform === "linux" ? folder : getNameKey(folder);
 }
 
 /**
