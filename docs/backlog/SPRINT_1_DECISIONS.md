@@ -98,6 +98,7 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 87 | 2026-12-24 | S1-11 | Two jobs run at once, 10 wait, and the last 100 stay in the list after a restart | Enough for normal use, and easy on the computer | Easy | |
 | 88 | 2026-12-24 | S1-11 | "Keep logins" uses a browser profile of the app's own. There is no button yet to clear it | Your normal browser profile is never touched | Easy | |
 | 89 | 2026-12-24 | S1-11 | The app has no "fail on broken links" setting | It only makes sense for scripts | Easy | |
+| 90 | 2026-12-24 | S1-11 | A new check may reuse an earlier check's folder even when you added files of your own; only files with a report's own names are replaced | Your note beside a report shouldn't block the next check | Easy | |
 
 ## Planned, unless the owner objects first
 
