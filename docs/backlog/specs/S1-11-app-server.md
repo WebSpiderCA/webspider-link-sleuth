@@ -464,3 +464,14 @@ The first review, of 5039b2e, found three defects and ten smaller points. The fi
 | 11 | Two comments name `appServer.test.ts`, which isn't here | By design: it comes with S1-11b |
 | 12 | The example has the header's name in capitals | Fixed in the example: names come back in lower case |
 | 13 | `parseSwitch` in `runOptions.ts` takes null for "left out" | Belongs to S1-08 (PR #11), and is passed on to its review |
+
+Fix check 1, of 1c43d32: confirmed, no new defects. The second half needs no change: with e569978 reverted on top of the
+fixes, the type check and all unit tests pass.
+
+Leftover nits (fix check 1):
+
+- `outputPlaces.ts:232` and "Folders" above: "what else the user has put there stays" should say "but not under the names
+  of a report's files".
+- `outputPlaces.ts:199`: a name with too many bytes gets the message about 100 letters.
+- `outputPlaces.test.ts:164`: skipped only on Linux, so it would fail on a Mac whose disk tells letter case apart.
+- `outputPlaces.ts:222, 249, 270`: `isEmptyFolder`, `readStart` and `makeFolderError` have no `@param` and `@return`.
