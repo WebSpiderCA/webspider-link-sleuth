@@ -11,7 +11,7 @@ import { parseCrawlScope } from "./crawlScope";
 import { startCrawl } from "./crawlSession";
 import { DownloadStore } from "./downloadStore";
 import { getErrorMessage } from "./errors";
-import { formatBytes, formatDuration } from "./format";
+import { formatBytes, formatDuration, formatQuantity } from "./format";
 import { countLinks, MirrorFinisher } from "./mirrorFinisher";
 import { getOldFiles, openMirrorFolder } from "./mirrorFolder";
 import { buildFirstManifest, buildManifest } from "./mirrorManifest";
@@ -195,7 +195,8 @@ export class MirrorProcessor {
 	private reportEnd({ summary, durationMs }: MirrorManifest): void {
 		const { pages, assets, bytes, errors, blocked, skipped } = summary;
 		this.logger.info(
-			`Saved ${pages} pages and ${assets} files (${formatBytes(bytes)}) in ${formatDuration(durationMs)}: ` +
+			`Saved ${formatQuantity(pages, "page")} and ${formatQuantity(assets, "file")} (${formatBytes(bytes)}) ` +
+				`in ${formatDuration(durationMs)}: ` +
 				`${errors} failed, ${blocked} blocked, ${skipped} skipped.`,
 		);
 	}

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { join, parse, resolve } from "node:path";
 
-import { getRunFolderName, resolveInside } from "./paths";
+import { getRunFolderName, removeDrive, resolveInside } from "./paths";
 
 describe("resolveInside", () => {
 	const root = resolve("mirror-out");
@@ -30,6 +30,13 @@ describe("resolveInside", () => {
 	it("works when the folder is a whole drive", () => {
 		const drive = parse(root).root;
 		expect(resolveInside(drive, "a/b.html")).toBe(join(drive, "a", "b.html"));
+	});
+});
+
+describe("removeDrive", () => {
+	it("removes only a drive", () => {
+		expect(["C:\\a:b", "c:/a", "\\\\?\\C:\\a"].map(removeDrive)).toEqual(["\\a:b", "/a", "\\a"]);
+		for (const path of ["C:a", "ab:/c", "/a:/b", "a", ""]) expect(removeDrive(path)).toBe(path);
 	});
 });
 

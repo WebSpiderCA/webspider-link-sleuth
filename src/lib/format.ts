@@ -59,6 +59,17 @@ export function formatDuration(ms: number): string {
 }
 
 /**
+ * Format a count with what is counted.
+ * @param count How many there are
+ * @param singular What one is called, such as "page" or "address"
+ * @param plural What several are called, when it isn't the same with an "s"
+ * @return Such as "1 page", "0 pages" or "2 addresses"
+ */
+export function formatQuantity(count: number, singular: string, plural = `${singular}s`): string {
+	return `${count} ${count === 1 ? singular : plural}`;
+}
+
+/**
  * Read a size a person typed.
  * @param text A number of bytes, or one with k, m, g or t, such as "500k", "100MB" or "1.5 GB"
  * @return The size in whole bytes. It throws when the text is anything else

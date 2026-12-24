@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { open, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 
-import { formatBytes, formatDuration } from "./format";
+import { formatBytes, formatDuration, formatQuantity } from "./format";
 import { getErrorCode, getErrorHint } from "./safeFile";
 
 /** What temporary files are called, after their number. */
@@ -121,7 +121,7 @@ export class DownloadStore {
 				throw err;
 			}
 			if (expectedSize !== null && size !== expectedSize) {
-				problem = makeBroken(`${size} bytes came instead of ${expectedSize}`);
+				problem = makeBroken(`${formatQuantity(size, "byte")} came instead of ${expectedSize}`);
 			}
 			return problem === null;
 		});

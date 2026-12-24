@@ -58,6 +58,21 @@ const LINUX_PATHS: Readonly<Record<BrowserKind, readonly string[]>> = {
 };
 
 /**
+ * NoBrowserError says that there is no browser to use, although the user didn't choose one: the computer is the
+ * problem, not the command line.
+ */
+export class NoBrowserError extends Error {
+	/**
+	 * Create the error.
+	 * @param message What is wrong, and how to fix it
+	 */
+	public constructor(message: string) {
+		super(message);
+		this.name = "NoBrowserError";
+	}
+}
+
+/**
  * Find the browsers installed in the usual places. A web request may choose only among these.
  * @param search What to look at
  * @return The browsers, the one to prefer first. Empty when there is none
@@ -99,18 +114,19 @@ export function getBrowserPath(choice: string, search: BrowserSearch = getSystem
 /**
  * Get the browser to start when the user didn't choose one.
  * @param search What to look at
- * @return The path of its program
+ * @return The path of its program. It throws a `NoBrowserError` when there is none
  */
 function getAutoPath(search: BrowserSearch): string {
 	const variable = PATH_VARIABLES.find((name) => search.env[name]?.trim());
 	const path = variable && search.env[variable]?.trim();
 	if (path) {
 		if (search.isFile(path)) return path;
-		throw new Error(`${variable} names a browser that isn't there: "${path}". Correct it, or remove it.`);
+		// Without the value: nothing has checked that it is a path, and not an address with a login.
+		throw new NoBrowserError(`${variable} names a browser that isn't there. Correct it, or remove it.`);
 	}
 	const [browser] = findBrowsers(search);
 	if (browser) return browser.path;
-	throw new Error("No Chrome, Edge or Chromium found. Install one, or give the path of its program.");
+	throw new NoBrowserError("No Chrome, Edge or Chromium found. Install one, or give the path of its program.");
 }
 
 /**
