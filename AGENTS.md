@@ -23,9 +23,11 @@ Read the file whole at that point: these aren't loaded automatically.
   in chat for that one time. The user merges.
 - **Commits:** one line of at most 100 characters, `<part>: <message>`. Stage only your own files, by path (never
   `git add -A`). No AI trailers.
-- **The test gate:** `npm run format:check`, then `npm test` (which runs lint, typecheck, the build once there is one,
-  the unit tests and the end-to-end tests). Run it before opening a PR and again after review fixes.
+- **The test gate:** `npm run format:check`, then `npm test` (which runs lint, typecheck, the build, the unit
+  tests and the end-to-end tests). Run it before opening a PR and again after review fixes.
 - **A new working copy** (a clone or a git worktree) needs its own `npm ci` first.
+- **Running it:** `npm run build`, then `node bin/webspider.js check <address>`. `npm run dev -- check <address>` does
+  both.
 - **Long output** goes to `.run/logs/<name>.log` (git-ignored); read its tail.
 
 # Coding standard

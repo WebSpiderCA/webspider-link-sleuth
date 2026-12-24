@@ -1,0 +1,157 @@
+import type { CommandName } from "../types/commandLine";
+import type { CrawlEvent, CrawlPhase, CrawlProgress } from "../types/crawl";
+import type { Logger } from "../types/logger";
+
+import { formatDuration } from "./format";
+
+/** How progress is shown: one line that changes, a new line now and then, or not at all. */
+export type ProgressMode = "live" | "plain" | "off";
+
+/** Where it is written, such as `process.stderr`. */
+type ProgressStream = Pick<NodeJS.WriteStream, "write"> & Partial<Pick<NodeJS.WriteStream, "isTTY" | "columns">>;
+
+/** Back to the start of the line, and wipe it. */
+const CLEAR_LINE = "\r\x1b[K";
+/** The width of a terminal that doesn't tell. */
+const DEFAULT_COLUMNS = 80;
+/** The live line's clock ticks this often, so that a slow page doesn't look like a program that hangs. */
+const TICK_MS = 1000;
+/** A log of an hour's run then has 360 lines of progress. */
+const PLAIN_INTERVAL_MS = 10_000;
+const MS_PER_SECOND = 1000;
+const MS_PER_MINUTE = 60_000;
+
+/** What each phase is called. */
+const PHASE_TEXTS: Readonly<Record<CommandName, Readonly<Record<CrawlPhase, string>>>> = {
+	check: { starting: "Starting the browser", crawling: "Checking", writing: "Writing the report" },
+	mirror: { starting: "Starting the browser", crawling: "Saving", writing: "Finishing the copy" },
+};
+
+/**
+ * Choose how to show progress.
+ * @param stream Where it goes
+ * @param isQuiet Whether the user wants none
+ * @param env The environment. Build servers set `CI`, and a terminal without control codes says that it is "dumb"
+ * @return The mode
+ */
+export function getProgressMode(
+	stream: ProgressStream,
+	isQuiet: boolean,
+	env: Readonly<Record<string, string | undefined>>,
+): ProgressMode {
+	if (isQuiet) return "off";
+	return stream.isTTY && !env.CI && env.TERM !== "dumb" ? "live" : "plain";
+}
+
+/**
+ * ProgressView shows how far a run is. It writes only its own words and numbers, never a text from a page.
+ */
+export class ProgressView {
+	private stream: ProgressStream;
+	private command: CommandName;
+	private mode: ProgressMode;
+	private startedMs: number;
+	private phase: CrawlPhase | null;
+	private progress: CrawlProgress | null;
+	private shownMs: number;
+	private timer: NodeJS.Timeout | null;
+
+	/**
+	 * Create the view. It shows nothing before the first event.
+	 * @param stream Where it goes. Not where the result goes, so that a result in a file has no progress in it
+	 * @param command What runs
+	 * @param mode How to show it
+	 */
+	public constructor(stream: ProgressStream, command: CommandName, mode: ProgressMode) {
+		this.stream = stream;
+		this.command = command;
+		this.mode = mode;
+		this.startedMs = performance.now();
+		this.phase = null;
+		this.progress = null;
+		this.shownMs = 0;
+		this.timer = null;
+	}
+
+	/** Show an event of the run. */
+	public showEvent(event: CrawlEvent): void {
+		if (this.mode === "off" || event.type === "result") return;
+		if (event.type === "progress") {
+			this.progress = event;
+			if (this.mode === "live") this.drawLine();
+			else if (performance.now() - this.shownMs >= PLAIN_INTERVAL_MS) this.writeLine();
+			return;
+		}
+		this.phase = event.phase;
+		this.progress = null;
+		if (this.mode === "plain") {
+			this.writeLine();
+			return;
+		}
+		this.drawLine();
+		this.timer ??= setInterval(() => this.drawLine(), TICK_MS).unref();
+	}
+
+	/** Remove the live line, for good. */
+	public close(): void {
+		if (this.timer) clearInterval(this.timer);
+		this.timer = null;
+		this.clearLine();
+		this.mode = "off";
+	}
+
+	/**
+	 * Make a logger that keeps the live line below what it writes. Otherwise the two would be on one line.
+	 * @param logger What writes the lines
+	 * @return The logger
+	 */
+	public wrapLogger(logger: Logger): Logger {
+		const wrap = (write: (message: string) => void) => (message: string) => {
+			this.clearLine();
+			write(message);
+			this.drawLine();
+		};
+		return {
+			info: wrap(logger.info),
+			debug: wrap(logger.debug),
+			warn: wrap(logger.warn),
+			error: wrap(logger.error),
+		};
+	}
+
+	/** Write the line anew in the same place. */
+	private drawLine(): void {
+		if (this.mode !== "live" || !this.phase) return;
+		// A line as wide as the terminal would go on in the next one, which can't be wiped.
+		const width = (this.stream.columns || DEFAULT_COLUMNS) - 1;
+		this.stream.write(CLEAR_LINE + this.getText().slice(0, width));
+	}
+
+	/** Wipe the live line. */
+	private clearLine(): void {
+		if (this.mode === "live" && this.phase) this.stream.write(CLEAR_LINE);
+	}
+
+	/** Write the line as one of its own. */
+	private writeLine(): void {
+		this.shownMs = performance.now();
+		this.stream.write(`${this.getText()}\n`);
+	}
+
+	/** Get what the line says, in ASCII: a file that Windows PowerShell writes garbles anything else. */
+	private getText(): string {
+		if (!this.phase) return "";
+		const text = PHASE_TEXTS[this.command][this.phase];
+		if (!this.progress) return `${text}...`;
+		const { found, finished, pagesRead, broken, blocked } = this.progress;
+		return (
+			`${text}: ${finished} of ${found} addresses, ${pagesRead} pages read, ${broken} broken, ${blocked} blocked, ` +
+			formatElapsed(performance.now() - this.startedMs)
+		);
+	}
+}
+
+/** Format how long a run has taken so far, in whole seconds. */
+function formatElapsed(ms: number): string {
+	return ms < MS_PER_MINUTE ? `${Math.floor(ms / MS_PER_SECOND)}s` : formatDuration(ms);
+}

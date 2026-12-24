@@ -46,3 +46,164 @@ The prototype had only lower ones.
 | `timeoutMs` | 1,000 | 1 hour | `--timeout 30` is nearly always meant as seconds, and then every link looked broken |
 | `maxUrls` | 1 | 1,000,000 | About 2 GB of memory |
 | `maxFileBytes`, `maxTotalBytes` | 1 | | |
+
+## Commands
+
+| Typed | Does | |
+|---|---|---|
+| `webspider check <address> [more] [options]` | Checks a site's links | Kept |
+| `webspider mirror <address> [more] [options]` | Saves a copy of a site | Kept |
+| `webspider`, `--help`, `-h`, `help [command]`, `<command> --help` | Help. For the program it is now short; each command has only its own options | Changed |
+| `webspider --version`, `-v`, `version` | The version | Kept |
+| `webspider gui` | S1-11 adds it | Later |
+
+## Options
+
+Kept from the prototype with their meaning and defaults, unless the last column says otherwise. "Both" is `check` and
+`mirror`.
+
+| Option | For | Default | |
+|---|---|---|---|
+| `-o`, `--output <folder>` | both | `webspider-out/<command>-<host>-<date>-<time>` | |
+| `-d`, `--depth <n>` | both | check: no limit; mirror: 5 | |
+| `-c`, `--concurrency <n>` | both | 4 | At most 32 |
+| `--delay`, `--timeout`, `--wait <ms>` | both | 100, 30000, 0 | Whole numbers, at most an hour. `--timeout` at least 1000 |
+| `--max-urls <n>` | both | 5000 | At most 1,000,000 |
+| `--include`, `--exclude <pattern>` | both, repeatable | | |
+| `--same-domain`, `--ignore-robots`, `--ignore-https-errors`, `--headed` | both | off | |
+| `--user-agent <text>` | both | Chrome's, with this tool's name | |
+| `--lang <code>` | both | en-US | A wrong one is refused; it used to fail on every page |
+| `--browser <name\|path>` | both | the first one found | |
+| `--profile <folder>` | both | | |
+| `--header "Name: value"` | both, repeatable | | Refuses the headers Chrome sets itself (below) |
+| `--cookie "name=value"` | both, repeatable | | One cookie each |
+| `--header-file`, `--cookie-file`, `--url-file <file>` | both, repeatable | | **New** (see "Secrets") |
+| `--verbose`, `--quiet`, `--json` | both | off | `--quiet` still prints the summary |
+| `--block-media` | both | off | Changed: a mirror took it and ignored it |
+| `--no-external`, `--no-anchors`, `--check-mailto` | check | off | `--no-anchors` works now |
+| `--fail-on-broken` | check | off | Changed: also counts invalid addresses and pages whose links couldn't be read. Not blocked links |
+| `--no-parent`, `--span-hosts`, `--no-convert-links`, `--no-host-dirs`, `--skip-existing` | mirror | off | |
+| `--accept`, `--reject <ext,ext>` | mirror | | Changed: repeatable, and something that can't be an extension (`*.png`) is refused |
+| `--max-size <size>` | mirror | 100 MB | Changed: `check` took it, but it downloads no files |
+| `--max-total-size <size>` | mirror | 5 GB | **New** |
+
+- The last value counts when an option that isn't repeatable is given twice, as before.
+- **Changed: an empty value is refused.** `--output "$FOLDER"` with a variable that isn't set used to write elsewhere
+  without a word.
+- **Headers Chrome sets itself** (`Host`, `Referer`, `Sec-…` and the others the Fetch standard forbids) are refused.
+  Tried in Chrome: it leaves the user's out without an error, while our own requests would send them.
+
+## Exit codes
+
+| Code | When | Prototype |
+|---|---|---|
+| 0 | Done, whatever was found | 0 |
+| 1 | Done, and `--fail-on-broken` found something | 1 |
+| 2 | The command line is wrong. Nothing was started | 2 |
+| 3 | It failed: the browser didn't start or stopped halfway, a file couldn't be written, a mirror saved nothing at all, or an error nobody expected | 2, or 0 for the mirror |
+| 130 | Cancelled, also when something broken was found by then | 130, without a result |
+
+Failure gets its own code so that a build server can tell a mistyped option from a site that couldn't be checked. S1-06
+suggested 1 for a report file that can't be written; that would look like broken links.
+
+## Design
+
+`src/index.ts` only puts the pieces together: read the command line, get the settings, run the processor, print the
+summary, give the exit code. **For `webspider gui`:** add `"gui"` to `CommandName` and `COMMAND_NAMES`, its options to
+`FLAGS`, its text to `commandHelp.ts`, a kind of its own to `RunConfig`, and its branch to `runCommand`. `CancelSignals`
+works for it as it is.
+
+| File | What |
+|---|---|
+| `commandFlags.ts` | `FLAGS`: one table of every option, with its help text and the setting it gives |
+| `commandLine.ts` | `parseCmdArgs`: what was typed. Node's `parseArgs`, not strict: its own messages repeat values |
+| `nearestName.ts` | `findNearestName`: "Did you mean …?" |
+| `commandConfig.ts` | `getRunCfg`: reads the files, checks the settings, then finds the folder, browser and profile |
+| `settingsFile.ts` | `readSettingsFile`: one setting a line |
+| `commandHelp.ts` | `renderHelp`: from `FLAGS` and the defaults, 80 columns, plain ASCII |
+| `exitCodes.ts` | The codes and what the help says about them |
+| `progressView.ts` | `ProgressView`: the live line, or plain lines |
+| `cancelSignals.ts` | `CancelSignals`: Ctrl+C and the like |
+| `runSummary.ts` | The summary for people, for `--json`, and the exit code |
+| `errorDetails.ts` | Message, stack and causes of an error, without secrets |
+
+### Messages
+
+- **Results go to stdout, progress and problems to stderr.** So `webspider check … > result.txt` still shows progress.
+- **A wrong command line** gives one line on stderr, no help after it, exit code 2, and nothing is started or written.
+- **Progress** is one line that changes in a terminal: counts and time, never an address. In a pipe, on a build server
+  (`CI` is set) or in a "dumb" terminal, it is a plain line at each step and every 10 seconds. With `--quiet` or `--json`
+  there is none.
+- **No colours at all,** so `NO_COLOR` is respected without looking at it.
+- **Text from pages** reaches the terminal only through the logger, which makes it one line without control characters.
+  `--json` escapes the few that JSON would leave.
+- **When nobody reads the output any more** (`| head`), the run goes on and the report is written.
+
+### Secrets
+
+- What is on a command line can be seen by other users of the computer, and the shell remembers it. The help says so, and
+  offers `--header-file`, `--cookie-file` and `--url-file` (an address can hold a login): one a line, `#` for notes.
+  They are options of their own, not `--header @file` as in curl, because `@` means something else in PowerShell.
+- A file that is missing or empty is refused: going on would check the site as somebody who isn't signed in.
+- No message repeats the value of a header or cookie, or what comes before an `@` in an address, also when it was given
+  to the wrong option.
+
+### Ending
+
+- **The first Ctrl+C** cancels the run: the browser closes and what was found is written. **The second one** ends the
+  program at once; Playwright ends the browser when the program exits. `SIGTERM`, `SIGHUP` (a closed terminal) and
+  Ctrl+Break count too.
+- A second one within half a second is the same one: npm passes on what the terminal has sent already.
+- Once the result is there, signals do nothing for the last moment, or they would replace the exit code.
+- A browser that doesn't close is given 15 seconds (S1-05). The program then ends by itself after 5 more, and takes the
+  browser with it.
+- An error nobody handled ends the program with 3. Node's own code is 1, which means broken links here.
+
+## The build
+
+`npm run build` runs `scripts/build.ts`: esbuild makes `bin/webspider.js` from `src/index.ts`. `scripts/bundles.ts` has
+the list of bundles, for S1-11 to S1-13 to add to.
+
+- `playwright-core` and `parse5` stay in `node_modules`: the first loads its own files by path, the second gains nothing
+  from being copied, and both keep their licences. A test checks that the bundle needs nothing but `dependencies`.
+- `keepNames` is off, or no page could be read (S1-02). A check of the fixture site with the built program guards it.
+- `npm run dev -- check <address>` builds and runs that bundle.
+- The end-to-end tests build it first (`test/fixtures/buildProgram.ts`), so they never test an old one.
+
+## Defects in the prototype
+
+**Run** = reproduced; **Read** = seen in the code. Each has a test.
+
+| Defect | How |
+|---|---|
+| Run with `tsx`, no page can be read, and the check says there are no links | Run |
+| `--no-anchors` does nothing | Run |
+| A header, cookie or address that is wrong is repeated in the message, password included | Read |
+| Headers that Chrome sets itself are left out without a word | Run |
+| Ctrl+C ends the program without a report | Read |
+| When the reader of the output goes away, the program ends without a report | Read |
+| A failure has the same exit code as a wrong option | Read |
+| A mirror that saved nothing ends with 0 | Read |
+| `--fail-on-broken` passes over invalid addresses, and over pages that couldn't be read | Read |
+| `--block-media` with `mirror`, and `--max-size` with `check`, do nothing | Read |
+| `--timeout 30`, meant as seconds, makes every link look broken | Read |
+| `--accept ","` and `--accept "*.png"` do nothing, or leave out everything | Read |
+| An option with an empty value counts as not given | Read |
+| A mistyped option gives 60 lines of help, with the message above them | Read |
+
+## Tests
+
+Unit tests per module. End to end, with the built program as a child process: `test/e2e/commandLine.test.ts` (results,
+exit codes, wrong usage, secrets, control characters, pipes) and `test/e2e/programEnd.test.ts` (Ctrl+C, the second one, a
+browser that doesn't close, an error nobody handles). After each of the latter no browser may be left: it is known by
+its temporary folder, which is in its command line.
+
+**A real Ctrl+C on Windows:** Node's `kill("SIGINT")` ends a program there without asking it. The tests start it from a
+small PowerShell script in a hidden console and send that console the event. Programs started in the background, as
+agents and some build servers do, ignore Ctrl+C and pass that on to what they start, so the script turns that off first.
+
+## Known limits
+
+- The live line was tested with a made-up terminal only, as the tests have no real one.
+- Closing the terminal window on Windows gives a program about ten seconds, too few to write a very large report.
+- The help is in English only, as everything else.
