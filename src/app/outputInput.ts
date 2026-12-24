@@ -2,7 +2,7 @@ import type { AppInfo, JobMode, JobView, OutputChoice, OutputPlace } from "../ty
 
 import { getMessage } from "./appActions";
 import { make, makeButton, setShown, setText } from "./dom";
-import { FieldRow } from "./settingInputs";
+import { FieldRow, TYPING } from "./settingInputs";
 
 const BASE_PLACE = "base";
 type Choice = "new" | "job" | "picked";
@@ -26,18 +26,23 @@ export class OutputInput {
 	private parts: OutputParts;
 	private element: HTMLElement;
 	private radios: Map<Choice, HTMLInputElement>;
+	private choice: Choice;
 	private nameRow: FieldRow;
 	private problem: HTMLElement;
 	private pickedPath: HTMLElement;
 	private picked: OutputPlace | null;
 
+	/**
+	 * Create the input.
+	 * @param parts What it needs
+	 */
 	public constructor(parts: OutputParts) {
 		this.parts = parts;
 		this.radios = new Map<Choice, HTMLInputElement>();
 		this.picked = null;
 		this.pickedPath = make("p", { class: "help path" });
-		this.problem = make("p", { class: "field-problem", hidden: true });
-		const input = make("input", { type: "text", autocomplete: "off", spellcheck: "false" });
+		this.problem = make("p", { class: "field-problem", id: "output-problem", hidden: true });
+		const input = make("input", { ...TYPING, type: "text" });
 		this.nameRow = new FieldRow(
 			input,
 			"output-name",
@@ -46,17 +51,19 @@ export class OutputInput {
 		);
 		input.addEventListener("input", parts.onChange);
 		this.element = this.makeElement();
-		this.select(this.canUpdate() && parts.mode === "mirror" ? "job" : "new");
+		this.choice = this.canUpdate() && parts.mode === "mirror" ? "job" : "new";
+		this.select(this.choice);
 	}
 
+	/** Get the choices. */
 	public getElement(): HTMLElement {
 		return this.element;
 	}
 
 	/** Get what a request says about it. Undefined is a new folder with an automatic name. */
 	public getOutput(): OutputChoice | undefined {
-		const { basis } = this.parts;
-		const choice = this.getChoice();
+		const { choice, parts } = this;
+		const { basis } = parts;
 		if (choice === "job" && basis) return { job: basis.id };
 		if (choice === "picked" && this.picked) return { place: this.picked.id };
 		const name = String(this.nameRow.getValue()).trim();
@@ -84,9 +91,8 @@ export class OutputInput {
 
 	/** Get the control to correct. */
 	public getControl(): HTMLElement {
-		return this.getChoice() === "new"
-			? this.nameRow.getControl()
-			: (this.radios.get(this.getChoice()) ?? this.nameRow.getControl());
+		const radio = this.choice === "new" ? null : this.radios.get(this.choice);
+		return radio ?? this.nameRow.getControl();
 	}
 
 	/** Check whether there is an earlier folder to use again. */
@@ -110,7 +116,7 @@ export class OutputInput {
 		}
 		return make(
 			"fieldset",
-			{ class: "group" },
+			{ class: "group", "aria-describedby": "output-problem" },
 			make("legend", {}, "Where to save"),
 			this.problem,
 			// One choice alone is none.
@@ -123,8 +129,10 @@ export class OutputInput {
 		const id = `output-${choice}`;
 		const radio = make("input", { type: "radio", name: "output", id, value: choice });
 		radio.addEventListener("change", () => {
-			this.select(choice);
-			if (choice === "picked" && !this.picked) void this.pick();
+			// "Another folder" is chosen once there is one. Until then, the form says and sends what was chosen before.
+			const isMissing = choice === "picked" && !this.picked;
+			this.select(isMissing ? this.choice : choice);
+			if (isMissing) void this.pick();
 		});
 		this.radios.set(choice, radio);
 		return make("div", { class: "field switch" }, radio, make("div", {}, make("label", { for: id }, label), extra));
@@ -132,23 +140,22 @@ export class OutputInput {
 
 	/** Choose one, and show only what belongs to it. */
 	private select(choice: Choice): void {
+		this.choice = choice;
 		for (const [name, radio] of this.radios) radio.checked = name === choice;
 		setShown(this.nameRow.getElement(), choice === "new");
 		this.setProblem("");
 		this.parts.onChange();
 	}
 
-	private getChoice(): Choice {
-		return [...this.radios].find(([, radio]) => radio.checked)?.[0] ?? "new";
-	}
-
-	/** Let the user pick a folder. */
+	/** Let the user pick a folder. Without one, everything stays as it was. */
 	private async pick(): Promise<void> {
+		this.setProblem("");
 		try {
 			const place = await this.parts.pickPlace();
-			if (place) this.picked = place;
-			setText(this.pickedPath, this.picked?.path ?? "");
-			this.select(this.picked ? "picked" : "new");
+			if (!place) return;
+			this.picked = place;
+			setText(this.pickedPath, place.path);
+			this.select("picked");
 		} catch (err) {
 			this.setProblem(getMessage(err));
 		}

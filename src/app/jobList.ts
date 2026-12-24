@@ -23,6 +23,7 @@ export class JobList {
 	private isWhole: boolean;
 	private state: AppState | null;
 
+	/** Create the list, without jobs. */
 	public constructor() {
 		this.rows = new WeakMap<HTMLElement, RowParts>();
 		this.emptyLine = make(
@@ -52,6 +53,7 @@ export class JobList {
 		);
 	}
 
+	/** Get the list with its heading. */
 	public getElement(): HTMLElement {
 		return this.element;
 	}

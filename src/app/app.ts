@@ -65,7 +65,7 @@ async function runApp(): Promise<void> {
 	let view: StartView | JobPage | null = null;
 	/** Show the page for another place. The keyboard goes with it, except at the start. */
 	const showPlace = (next: Place): void => {
-		view?.close();
+		if (view instanceof JobPage) view.close();
 		view = next.kind === "job" ? new JobPage(actions, next.id) : new StartView(actions, next.basis);
 		content.replaceChildren(view.getElement());
 		if (place !== null) {

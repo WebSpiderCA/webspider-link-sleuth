@@ -11,6 +11,7 @@
 }
 
 body {
+	--side: 24px;
 	margin: 0;
 	background: var(--ground);
 	color: var(--text);
@@ -30,7 +31,7 @@ body > header,
 footer {
 	max-width: 1280px;
 	margin: 0 auto;
-	padding: 0 24px;
+	padding: 0 var(--side);
 }
 
 body > header {
@@ -122,7 +123,10 @@ a {
 }
 
 .muted,
-.help {
+.help,
+.link-text,
+.log-time,
+.settings dt {
 	color: var(--muted);
 }
 
@@ -138,11 +142,18 @@ a {
 	font-size: 1.05rem;
 }
 
+.panel,
+.counts div,
+.rows,
+.log {
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--panel);
+}
+
 .panel {
 	padding: 24px;
-	border: 1px solid var(--line);
 	border-radius: 12px;
-	background: var(--panel);
 }
 
 .count,
@@ -157,42 +168,42 @@ a {
 	white-space: nowrap;
 }
 
-.badge.good {
-	background: var(--good-ground);
-	color: var(--good);
-}
-
-.badge.bad {
-	background: var(--bad-ground);
-	color: var(--bad);
-}
-
-.badge.warn {
-	background: var(--warn-ground);
-	color: var(--warn);
-}
-
 .notice {
 	margin: 16px 0;
 	padding: 12px 16px;
 	border-left: 4px solid;
 	border-radius: 4px;
-	background: var(--warn-ground);
-	color: var(--warn);
 }
 
-.notice.bad {
+.badge.good,
+.verdict.good {
+	background: var(--good-ground);
+	color: var(--good);
+}
+
+.badge.bad,
+.notice.bad,
+.verdict.bad {
 	background: var(--bad-ground);
 	color: var(--bad);
 }
 
-.notice p {
+.badge.warn,
+.notice.warn,
+.verdict.warn {
+	background: var(--warn-ground);
+	color: var(--warn);
+}
+
+.notice p,
+.notice ul,
+.verdict p,
+.verdict ul {
 	margin: 4px 0;
 }
 
 .notice ul,
 .verdict ul {
-	margin: 4px 0;
 	padding-left: 20px;
 }
 
@@ -249,13 +260,8 @@ footer {
 }
 
 @media (max-width: 600px) {
-	body > header,
-	.columns,
-	#connection,
-	#no-session,
-	footer {
-		padding-right: 16px;
-		padding-left: 16px;
+	body {
+		--side: 16px;
 	}
 
 	.panel {

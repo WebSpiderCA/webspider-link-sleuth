@@ -90,16 +90,10 @@ describe("the repairs", () => {
 	});
 
 	it("groups links to the same missing part, and mistyped addresses that are the same", () => {
-		const makeAnchor = (
-			from: string,
-			fragment: string,
-		): { from: string; to: string; fragment: string; text: string } => ({
-			from,
-			to: "https://site.test/p",
-			fragment,
-			text: "",
-		});
-		const brokenAnchors = makeList([makeAnchor("/1", "a"), makeAnchor("/2", "b"), makeAnchor("/3", "a")]);
+		const links = ["/1 a", "/2 b", "/3 a"].map((link) => link.split(" "));
+		const brokenAnchors = makeList(
+			links.map(([from, fragment]) => ({ from, to: "https://site.test/p", fragment, text: "" })),
+		);
 		const repairs = getAnchorRepairs({ brokenAnchors });
 		expect(repairs.map(({ name, places }) => [name, places.map(({ address }) => address)])).toEqual([
 			["https://site.test/p#a", ["/1", "/3"]],

@@ -19,15 +19,19 @@ const MS_PER_SECOND = 1000;
 const LINE_PATTERN = /\r?\n/;
 /** An address that starts with a scheme, such as "https://" or "mailto:". A port after a name isn't one. */
 const SCHEME_PATTERN = /^[a-z][a-z\d+.-]*:(?!\d)/i;
-/** Names for this computer, whose sites seldom have a certificate. */
-const LOCAL_ADDRESS_PATTERN = /^(?:localhost|127\.\d+\.\d+\.\d+|\[::1\])(?::|\/|$)/i;
+/**
+ * Hosts on this computer or the user's own network, whose sites seldom have a certificate: names without a dot or with
+ * an ending for such networks, and the private addresses of IPv4 and IPv6.
+ */
+const LOCAL_HOST_PATTERN =
+	/^(?:[^.:]+|.+\.(?:localhost|local|lan|internal|home\.arpa)|(?:10|127)(?:\.\d+){3}|(?:192\.168|169\.254|172\.(?:1[6-9]|2\d|3[01]))(?:\.\d+){2}|\[(?:::1|f[cd]..:.*|fe[89ab].:.*)\])$/;
 const WHOLE_NUMBER_PATTERN = /^\d+$/;
 /** Whole or with a part, after a point or a comma. */
 const DECIMAL_PATTERN = /^(?:\d+(?:[.,]\d+)?|[.,]\d+)$/;
 
 /** What is in the form's fields: a text, or whether a switch is on. By the names of the settings. */
 export type FormValues = Record<string, string | boolean>;
-/** What is wrong with a field. "startUrls" and "output" are fields too. */
+/** What is wrong with a field. "startUrls", "moreStartUrls" for all but the first, and "output" are fields too. */
 export type FieldProblem = { field: string; message: string };
 /** A request that can be sent, or everything that has to be corrected first. */
 export type FormResult = { valid: true; request: JobRequest } | { valid: false; problems: FieldProblem[] };
@@ -57,7 +61,7 @@ export function getFormValues(
 /**
  * Make a request from what is in the form.
  * @param mode The kind of job
- * @param addresses The start addresses, one on each line
+ * @param addresses The start addresses, one on each line. The first line has a field of its own
  * @param values The fields' values
  * @param info What the app allows
  * @param output Where the result goes. Undefined is a new folder
@@ -72,8 +76,8 @@ export function parseForm(
 ): FormResult {
 	const problems: FieldProblem[] = [];
 	const startUrls = parseAddresses(addresses);
-	const addressProblem = findAddressProblem(startUrls, info.limits.startUrls);
-	if (addressProblem) problems.push({ field: "startUrls", message: addressProblem });
+	const addressProblem = findAddressProblem(addresses, startUrls, info.limits.startUrls);
+	if (addressProblem) problems.push(addressProblem);
 	const settings: Record<string, unknown> = {};
 	for (const field of getFields(mode)) {
 		try {
@@ -109,29 +113,36 @@ export function makeRepeatRequest(job: JobView): JobRequest {
 }
 
 /**
- * Read the start addresses. People leave out "https://".
+ * Read the start addresses. People leave out "https://", or "http://" for a site on their own network.
  * @param text One address on each line
  * @return The addresses, with a scheme
  */
 export function parseAddresses(text: string): string[] {
 	return splitLines(text).map((line) => {
 		if (SCHEME_PATTERN.test(line)) return line;
-		return `${LOCAL_ADDRESS_PATTERN.test(line) ? "http" : "https"}://${line}`;
+		const address = `http://${line}`;
+		const isLocal = URL.canParse(address) && LOCAL_HOST_PATTERN.test(new URL(address).hostname);
+		return isLocal ? address : `https://${line}`;
 	});
 }
 
-/** Find what is wrong with the start addresses, or null. */
-function findAddressProblem(addresses: readonly string[], limit: number): string | null {
-	if (!addresses.length) return "Type the address of a website, such as example.com.";
-	if (addresses.length > limit) return `Give at most ${limit} addresses.`;
+/** Find what is wrong with the start addresses, as typed and as read, or null. */
+function findAddressProblem(text: string, addresses: readonly string[], limit: number): FieldProblem | null {
+	if (!text.split("\n", 1)[0].trim()) {
+		return { field: "startUrls", message: "Type the address of a website, such as example.com." };
+	}
+	if (addresses.length > limit) return { field: "moreStartUrls", message: `Give at most ${limit} addresses in all.` };
 	const wrongIndex = addresses.findIndex((address) => {
 		const url = URL.canParse(address) ? new URL(address) : null;
 		return !url || !/^https?:$/.test(url.protocol) || !url.hostname;
 	});
 	if (wrongIndex < 0) return null;
 	// Not the address itself: it can hold a password.
-	const which = addresses.length === 1 ? "This" : `Address ${wrongIndex + 1}`;
-	return `${which} isn't the address of a website. It looks like example.com or https://example.com/shop/.`;
+	const which = wrongIndex === 0 ? "This" : `Line ${wrongIndex}`;
+	return {
+		field: wrongIndex === 0 ? "startUrls" : "moreStartUrls",
+		message: `${which} isn't the address of a website. It looks like example.com or https://example.com/shop/.`,
+	};
 }
 
 /** Get what a field shows for a setting. */

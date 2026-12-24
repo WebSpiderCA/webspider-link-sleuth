@@ -7,6 +7,8 @@ import { FIELD_GROUPS, getFields } from "./settingFields";
 
 /** The heights of fields with several lines. */
 const TEXT_ROWS = "3";
+/** For fields with addresses, names and numbers, which a browser would only get wrong. */
+export const TYPING = { autocomplete: "off", spellcheck: "false", autocapitalize: "off" };
 
 /** An element that holds a value. */
 export type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
@@ -40,10 +42,12 @@ export class FieldRow {
 			: make("div", { class: "field" }, labelElement, control, helpLine, this.problem);
 	}
 
+	/** Get the row. */
 	public getElement(): HTMLElement {
 		return this.element;
 	}
 
+	/** Get the control in it. */
 	public getControl(): Control {
 		return this.control;
 	}
@@ -66,6 +70,7 @@ export class FieldRow {
 		setAttribute(this.control, "aria-invalid", message ? "true" : null);
 	}
 
+	/** Check whether the control is a switch, whose value is on or off. */
 	private isSwitch(): boolean {
 		return this.control instanceof HTMLInputElement && this.control.type === "checkbox";
 	}
@@ -134,15 +139,14 @@ function makeControl({ kind, placeholder }: SettingField, browsers: AppInfo["bro
 		const options = [{ id: "auto", name: "The first one found" }, ...browsers];
 		return make("select", {}, ...options.map(({ id, name }) => make("option", { value: id }, name)));
 	}
-	const typing = { autocomplete: "off", spellcheck: "false", autocapitalize: "off" };
 	if (kind === "lines" || kind === "headers" || kind === "cookies") {
-		return make("textarea", { ...typing, rows: TEXT_ROWS });
+		return make("textarea", { ...TYPING, rows: TEXT_ROWS });
 	}
 	// Not type="number": what isn't a number would then be read as nothing at all.
 	const inputMode = kind === "number" ? "numeric" : kind === "seconds" ? "decimal" : "text";
 	const className = kind === "text" ? null : "short";
 	return make("input", {
-		...typing,
+		...TYPING,
 		type: "text",
 		inputmode: inputMode,
 		class: className,

@@ -50,12 +50,14 @@ export class ConnectionView {
 		return this.noSession;
 	}
 
-	/** Show how the page is connected. */
+	/** Show how the page is connected. When it can't be used any more, the keyboard goes to where that is explained. */
 	public update({ connection, connectionMessage }: AppState): void {
 		const isLost = connection === "lost";
 		setText(this.text, connection === "closed" ? CLOSED_TEXT : connectionMessage || LOST_TEXT);
 		setShown(this.button, isLost);
 		setShown(this.line, isLost || connection === "closed");
+		const isNews = connection === "no-session" && this.noSession.hidden;
 		setShown(this.noSession, connection === "no-session");
+		if (isNews) this.noSession.querySelector("h1")?.focus();
 	}
 }

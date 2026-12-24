@@ -24,6 +24,7 @@ export class LiveView {
 	private problemList: KeyedList<CrawlResult>;
 	private moreLine: HTMLElement;
 
+	/** Create the view, before anything is known. */
 	public constructor() {
 		this.phase = make("p", { class: "phase", id: "phase" });
 		this.bar = make("progress", { "aria-labelledby": "phase" });
@@ -45,6 +46,7 @@ export class LiveView {
 		this.element = make("div", {}, panel, this.problems);
 	}
 
+	/** Get the progress and the problems. */
 	public getElement(): HTMLElement {
 		return this.element;
 	}

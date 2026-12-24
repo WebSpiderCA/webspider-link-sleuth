@@ -1,5 +1,6 @@
-import type { CheckResult } from "../types/app";
+import type { CheckResult, PartialList } from "../types/app";
 import type { Verdict } from "./jobTexts";
+import type { Repair } from "./repairs";
 
 import { cleanText, make, makeCounts } from "./dom";
 import { formatCount } from "./jobTexts";
@@ -32,12 +33,15 @@ export function makeVerdict({ text, tone }: Verdict, title: string, reasons: rea
  */
 export function makeCheckSections(result: CheckResult, reportAddress: string | null): (HTMLElement | null)[] {
 	const { summary, broken, brokenAnchors, invalidLinks, blocked, unread, redirects } = result;
-	const makeLead = (total: number, title: string, help: string): Parameters<typeof makeRepairSection>[1] => ({
-		title,
-		help,
-		total,
-		reportAddress,
-	});
+	/** Make the section of a list. Its rows can stand for several items each. */
+	const makeList = (
+		repairs: readonly Repair[],
+		{ total, items }: PartialList<unknown>,
+		title: string,
+		help: string,
+		isClosed = false,
+	): HTMLElement | null =>
+		makeRepairSection(repairs, { title, help, total, itemCount: items.length, reportAddress, isClosed });
 	return [
 		makeCounts([
 			["Links and files", formatCount(summary.total), ""],
@@ -47,50 +51,42 @@ export function makeCheckSections(result: CheckResult, reportAddress: string | n
 			["Redirects", formatCount(summary.redirect), ""],
 			["Left out", formatCount(summary.skipped + summary.unchecked), ""],
 		]),
-		makeRepairSection(
+		makeList(
 			getUrlRepairs(broken.items),
-			makeLead(broken.total, "Broken links", "These don't work. Correct or remove them on the pages below each."),
+			broken,
+			"Broken links",
+			"These don't work. Correct or remove them on the pages below each.",
 		),
-		makeRepairSection(
+		makeList(
 			getAnchorRepairs(result),
-			makeLead(
-				brokenAnchors.total,
-				"Links to a missing part of a page",
-				"The page opens, but at its top, not at the part that the link names.",
-			),
-			brokenAnchors.items.length,
+			brokenAnchors,
+			"Links to a missing part of a page",
+			"The page opens, but at its top, not at the part that the link names.",
 		),
-		makeRepairSection(
+		makeList(
 			getInvalidRepairs(result),
-			makeLead(invalidLinks.total, "Mistyped addresses", "These aren't addresses at all, so nobody can follow them."),
-			invalidLinks.items.length,
+			invalidLinks,
+			"Mistyped addresses",
+			"These aren't addresses at all, so nobody can follow them.",
 		),
-		makeRepairSection(
+		makeList(
 			getUrlRepairs(blocked.items),
-			makeLead(
-				blocked.total,
-				"Blocked",
-				"These sites turned the checker away, so nobody knows whether the links work. Open them yourself to see.",
-			),
+			blocked,
+			"Blocked",
+			"These sites turned the checker away, so nobody knows whether the links work. Open them yourself to see.",
 		),
-		makeRepairSection(
+		makeList(
 			getUrlRepairs(unread.items),
-			makeLead(
-				unread.total,
-				"Pages that couldn't be read",
-				"These pages opened, but links on them may be missing from this result.",
-			),
+			unread,
+			"Pages that couldn't be read",
+			"These pages opened, but links on them may be missing from this result.",
 		),
-		makeRepairSection(
+		makeList(
 			getUrlRepairs(redirects.items, ({ finalUrl }) => `Leads to ${finalUrl ?? "another address"}`),
-			{
-				...makeLead(
-					redirects.total,
-					"Redirects",
-					"These work, but lead to another address. Link straight to that one when the move is for good.",
-				),
-				isClosed: true,
-			},
+			redirects,
+			"Redirects",
+			"These work, but lead to another address. Link straight to that one when the move is for good.",
+			true,
 		),
 	];
 }

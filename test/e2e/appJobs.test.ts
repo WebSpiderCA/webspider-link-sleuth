@@ -1,30 +1,18 @@
 import type { AppScreen } from "../fixtures/appScreen";
 import type { FixtureSite } from "../fixtures/fixtureSite";
-import type { Browser } from "playwright-core";
 
-import { chromium } from "playwright-core";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { getBrowserPath } from "../../src/lib/browserFinder";
 import { runJob } from "../../src/lib/jobRunner";
-import { getStatus, startAppScreen, startFromForm } from "../fixtures/appScreen";
+import { getStatus, prepareScreens, startFromForm } from "../fixtures/appScreen";
 import { startFixtureSite } from "../fixtures/fixtureSite";
 import { addSamplePages, makePage } from "../fixtures/sampleSite";
 
 /** Longer than a test waits. */
 const NEVER_MS = 120_000;
 
-let browser: Browser;
 let site: FixtureSite;
 let screen: AppScreen;
-
-beforeAll(async () => {
-	browser = await chromium.launch({ executablePath: getBrowserPath("auto") });
-});
-
-afterAll(async () => {
-	await browser.close();
-});
 
 beforeEach(async () => {
 	site = await startFixtureSite();
@@ -32,15 +20,12 @@ beforeEach(async () => {
 	site.add("/endless", makePage("Endless", '<a href="/good.html">Good</a> <a href="/never.html">Never</a>'));
 	site.add("/good.html", makePage("Good", ""));
 	site.add("/never.html", { delayMs: NEVER_MS, body: "" });
-	screen = await startAppScreen(browser, { runJob });
 });
 
-afterEach(async () => {
-	const mistakes = screen.getMistakes();
-	await screen.close();
-	await site.close();
-	expect(mistakes).toEqual([]);
-});
+afterEach(() => site.close());
+
+// After the site: the app then stops first, with its jobs.
+prepareScreens((started) => (screen = started), { runJob });
 
 describe("the app's page, with real jobs", () => {
 	it("checks a site from the form to the report", async () => {

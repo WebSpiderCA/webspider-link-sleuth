@@ -32,13 +32,11 @@ export function makeMirrorSections(result: MirrorResult): (HTMLElement | null)[]
 			title: "Not saved",
 			help: "The site didn't give these. In the copy, links to them lead to the live site.",
 			total: summary.errors,
-			reportAddress: null,
 		}),
 		makeSection(blocked.map(makeErrorRow), {
 			title: "Blocked",
 			help: "The site turned this app away for these. You may still be able to open them yourself.",
 			total: summary.blocked,
-			reportAddress: null,
 		}),
 		makeSkippedSection(result),
 		makeSection(
@@ -54,11 +52,10 @@ export function makeMirrorSections(result: MirrorResult): (HTMLElement | null)[]
 				title: "Saved pages",
 				help: "The names below are the files in the copy's folder.",
 				total: pages.total,
-				reportAddress: null,
 				isClosed: true,
 			},
 		),
-		skipped.total > skipped.items.length || pages.total > pages.items.length
+		[errors, skipped, pages].some(({ total, items }) => total > items.length)
 			? make("p", { class: "help" }, "The whole lists are in the file mirror.json in the folder.")
 			: null,
 	];
@@ -82,7 +79,7 @@ function makeSkippedSection({ skipped }: MirrorResult): HTMLElement | null {
 		make(
 			"li",
 			{},
-			make("p", { class: "problem" }, describeSkipReason(reason)),
+			make("p", { class: "problem" }, cleanText(describeSkipReason(reason))),
 			make("ul", {}, ...urls.slice(0, MAX_SKIPPED_EXAMPLES).map((url) => make("li", {}, makeLink(url)))),
 			urls.length > MAX_SKIPPED_EXAMPLES
 				? make(
@@ -93,15 +90,11 @@ function makeSkippedSection({ skipped }: MirrorResult): HTMLElement | null {
 				: null,
 		),
 	);
-	return makeSection(
-		rows,
-		{
-			title: "Left out",
-			help: "Your settings, a limit or the site's own rules kept these out of the copy.",
-			total: skipped.total,
-			reportAddress: null,
-			isClosed: true,
-		},
-		skipped.items.length,
-	);
+	return makeSection(rows, {
+		title: "Left out",
+		help: "Your settings, a limit or the site's own rules kept these out of the copy.",
+		total: skipped.total,
+		itemCount: skipped.items.length,
+		isClosed: true,
+	});
 }

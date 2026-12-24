@@ -33,6 +33,11 @@ export class EventFeed {
 	/** Ends the wait before the next try. */
 	private wake: (() => void) | null;
 
+	/**
+	 * Create the feed.
+	 * @param client Connects, and opens the stream
+	 * @param handlers Get what comes
+	 */
 	public constructor(client: Pick<ApiClient, "connect" | "openStream">, handlers: FeedHandlers) {
 		this.client = client;
 		this.handlers = handlers;

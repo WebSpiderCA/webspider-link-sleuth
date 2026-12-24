@@ -32,6 +32,12 @@ export class AppActions {
 	/** The latest request for a job's details, while it is on its way. */
 	private loading: { id: string } | null;
 
+	/**
+	 * Create the actions.
+	 * @param client Asks the server
+	 * @param store Gets what comes back
+	 * @param browser The page's address and history
+	 */
 	public constructor(client: ApiClient, store: AppStore, browser: BrowserParts) {
 		this.client = client;
 		this.store = store;

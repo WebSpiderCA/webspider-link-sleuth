@@ -19,6 +19,7 @@ export class LogView {
 	/** The number of the next line to show. */
 	private nextLine: number;
 
+	/** Create the log, without lines. */
 	public constructor() {
 		this.summary = make("summary", {}, "Log");
 		// Not role="log": a screen reader would then read out every line.
@@ -33,6 +34,7 @@ export class LogView {
 		this.nextLine = 0;
 	}
 
+	/** Get the log with its summary. */
 	public getElement(): HTMLElement {
 		return this.element;
 	}

@@ -1,33 +1,16 @@
 import type { AppScreen } from "../fixtures/appScreen";
-import type { Browser } from "playwright-core";
 
-import { chromium } from "playwright-core";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { realpathSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { describe, expect, it, vi } from "vitest";
 
-import { getBrowserPath } from "../../src/lib/browserFinder";
 import { makeCheckResult, makeList, makeResultUrl } from "../fixtures/appResults";
-import { startAppScreen, startFromForm } from "../fixtures/appScreen";
+import { prepareScreens, startFromForm } from "../fixtures/appScreen";
 
-let browser: Browser;
+/** What the desktop app's folder picker does. */
+const pickFolder = vi.fn<() => Promise<string | null>>();
 let screen: AppScreen;
-
-beforeAll(async () => {
-	browser = await chromium.launch({ executablePath: getBrowserPath("auto") });
-});
-
-afterAll(async () => {
-	await browser.close();
-});
-
-beforeEach(async () => {
-	screen = await startAppScreen(browser);
-});
-
-afterEach(async () => {
-	const mistakes = screen.getMistakes();
-	await screen.close();
-	expect(mistakes).toEqual([]);
-});
+prepareScreens((started) => (screen = started), { pickFolder });
 
 describe("the app's form", () => {
 	it("works with the keyboard alone, and tells a screen reader what happens but not every line", async () => {
@@ -73,10 +56,63 @@ describe("the app's form", () => {
 		await page.getByRole("button", { name: "Check the links" }).click();
 		await page.locator("#setting-lang-problem", { hasText: "Language must be" }).waitFor();
 		await page.getByLabel("Language").fill("fr");
+		await page.getByLabel("More start pages").fill("ftp://a.test");
+		await page.getByRole("button", { name: "Check the links" }).click();
+		await page.locator("#more-addresses-problem", { hasText: "Line 1" }).waitFor();
+		await page.getByLabel("More start pages").fill("");
 		await page.getByLabel("The folder's name").fill("a/b");
 		await page.getByRole("button", { name: "Check the links" }).click();
 		await page.locator("fieldset .field-problem", { hasText: "name" }).waitFor();
 		expect(screen.getJobs().getRuns()).toHaveLength(0);
+	});
+
+	it("does what was chosen before the app said what it is", async () => {
+		const page = await screen.open({}, (blank) =>
+			blank.route("**/api/info", async (route) => {
+				await blank.getByLabel("Save a copy").check();
+				await route.continue();
+			}),
+		);
+		await startFromForm(page, "site.test", "Save a copy");
+		expect(screen.getJobs().getRuns()[0].plan.mode).toBe("mirror");
+	});
+
+	it("keeps the folder that was chosen when no other one is picked", async () => {
+		const page = await screen.open();
+		await page.getByLabel("Save a copy").check();
+		await startFromForm(page, "site.test", "Save a copy");
+		screen.getJobs().getRuns()[0].end();
+		await page.getByRole("button", { name: "Change settings" }).click();
+		await page.getByText("More settings").click();
+		const line = page.locator(".actions .path");
+		const update = page.getByLabel("Update the earlier copy");
+		const other = page.getByLabel("Another folder");
+		pickFolder.mockRejectedValueOnce(new Error("No window.")).mockResolvedValueOnce(null);
+		await other.click();
+		await page.locator("#output-problem").waitFor();
+		expect([await update.isChecked(), await line.textContent()]).toEqual([true, expect.stringMatching(/^Updates/)]);
+		await page.getByRole("button", { name: "Choose a folder" }).click();
+		await page.locator("#output-problem").waitFor({ state: "hidden" });
+		expect(await update.isChecked()).toBe(true);
+		const folder = realpathSync.native(tmpdir());
+		pickFolder.mockResolvedValueOnce(folder);
+		await other.click();
+		await page.getByText(`The copy goes into ${folder}`).waitFor();
+		expect(await other.isChecked()).toBe(true);
+	});
+
+	it("can't send again while the app doesn't answer", async () => {
+		const page = await screen.open();
+		await page.route("**/api/jobs", async (route) => {
+			await screen.getApp().getApp().stop();
+			await page.getByText("The app was closed.").waitFor();
+			await route.abort();
+		});
+		await page.getByLabel("Address of the website").fill("site.test");
+		const button = page.getByRole("button", { name: "Check the links" });
+		await button.click();
+		await page.getByText("The app doesn't answer. If you closed it").waitFor();
+		expect(await button.isDisabled()).toBe(true);
 	});
 
 	it("sends what was typed, keeps no secret, and asks for it again", async () => {

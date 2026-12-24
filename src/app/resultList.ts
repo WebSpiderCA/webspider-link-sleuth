@@ -15,8 +15,10 @@ type SectionTexts = {
 	help: string;
 	/** How many there are in all, when only the first ones are here. */
 	total: number;
-	/** The whole list, or null when there is none to open. */
-	reportAddress: string | null;
+	/** How many of them the rows stand for, when that isn't one each. */
+	itemCount?: number;
+	/** The whole list, when there is one to open. */
+	reportAddress?: string | null;
 	/** Whether it is closed at first. */
 	isClosed?: boolean;
 };
@@ -25,28 +27,21 @@ type SectionTexts = {
  * Make a section with a list of repairs.
  * @param repairs The rows
  * @param texts What it says
- * @param itemCount How many items the rows were made from, before they were grouped
  * @return The section, or null when the list is empty
  */
-export function makeRepairSection(
-	repairs: readonly Repair[],
-	texts: SectionTexts,
-	itemCount = repairs.length,
-): HTMLElement | null {
-	return makeSection(repairs.map(makeRepairRow), texts, itemCount);
+export function makeRepairSection(repairs: readonly Repair[], texts: SectionTexts): HTMLElement | null {
+	return makeSection(repairs.map(makeRepairRow), texts);
 }
 
 /**
  * Make a section with a list.
  * @param rows The rows
  * @param texts What it says
- * @param itemCount How many items the rows stand for
  * @return The section, or null when there is nothing in it
  */
 export function makeSection(
 	rows: readonly HTMLElement[],
-	{ title, help, total, reportAddress, isClosed = false }: SectionTexts,
-	itemCount = rows.length,
+	{ title, help, total, itemCount = rows.length, reportAddress = null, isClosed = false }: SectionTexts,
 ): HTMLElement | null {
 	if (!rows.length) return null;
 	const heading = make("h2", {}, `${title} `, make("span", { class: "count" }, formatCount(total)));

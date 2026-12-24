@@ -25,6 +25,9 @@ export class JobPage {
 	private actions: AppActions;
 	private id: string;
 	private element: HTMLElement;
+	/** Everything but the heading, and what is there instead when the job can't be shown. */
+	private body: HTMLElement;
+	private missing: HTMLElement;
 	private heading: HTMLElement;
 	private badge: HTMLElement;
 	private time: HTMLElement;
@@ -59,10 +62,9 @@ export class JobPage {
 		this.result = make("div", {});
 		this.settings = make("div", {});
 		this.log = new LogView();
-		this.element = make(
-			"article",
+		this.body = make(
+			"div",
 			{},
-			this.heading,
 			make("p", { class: "status-line" }, this.badge, " ", this.time),
 			this.starts,
 			this.error,
@@ -72,16 +74,20 @@ export class JobPage {
 			this.settings,
 			this.log.getElement(),
 		);
+		this.missing = make("div", {});
+		this.element = make("article", {}, this.heading, this.body, this.missing);
 		this.job = null;
 		this.drawnButtons = "";
 		this.drawnResult = null;
 		this.clock = setInterval(() => this.showTime(), CLOCK_INTERVAL_MS);
 	}
 
+	/** Get the page. */
 	public getElement(): HTMLElement {
 		return this.element;
 	}
 
+	/** Get the heading, where reading starts. */
 	public getHeading(): HTMLElement {
 		return this.heading;
 	}
@@ -95,12 +101,13 @@ export class JobPage {
 	public update({ jobs, shown, info, actionError, connection }: AppState): void {
 		const job = jobs.find(({ id }) => id === this.id) ?? null;
 		if (!shown || !info) return;
-		setShown(this.live.getElement(), job !== null && job.endedAt === null);
-		setShown(this.log.getElement(), job !== null);
+		setShown(this.body, job !== null);
+		setShown(this.missing, job === null);
 		if (!job) {
 			if (shown.loadError) this.showMissing(shown.loadError);
 			return;
 		}
+		setShown(this.live.getElement(), job.endedAt === null);
 		if (this.job === null) this.showStart(job, info);
 		this.job = job;
 		const { label, tone } = STATUS_TEXTS[job.status];
@@ -137,12 +144,12 @@ export class JobPage {
 		);
 	}
 
-	/** Say that the job isn't there. */
+	/** Say that the job isn't there. Should it come back, everything is shown again. */
 	private showMissing(message: string): void {
+		this.job = null;
 		setText(this.heading, "This one can't be shown");
-		if (this.drawnResult === message) return;
-		this.drawnResult = message;
-		this.result.replaceChildren(
+		if (this.missing.firstChild?.textContent === message) return;
+		this.missing.replaceChildren(
 			make("p", {}, message),
 			makeButton("Start a new one", () => this.actions.openStart(), "primary"),
 		);

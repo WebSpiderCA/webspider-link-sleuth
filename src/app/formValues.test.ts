@@ -77,12 +77,13 @@ describe("parseForm", () => {
 	it("doesn't repeat a secret in a message", () => {
 		expect(getProblem("cookies", "a=1\nhunter2")).toBe("Line 2 needs a name and a value, such as session=abc123.");
 		const result = parse({}, "check", "good.test\nftp://me:hunter2@site.test");
-		expect(JSON.stringify(result)).toContain("Address 2 isn't");
+		expect(JSON.stringify(result)).toContain('"moreStartUrls","message":"Line 1 isn\'t');
 		expect(JSON.stringify(result)).not.toContain("hunter2");
 	});
 
 	it("limits the number of addresses", () => {
-		expect(parse({}, "check", "a.test\n".repeat(21))).toMatchObject({ problems: [{ field: "startUrls" }] });
+		expect(parse({}, "check", "\na.test")).toMatchObject({ problems: [{ field: "startUrls" }] });
+		expect(parse({}, "check", "a.test\n".repeat(21))).toMatchObject({ problems: [{ field: "moreStartUrls" }] });
 	});
 });
 
@@ -98,6 +99,16 @@ describe("parseAddresses", () => {
 			"mailto:me@a.test",
 		]);
 	});
+
+	it.each(["router/x", "nas.local:5000", "10.0.0.5", "172.31.0.1", "192.168.1.1:81/a", "169.254.1.1", "[fd12::1]"])(
+		"takes %s for a site on the user's own network",
+		(text) => expect(parseAddresses(text)).toEqual([`http://${text}`]),
+	);
+
+	it.each(["10.example.com", "172.32.0.1", "192.169.1.1", "local.example.com", "[2001:db8::1]"])(
+		"takes %s for a site on the internet",
+		(text) => expect(parseAddresses(text)).toEqual([`https://${text}`]),
+	);
 });
 
 describe("getFormValues", () => {

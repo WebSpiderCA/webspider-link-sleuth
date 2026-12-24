@@ -9,7 +9,7 @@ import { cleanText, make, makeButton, setShown, setText } from "./dom";
 import { getFormValues, needsSecrets, parseForm } from "./formValues";
 import { getJobTitle } from "./jobTexts";
 import { OutputInput } from "./outputInput";
-import { FieldRow, SettingInputs } from "./settingInputs";
+import { FieldRow, SettingInputs, TYPING } from "./settingInputs";
 
 /** What each kind of job is called in the form. */
 const MODE_TEXTS: Readonly<Record<JobMode, { label: string; help: string; button: string }>> = {
@@ -40,6 +40,8 @@ export class StartView {
 	private inputs: SettingInputs | null;
 	private output: OutputInput | null;
 	private isSending: boolean;
+	/** Whether the app is there, and has a browser to work with. */
+	private isReady: boolean;
 
 	/**
 	 * Create the form.
@@ -54,22 +56,16 @@ export class StartView {
 		this.inputs = null;
 		this.output = null;
 		this.isSending = false;
+		this.isReady = false;
 		this.heading = make("h1", {}, basis ? "Change the settings" : "Check a website, or save a copy of it");
 		this.addressRow = new FieldRow(
-			make("input", {
-				type: "text",
-				inputmode: "url",
-				autocomplete: "off",
-				spellcheck: "false",
-				autocapitalize: "off",
-				placeholder: "example.com",
-			}),
+			make("input", { ...TYPING, type: "text", inputmode: "url", placeholder: "example.com" }),
 			"address",
 			"Address of the website",
 			"The page to start from. Links on the same site are followed from there.",
 		);
 		this.moreAddressesRow = new FieldRow(
-			make("textarea", { rows: "2", autocomplete: "off", spellcheck: "false" }),
+			make("textarea", { ...TYPING, rows: "2" }),
 			"more-addresses",
 			"More start pages",
 			"One address on each line, for pages that nothing links to.",
@@ -86,10 +82,12 @@ export class StartView {
 		this.element = this.makeElement();
 	}
 
+	/** Get the form. */
 	public getElement(): HTMLElement {
 		return this.element;
 	}
 
+	/** Get the heading, where reading starts. */
 	public getHeading(): HTMLElement {
 		return this.heading;
 	}
@@ -101,12 +99,8 @@ export class StartView {
 			this.showSettings(this.mode);
 			setShown(this.browserNotice, info.browsers.length === 0);
 		}
-		this.button.disabled = this.isSending || connection !== "connected" || !this.info?.browsers.length;
-	}
-
-	/** Nothing goes on when the form isn't shown. */
-	public close(): void {
-		/* It has no timers. */
+		this.isReady = connection === "connected" && Boolean(this.info?.browsers.length);
+		this.setSending(this.isSending);
 	}
 
 	/** Put the form together. */
@@ -166,7 +160,7 @@ export class StartView {
 			"div",
 			{ class: "notice warn" },
 			make("p", {}, "Passwords and other secrets aren't kept. Type these again, where they are needed:"),
-			make("ul", {}, ...missing.map((text) => make("li", {}, text))),
+			make("ul", {}, ...missing.map((text) => make("li", {}, cleanText(text)))),
 		);
 	}
 
@@ -193,19 +187,23 @@ export class StartView {
 	 * @param mode The kind
 	 */
 	private showSettings(mode: JobMode): void {
-		const { info } = this;
-		if (!info) return;
-		const values = { ...this.getFirstValues(mode, info), ...this.getEditedValues(info) };
+		const { info, mode: earlierMode } = this;
+		const edited = info ? this.getEditedValues(info) : {};
+		// Also before the app has said what it is: the choice is on the page already.
 		this.mode = mode;
-		this.inputs = new SettingInputs(mode, values, info.browsers);
-		this.output = new OutputInput({
-			mode,
-			info,
-			basis: this.basis,
-			pickPlace: () => this.actions.pickPlace(),
-			// It is called while the input is being made too.
-			onChange: () => setText(this.outputLine, this.output?.describe() ?? ""),
-		});
+		if (!info) return;
+		this.inputs = new SettingInputs(mode, { ...this.getFirstValues(mode, info), ...edited }, info.browsers);
+		// It stays when only the browsers were looked for again.
+		if (mode !== earlierMode || !this.output) {
+			this.output = new OutputInput({
+				mode,
+				info,
+				basis: this.basis,
+				pickPlace: () => this.actions.pickPlace(),
+				// It is called while the input is being made too.
+				onChange: () => setText(this.outputLine, this.output?.describe() ?? ""),
+			});
+		}
 		this.frontSlot.replaceChildren(...this.inputs.getFront());
 		const [scope, ...others] = this.inputs.getGroups();
 		scope.append(this.moreAddressesRow.getElement());
@@ -252,10 +250,10 @@ export class StartView {
 		}
 	}
 
-	/** Show that the request is on its way. */
+	/** Show whether a request is on its way, and let the button be pressed only when one can be sent. */
 	private setSending(isSending: boolean): void {
 		this.isSending = isSending;
-		this.button.disabled = isSending;
+		this.button.disabled = isSending || !this.isReady;
 	}
 
 	/** Show what is wrong at each field, and go to the first one. */
@@ -276,7 +274,8 @@ export class StartView {
 			this.output.setProblem(message);
 			return this.output.getControl();
 		}
-		const row = field === "startUrls" ? this.addressRow : this.inputs?.findRow(field);
+		const addressRows: Record<string, FieldRow> = { startUrls: this.addressRow, moreStartUrls: this.moreAddressesRow };
+		const row = addressRows[field] ?? this.inputs?.findRow(field);
 		if (!row) {
 			this.showProblem(message);
 			return null;
@@ -295,6 +294,7 @@ export class StartView {
 	private clearProblems(): void {
 		this.showProblem("");
 		this.addressRow.setProblem("");
+		this.moreAddressesRow.setProblem("");
 		this.inputs?.clearProblems();
 		this.output?.setProblem("");
 	}

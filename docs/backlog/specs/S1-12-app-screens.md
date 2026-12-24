@@ -71,21 +71,20 @@ ApiClient ── EventFeed ──> AppStore ──> views (StartView, JobPage, J
 | File in `src/app/` | What |
 |---|---|
 | `app.ts` | Makes the parts and connects them |
-| `apiClient.ts` | `ApiClient`: the secret, and requests with it; `ApiError` |
-| `eventFeed.ts` | `EventFeed`: connects, reads the stream, connects again |
-| `appStore.ts` | `AppStore`: jobs, the job that is shown, the connection. Knows which event is newer than which reply |
-| `appActions.ts` | `AppActions`: what buttons do, and where the page is |
-| `settingFields.ts` | The table of settings: labels, help, kind, group |
-| `settingTexts.ts` | The settings of a job that aren't the usual ones, as text; the form's words for options the server names |
-| `formValues.ts` | From settings to the texts of a form, and back, with a message for each wrong field |
-| `jobTexts.ts`, `problemTexts.ts` | The words for jobs, numbers, problems and reasons |
+| `apiClient.ts`, `eventFeed.ts` | Requests with the secret; the stream, connected again when it breaks |
+| `appStore.ts`, `appActions.ts` | What the page shows, and which event is newer than which reply; what buttons do |
+| `settingFields.ts`, `formValues.ts` | The table of settings; from settings to the texts of a form, and back |
+| `settingTexts.ts`, `jobTexts.ts`, `problemTexts.ts` | The words for settings, jobs, problems and reasons, also where the server names an option |
 | `repairs.ts` | Groups what is broken, one entry for each repair |
 | `dom.ts`, `keyedList.ts` | Makes elements from text; changes only the rows that differ |
 | `startView.ts`, `settingInputs.ts`, `outputInput.ts` | The form |
-| `jobPage.ts`, `liveView.ts`, `resultView.ts`, `mirrorView.ts`, `resultList.ts`, `logView.ts` | A job |
+| `jobPage.ts` and `liveView.ts`, `resultView.ts`, `mirrorView.ts`, `resultList.ts`, `logView.ts` | A job |
 | `jobList.ts`, `connectionView.ts`, `announcer.ts` | The list, the lines about the connection, what a screen reader hears |
 | `index.html`, `app.css` with `palette.css`, `form.css`, `job.css` | The page and its styles |
 
+- **An address without `https://`** gets it, but `http://` when its host is on this computer or the user's own network:
+  a name without a dot or ending in `.localhost`, `.local`, `.lan`, `.internal` or `.home.arpa`, or an address in
+  10/8, 127/8, 169.254/16, 172.16/12, 192.168/16, `::1`, `fc00::/7` or `fe80::/10`.
 - **Colours:** `palette.css` has them, and a test checks that they are the same as in the reports
   (`src/lib/reportStyles.ts`), and that each text has a contrast of at least 4.5:1 on its ground, in light and dark.
 - **Hostile text** only ever becomes a text node (`dom.ts` has no other way), and an address becomes a link only through
@@ -109,7 +108,7 @@ those tests fails when the page logs an error or breaks its Content-Security-Pol
 
 | Defect | Test |
 |---|---|
-| Start addresses are kept in the browser with their user names and passwords | `appStates`: storage has nothing but the session's secret |
+| Start addresses are kept in the browser with their user names and passwords | `appForm`: storage has nothing but the session's secret |
 | One failed request while a job runs shows the job as failed, for good, though it goes on | `eventFeed`, `appStates` |
 | A number that can't be read, such as "3o", counts as empty, so the default is used without a word | `formValues` |
 | Messages about mistakes disappear after 4.6 seconds, and don't say which field | `appForm` |
@@ -136,3 +135,16 @@ those tests fails when the page logs an error or breaks its Content-Security-Pol
 - **S1-13:** "Open the app again" is shown when the window is reloaded after the server was started anew. The window then
   loads a new start address.
 - **S1-14:** the words of the form are in `settingFields.ts`; the docs should use the same ones.
+
+## S1-12 review (PR #13)
+
+| Finding | Outcome |
+|---|---|
+| 1. An address on the user's own network got `https://`, against decision 96 | Fixed. The rule is under "Design" |
+| 2. A kind of job chosen before the app said what it is was shown, but the other one was started | Fixed |
+| 3. After a failed folder picker, "Another folder" was chosen but the result went into the usual one | Fixed: it is chosen once there is a folder. A closed picker changes nothing either |
+| 4. A job that was gone left its badge, links and buttons on the page | Fixed |
+| 5. A cut list of what a copy couldn't save didn't say where the whole one is | Fixed |
+| 6. The form's button came back while the app didn't answer | Fixed |
+| Nits: missing JSDoc, texts from the server not cleaned, a slow date format, a wrong start page shown at the first address, the folder's message and "Open the app again" not told to a screen reader, "Look again" forgot the folder, a test named wrongly, a cancelled fake job that looked good, `PAGE_SOURCE` in S1-11's spec | Fixed |
+| Nit: `@param` for one-parameter methods such as `update` | By design: `AGENTS.md` allows one line for a small helper |

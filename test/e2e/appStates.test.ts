@@ -1,36 +1,16 @@
 import type { AppScreen } from "../fixtures/appScreen";
-import type { Browser, Page } from "playwright-core";
+import type { Page } from "playwright-core";
 
-import { chromium } from "playwright-core";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { getBrowserPath } from "../../src/lib/browserFinder";
 import { makeCheckResult, makeList, makeMirrorResult, makeResultUrl } from "../fixtures/appResults";
-import { getStatus, startAppScreen, startFromForm } from "../fixtures/appScreen";
+import { getStatus, prepareScreens, startFromForm } from "../fixtures/appScreen";
 
 const HOSTILE = `<img src=x onerror="window.isHacked=1"><script>window.isHacked=1</script>\u202egnp.exe`;
 const MANY = 10_000;
 
-let browser: Browser;
 let screen: AppScreen;
-
-beforeAll(async () => {
-	browser = await chromium.launch({ executablePath: getBrowserPath("auto") });
-});
-
-afterAll(async () => {
-	await browser.close();
-});
-
-beforeEach(async () => {
-	screen = await startAppScreen(browser);
-});
-
-afterEach(async () => {
-	const mistakes = screen.getMistakes();
-	await screen.close();
-	expect(mistakes).toEqual([]);
-});
+prepareScreens((started) => (screen = started));
 
 /** Get the job that was started last. */
 const getRun = (): ReturnType<ReturnType<AppScreen["getJobs"]>["getRuns"]>[number] => {
@@ -90,9 +70,12 @@ describe("the app's page", () => {
 		await page.getByLabel("Save a copy").check();
 		await startFromForm(page, "site.test", "Save a copy");
 		const result = makeMirrorResult({ isOldCopyKept: true, stopReason: "failed", stopError: "Disk full." });
+		const error = { url: "https://site.test/x", result: "blocked" as const, status: 403, error: "HTTP 403" };
+		result.errors = makeList([error], 101);
 		getRun().end({ result, stopReason: "failed", stopError: "Disk full." });
 		expect(await getVerdict(page)).toContain("Your earlier copy is still there, unchanged.");
 		await page.getByText("Something went wrong: Disk full.").waitFor();
+		await page.getByText("The whole lists are in the file mirror.json").waitFor();
 		expect(await getStatus(page).textContent()).toBe("Failed");
 	});
 
@@ -164,11 +147,28 @@ describe("the app's page", () => {
 		expect(await page.getByRole("button", { name: "Change settings" }).count()).toBe(0);
 	});
 
+	it("shows nothing of a job that is gone, when its removal was missed", async () => {
+		const { id } = await screen.getApp().startJob({ mode: "check", startUrls: ["https://site.test/"] });
+		getRun().end();
+		await screen.getApp().waitForEnd(id);
+		const page = await screen.open({}, (blank) => blank.route("**/api/events*", (route) => route.abort()));
+		await page.getByRole("link", { name: "Link check of site.test" }).click();
+		await page.locator(".verdict-text").waitFor();
+		await screen.getApp().send(`/api/jobs/${id}/remove`);
+		await page.route("**/api/events*", (route) => route.fulfill({ body: '{"type":"reset","seq":99}\n' }));
+		await page.getByRole("button", { name: "Try now" }).click();
+		await page.getByRole("heading", { name: "This one can't be shown" }).waitFor();
+		expect(await page.locator("article .badge:visible, article .verdict:visible, article a:visible").count()).toBe(0);
+		expect(await page.locator("article button:visible").allTextContents()).toEqual(["Start a new one"]);
+	});
+
 	it("asks to open the app again without its session, and forgets a secret that is old", async () => {
 		const page = await screen.open();
 		const second = await page.context().newPage();
 		await second.goto(screen.getApp().getApp().address);
-		await second.getByRole("heading", { name: "Open the app again" }).waitFor();
+		const heading = second.getByRole("heading", { name: "Open the app again" });
+		await heading.waitFor();
+		expect(await heading.evaluate((element) => element === document.activeElement)).toBe(true);
 		expect(await second.getByLabel("Address of the website").isVisible()).toBe(false);
 
 		await page.evaluate(() => sessionStorage.setItem("webspider-secret", "old"));
@@ -190,11 +190,12 @@ describe("the app's page", () => {
 		expect(await button.isDisabled()).toBe(true);
 		browsers = [{ id: "chrome", name: "Google Chrome" }];
 		await page.getByLabel("Address of the website").fill("kept.test");
+		await page.getByText("More settings").click();
+		await page.getByLabel("The folder's name").fill("mine");
 		await page.getByRole("button", { name: "Look again" }).click();
 		await page.getByText("No browser was found").waitFor({ state: "hidden" });
-		expect([await button.isDisabled(), await page.getByLabel("Address of the website").inputValue()]).toEqual([
-			false,
-			"kept.test",
-		]);
+		expect(await button.isDisabled()).toBe(false);
+		expect(await page.getByLabel("Address of the website").inputValue()).toBe("kept.test");
+		await page.getByText('goes into the folder "mine"').waitFor();
 	});
 });

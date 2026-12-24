@@ -23,6 +23,7 @@ export class Announcer {
 	private statuses: Map<string, JobStatus> | null;
 	private toldAt: number;
 
+	/** Create the announcer, which knows no job yet. */
 	public constructor() {
 		this.statuses = null;
 		this.toldAt = 0;

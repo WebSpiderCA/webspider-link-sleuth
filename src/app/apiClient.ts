@@ -1,5 +1,6 @@
 import type { AppErrorCode, AppErrorReply, SessionReply } from "../types/app";
 
+import { toSingleLine } from "../lib/format";
 import { isRecord } from "../lib/typeGuards";
 
 /** Where the session's secret is kept. A reload of this tab finds it, another tab or website doesn't. */
@@ -18,6 +19,12 @@ export class ApiError extends Error {
 	private code: ApiErrorCode;
 	private field: string | null;
 
+	/**
+	 * Create the error.
+	 * @param code What kind it is
+	 * @param message What went wrong, on one line and without characters that turn the text around them
+	 * @param field Which part of the request is wrong, or null
+	 */
 	public constructor(code: ApiErrorCode, message: string, field: string | null = null) {
 		super(message);
 		this.name = "ApiError";
@@ -25,6 +32,7 @@ export class ApiError extends Error {
 		this.field = field;
 	}
 
+	/** Get what kind of error it is. */
 	public getCode(): ApiErrorCode {
 		return this.code;
 	}
@@ -159,5 +167,5 @@ async function readError(reply: Response): Promise<ApiError> {
 	}
 	if (!isRecord(body) || !isRecord(body.error) || typeof body.error.message !== "string") return makeNoAnswerError();
 	const { code, message, field } = (body as AppErrorReply).error;
-	return new ApiError(code, message, field ?? null);
+	return new ApiError(code, toSingleLine(message), field ?? null);
 }

@@ -37,7 +37,10 @@ export class FakeJobs {
 		return (plan, extras) =>
 			new Promise<JobEnd>((resolve, reject) => {
 				const end = (changes: Partial<JobEnd> = {}): void => resolve(makeJobEnd(plan, changes));
-				const cancel = (): void => void (this.isSlowToStop || end({ stopReason: "cancelled" }));
+				const partialReasons = ["The check was cancelled before it was done."];
+				const result =
+					plan.mode === "check" ? makeCheckResult({ partialReasons }) : makeMirrorResult({ stopReason: "cancelled" });
+				const cancel = (): void => void (this.isSlowToStop || end({ stopReason: "cancelled", result }));
 				extras.signal.addEventListener("abort", cancel, { once: true });
 				this.runs.push({ plan, extras, end, fail: reject });
 			});

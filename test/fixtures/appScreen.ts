@@ -5,8 +5,11 @@ import type { TestApp } from "./appClient";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { chromium } from "playwright-core";
+import { afterAll, afterEach, beforeAll, beforeEach, expect } from "vitest";
 
 import { BUILT_PAGE_DIR } from "../../scripts/bundles";
+import { getBrowserPath } from "../../src/lib/browserFinder";
 import { startTestApp } from "./appClient";
 import { FakeJobs } from "./fakeJobs";
 
@@ -41,11 +44,6 @@ export class AppScreen {
 		return this.jobs;
 	}
 
-	/** Get what went wrong in the page. */
-	public getMistakes(): string[] {
-		return this.mistakes;
-	}
-
 	/**
 	 * Open the app as its user does, and wait until it is connected.
 	 * @param options The window
@@ -65,21 +63,38 @@ export class AppScreen {
 		return page;
 	}
 
-	/** Stop the app, and remove what it wrote. */
-	public async close(): Promise<void> {
+	/** Stop the app, and remove what it wrote. It resolves to what went wrong in the page. */
+	public async close(): Promise<string[]> {
 		await Promise.all(this.browser.contexts().map((context) => context.close()));
 		await this.app.getApp().stop();
 		await rm(this.dir, { recursive: true, force: true, maxRetries: 5 });
+		return this.mistakes;
 	}
 }
 
 /**
- * Start the app for a test of its page.
- * @param browser Where to show it
- * @param options What is different. `runJob: undefined` runs real jobs
- * @return A promise that resolves to the app, which the test must close
+ * Give each test of a file an app, and check after it that its page made no mistake.
+ * @param onStart Gets the app before the test
+ * @param options What is different about the apps. With `runJob`, their jobs are real
  */
-export async function startAppScreen(browser: Browser, options: Partial<AppServerOptions> = {}): Promise<AppScreen> {
+export function prepareScreens(onStart: (screen: AppScreen) => void, options: Partial<AppServerOptions> = {}): void {
+	let browser: Browser;
+	let screen: AppScreen;
+	beforeAll(async () => {
+		browser = await chromium.launch({ executablePath: getBrowserPath("auto") });
+	});
+	afterAll(() => browser.close());
+	beforeEach(async () => {
+		screen = await startAppScreen(browser, options);
+		onStart(screen);
+	});
+	afterEach(async () => {
+		expect(await screen.close()).toEqual([]);
+	});
+}
+
+/** Start the app for one test, which must close it. */
+async function startAppScreen(browser: Browser, options: Partial<AppServerOptions>): Promise<AppScreen> {
 	const dir = await mkdtemp(join(tmpdir(), "webspider-screen-"));
 	const jobs = new FakeJobs();
 	const app = await startTestApp(dir, { pageDir: BUILT_PAGE_DIR, runJob: jobs.getRunner(), ...options });

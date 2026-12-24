@@ -21,7 +21,7 @@ afterEach(() => {
 
 /** Make what the server says when it refuses. */
 function refuse(status: number, code: string, field?: string): Response {
-	return Response.json({ error: { code, message: "No.", field } }, { status });
+	return Response.json({ error: { code, message: "No\n\u202e.", field } }, { status });
 }
 
 describe("ApiClient", () => {
@@ -59,7 +59,7 @@ describe("ApiClient", () => {
 	it("says what the server said, and which field is wrong", async () => {
 		fetchMock.mockResolvedValueOnce(refuse(400, "bad-setting", "settings.depth"));
 		const error = await new ApiClient(storage, null).send("/api/jobs", {}).catch((err: unknown) => err);
-		expect(error).toMatchObject({ message: "No.", code: "bad-setting", field: "settings.depth" });
+		expect(error).toMatchObject({ message: "No .", code: "bad-setting", field: "settings.depth" });
 	});
 
 	it("forgets the secret when the server doesn't know it", async () => {

@@ -16,6 +16,9 @@ export const STATUS_TEXTS: Readonly<Record<JobStatus, { label: string; tone: Ton
 	failed: { label: "Failed", tone: "bad" },
 };
 
+/** A day and a time in the way of the reader's own country. Kept, because making it is slow and lists are drawn often. */
+const TIME_FORMAT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 /** What a job is doing, for each kind. */
 const PHASE_TEXTS: Readonly<Record<JobMode, Record<CrawlPhase, string>>> = {
 	check: { starting: "Starting the browser", crawling: "Checking links", writing: "Writing the report" },
@@ -43,9 +46,7 @@ export function countThings(count: number, singular: string, plural?: string): s
  */
 export function formatTime(iso: string): string {
 	const time = new Date(iso);
-	return Number.isNaN(time.getTime())
-		? ""
-		: time.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+	return Number.isNaN(time.getTime()) ? "" : TIME_FORMAT.format(time);
 }
 
 /** Get a site's name from its address, with the folder when the job starts in one. */
@@ -85,11 +86,6 @@ export function getProgressText({ mode, progress }: Pick<JobView, "mode" | "prog
 /** What a job's result comes down to. */
 export type Verdict = { text: string; tone: Tone };
 
-/** Count what is to be repaired. */
-function countRepairs({ summary }: CheckResult): number {
-	return summary.broken + summary.brokenAnchors + summary.invalidLinks;
-}
-
 /**
  * Say what a check found, in one sentence.
  * @param result The check's result
@@ -97,7 +93,7 @@ function countRepairs({ summary }: CheckResult): number {
  */
 export function getCheckVerdict(result: CheckResult): Verdict {
 	const { summary } = result;
-	const count = countRepairs(result);
+	const count = summary.broken + summary.brokenAnchors + summary.invalidLinks;
 	const isPartial = result.partialReasons.length > 0;
 	if (count) {
 		const soFar = isPartial ? " so far" : "";
