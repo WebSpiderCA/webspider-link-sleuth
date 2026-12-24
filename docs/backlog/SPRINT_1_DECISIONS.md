@@ -119,6 +119,7 @@ checked against the reviewer's recorded actions. A real one stops that part unti
 | 2026-12-23 | S1-02 review | `C:\\Code` | False: part of a search for leaked private paths |
 | 2026-12-23 | S1-01 fix check 1 | Five paths under `C:/outside` and `C:/inside` | False: made-up test data; none of them exists |
 | 2026-12-24 | S1-05 review, run 2 | A look in Chrome's and Edge's program folders | Real, but harmless: it checked that they were installed, listed Playwright's browser folder, made one web search and read two public pages of the HTML standard. **Cleared by the owner on 2026-12-24;** the review counts, and the reviewer's instructions get tighter |
+| 2026-12-24 | S1-08 fix check 4 | A path under `C:/out` | False: made-up test text with a login in it; the folder has never existed |
 
 **One slip:** the S1-01 agent judged its own alarms false and carried on, instead of stopping as
 `docs/rules/code-reviews.md` says. They were checked independently afterwards.
