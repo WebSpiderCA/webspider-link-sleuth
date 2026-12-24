@@ -45,6 +45,8 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 34 | 2026-12-24 | S1-06 | Invalid addresses now show in the HTML report and `broken.txt`, and broken mail links are listed under "Broken links" | They were easy to miss | Easy | |
 | 35 | 2026-12-24 | S1-06 | `report.json` drops the fields `key`, `baseUrl`, `pending` and `frame`, and adds the results `blocked` and `unchecked` | Nothing needs the old ones; the new ones keep "blocked" and "not reached" apart from "broken" | Moderate once S1-07 uses it | |
 | 36 | 2026-12-24 | S1-06 | A page that opened but whose links couldn't be read is listed separately, not as broken | The page itself works | Easy | |
+| 37 | 2026-12-24 | S1-06 | A report is called partial when a page's links couldn't all be read, or when a page of the site was blocked or its `robots.txt` couldn't be read. Broken pages, `--depth`, filters and blocked links to other sites don't count | Pages those would have led to are missing. "This report is partial" will show more often | Easy | |
+| 38 | 2026-12-24 | Sprint | S1-09 (mirror links) was built before S1-07 (link checker), in the other lane | S1-07 has to wait for S1-05's review; S1-09 doesn't | Nothing to undo | |
 
 ## Planned, unless the owner objects first
 
