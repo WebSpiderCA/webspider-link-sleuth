@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="referrer" content="no-referrer" />
+		<title>WebSpider Link Sleuth</title>
+		<link rel="icon" href="/assets/icon-small-light.svg" type="image/svg+xml" />
+		<link rel="stylesheet" href="/app.css" />
+		<script src="/app.js" defer></script>
+	</head>
+	<body>
+		<a class="skip" id="skip" href="#content">Skip to the content</a>
+		<header>
+			<div class="brand">
+				<picture>
+					<source srcset="/assets/mark-dark.svg" media="(prefers-color-scheme: dark)" />
+					<img src="/assets/mark-light.svg" alt="" width="40" height="40" />
+				</picture>
+				<span>WebSpider <strong>Link Sleuth</strong></span>
+			</div>
+			<div id="menu">
+				<a id="to-jobs" href="#side">Your list</a>
+				<button type="button" id="new">New</button>
+			</div>
+		</header>
+		<div id="connection"></div>
+		<div class="columns">
+			<main id="content" tabindex="-1"><p>Connecting to the app…</p></main>
+			<div id="side"></div>
+		</div>
+		<div id="no-session"></div>
+		<noscript><p>This app needs JavaScript. Turn it on for this address.</p></noscript>
+		<footer id="version"></footer>
+		<div id="news" class="for-readers" role="status"></div>
+	</body>
+</html>

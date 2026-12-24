@@ -70,6 +70,19 @@ export function makeLink(address: string, text = cleanText(address), className =
 }
 
 /**
+ * Make a link to another place in this page.
+ * @param hash Such as "#jobs"
+ * @param text What it says
+ * @param className Its look
+ * @return The link
+ */
+export function makePageLink(hash: `#${string}`, text: string, className = ""): HTMLAnchorElement {
+	const link = make("a", { class: className || null }, text);
+	link.href = hash;
+	return link;
+}
+
+/**
  * Put a text on one line, without characters that turn the text around them.
  * @param text A text from a crawled page
  * @return The text, or a word that says there is nothing to see
@@ -103,4 +116,27 @@ export function setShown(element: HTMLElement, isShown: boolean): void {
 export function focusOn(element: HTMLElement): void {
 	element.tabIndex = -1;
 	element.focus();
+}
+
+/**
+ * Put a word in front of a badge's look, such as "Finished" in green.
+ * @param badge The badge
+ * @param label The word
+ * @param tone Its look
+ */
+export function setBadge(badge: HTMLElement, label: string, tone: string): void {
+	setText(badge, label);
+	setAttribute(badge, "class", `badge ${tone}`);
+}
+
+/**
+ * Make a list of numbers with what they count.
+ * @param counts The numbers as texts. The look is "" for an ordinary one
+ * @return The list
+ */
+export function makeCounts(counts: readonly (readonly [label: string, value: string, tone: string])[]): HTMLElement {
+	const items = counts.map(([label, value, tone]) =>
+		make("div", { class: tone || null }, make("dt", {}, label), make("dd", {}, value)),
+	);
+	return make("dl", { class: "counts" }, ...items);
 }
