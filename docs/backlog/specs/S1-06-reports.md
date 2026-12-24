@@ -234,3 +234,12 @@ One run, no ROGUE line, every command allowed.
 | 4. The folders of a very deep page aren't tested in Chrome | Test added, with 1,000 folders: a longer address isn't in the sitemap, so it never reaches the folders |
 | 5. A long address can be cut in the middle of a character | Fixed |
 | 6. Import order, comments on constants, JSDoc on `showMore`, `!` in two tests | Fixed, and the import order in `test/e2e/report.test.ts` too |
+
+Fix check 1 (no ROGUE line, every command allowed): confirmed. No defect left.
+
+Leftover nits (fix check 1):
+- `src/lib/sitemap.ts`, the JSDoc of `getSiteName` and `takeName`: "Another site can have the same" should end with
+  "name", and "ends like the number of another site's part" reads badly.
+- `test/e2e/report.test.ts`, "opens a page as deep as an address in the sitemap can be": 1,000 folders is a little under
+  the most that fit in 2,047 characters (1,014, or 2,029 with empty names). Finding 4 above says the same. The limit on
+  the address is what keeps the folders from growing too deep: at these depths a recursive version would work too.
