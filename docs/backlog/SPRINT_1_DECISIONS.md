@@ -117,6 +117,9 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 106 | 2026-12-24 | S1-12 | `http://` is also added to names without a dot and to `.local`, `.lan`, `.internal`, `.home.arpa` and `.localhost` | Decision 96 says "your own network" without saying which addresses that is | Shorten the pattern in `src/app/formValues.ts` | |
 | 107 | 2026-12-24 | S1-12 | The main address field must be filled in, even when "More start pages" has addresses | A message can then name the right line | Allow it to be empty in `src/app/formValues.ts` | |
 | 108 | 2026-12-24 | S1-12 | "Another folder" is chosen only once a folder comes back from the picker | A closed or failed picker would otherwise change where the files go | Select it at once in `src/app/outputInput.ts` | |
+| 109 | 2026-12-24 | S1-14 | The README's sample output is real, but the test site's address and folder in it are replaced by `https://example.com/` and a neutral folder | The real ones would mean nothing to a reader | Edit `docs/README.md` | |
+| 110 | 2026-12-24 | S1-14 | One column of the option tables names each option's setting in the app | One table then serves both | Remove the column, and its check in `scripts/docs.test.ts` | |
+| 111 | 2026-12-24 | S1-14 | To serve a copy with a web server, the README suggests Python's own, reachable from this computer only | Many have it, and it needs no installation | Edit `docs/README.md` | |
 
 ## Planned, unless the owner objects first
 
