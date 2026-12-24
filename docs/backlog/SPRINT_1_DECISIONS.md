@@ -108,6 +108,7 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 97 | 2026-12-24 | S1-11 | `webspider gui` opens your normal browser. Ctrl+C in the terminal ends it, with exit code 0; Enter opens the app again | A window of its own is what the desktop app is for | Easy | |
 | 98 | 2026-12-24 | S1-11 | The app's start address works once, and only for 10 minutes | One left behind in a terminal is soon worthless | Easy | |
 | 99 | 2026-12-24 | S1-11 | Known limit: the scripts of a mirrored site you open from the app can send requests to other programs on your computer or network, though they can't read the answers | A browser lets any website do that; the app can't fully stop it | Hard | |
+| 100 | 2026-12-24 | S1-13 | The desktop window is built while the app's screens are in review | It needs only the app server, which is merged | Nothing to undo | |
 
 ## Planned, unless the owner objects first
 
