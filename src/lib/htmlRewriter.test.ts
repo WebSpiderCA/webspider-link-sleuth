@@ -142,7 +142,25 @@ describe("rewriteHtml", () => {
 		expect(rewrite("<form action=/><button formaction=/x></button><input formaction=/>")).toBe(
 			`<form action="${SITE}/"><button formaction="${SITE}/x"></button><input formaction="${SITE}/">`,
 		);
-		expect(rewrite("<form action><form action=#>")).toBe("<form action><form action=#>");
+	});
+
+	it("sends a form without an address to the site's own page, as online", () => {
+		const page = `${SITE}/docs/page.html`;
+		expect(rewrite("<base href=/x/><FORM><form id=a action><button formaction=' '><input formaction>")).toBe(
+			`<base ><FORM action="${page}"><form id=a action="${page}">` +
+				`<button formaction="${page}"><input formaction="${page}">`,
+		);
+		// "#" isn't empty: it starts from the <base>.
+		expect(rewrite("<base href=/x/><form action=#>")).toBe(`<base ><form action="${SITE}/x/#">`);
+		expect(rewrite("<button><input><noscript><form></form></noscript>")).toBe(
+			`<button><input><noscript><form action="${page}"></form></noscript>`,
+		);
+	});
+
+	it("leaves a form without an address in a srcdoc, which no site gets online either", () => {
+		const html = "<iframe srcdoc='<form><form action><button formaction>'>";
+		expect(rewrite(html)).toBe(html);
+		expect(rewrite("<iframe srcdoc='<form action=/x>'>")).toContain(`action=&quot;${SITE}/x&quot;`);
 	});
 
 	it("keeps the page's real address in a canonical link", () => {
@@ -168,6 +186,26 @@ describe("rewriteHtml", () => {
 			expect(rewrite("<svg><desc></desc><base href=/a.png /></svg><a href=x>")).toContain(link);
 			expect(rewrite("<base href=data:x><a href=x>")).toBe(`<base >${link}`);
 		});
+	});
+
+	it("leaves the user name and password of a <base> out of the links", () => {
+		const base = "<base href='https://user:secret@example.com/'>";
+		const html =
+			"<a href=x><form action=x><link rel=canonical href=x><meta http-equiv=refresh content='0;x'><a href=/>";
+		const text = rewrite(`${base}${html}<iframe srcdoc='<img src=x>'>`);
+
+		expect(text).not.toContain("secret");
+		expect(text).toContain(`<a href="${SITE}/x"><form action="${SITE}/x">`);
+		expect(text).toContain('<a href="../index.html">');
+	});
+
+	it("ignores a <base> in a frameset, as browsers do", () => {
+		expect(rewrite("<frameset><base href=/x/><frame src=a></frameset>")).toBe(
+			`<frameset><base ><frame src="${SITE}/docs/a"></frameset>`,
+		);
+		expect(rewrite("<head><base href=/x/></head><frameset><frame src=a></frameset>")).toContain(`src="${SITE}/x/a"`);
+		// Here the frameset itself is ignored.
+		expect(rewrite("<p>x<frameset><base href=/x/><a href=a>")).toContain(`href="${SITE}/x/a"`);
 	});
 
 	it("rewrites links in a <noscript>, in the head and the body", () => {
@@ -197,6 +235,29 @@ describe("rewriteHtml", () => {
 				'<rect fill=url(#g) mask="url(&quot;../a.png#m&quot;)" />' +
 				`<style>a{b:url(&quot;${SITE}/a.png?x=1&amp;y&quot;)} b &gt; c {}</style></svg>`,
 		);
+	});
+
+	it("rewrites the styles of the <svg> itself, wherever it is", () => {
+		const svg = "<svg filter=url(/f.svg#f) fill=url(#g) mask=url(/a.png#m)>";
+		const rewritten = `<svg filter="url(&quot;${SITE}/f.svg#f&quot;)" fill=url(#g) mask="url(&quot;../a.png#m&quot;)">`;
+
+		expect(rewrite(svg)).toBe(rewritten);
+		expect(rewrite(`<svg><foreignObject>${svg}`)).toBe(`<svg><foreignObject>${rewritten}`);
+		expect(rewrite("<p fill=url(/a.png)>")).toBe("<p fill=url(/a.png)>");
+	});
+
+	it("leaves what only has the name of an HTML tag in SVG", () => {
+		const html =
+			"<svg><form action=/x></form><form></form><iframe src=/ srcdoc='<img src=/a.png>'></iframe><video poster=/a.png srcset=/a.png /></svg>";
+		expect(rewrite(html)).toBe(html);
+	});
+
+	it("removes the crossorigin of a picture in SVG, which Chrome refuses from disk", () => {
+		expect(rewrite("<svg><image crossorigin href=/a.png /></svg>")).toBe('<svg><image  href="../a.png" /></svg>');
+	});
+
+	it("counts each link once", () => {
+		expect(rewriteHtml("<svg><a href=/>x</a></svg><a href=/>x</a>", CONTEXT).linkCount).toBe(2);
 	});
 
 	it("treats HTML inside SVG as HTML", () => {

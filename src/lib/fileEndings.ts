@@ -87,8 +87,8 @@ const LOOSE_TYPE_ENDINGS: ReadonlyMap<string, string> = new Map([
 /** For a type that says nothing. */
 const UNKNOWN_ENDING = "bin";
 
-/** What an ending looks like. The end of "v1.2 (final)" isn't one. */
-const ENDING_PATTERN = /^[a-z\d]{1,10}$/;
+/** What an ending looks like: at most as long as "webmanifest". The end of "v1.2 (final)" isn't one. */
+const ENDING_PATTERN = /^[a-z\d]{1,11}$/;
 /**
  * Endings a file only gets when its type says so. A browser runs the first group as a page, though the site sent it as
  * something else. Windows reads the second by itself as soon as its folder is opened, and can then contact a server.

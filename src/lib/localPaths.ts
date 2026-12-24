@@ -29,13 +29,13 @@ const LONG_PATH_FOLDER = "_long";
 /** Comes between a name and the code of its query. */
 const QUERY_MARK = "__q-";
 
-/** The most bytes in one name. Systems allow 255, but encrypted folders on Linux only 143. */
+/** The most bytes in one name, the room for a code included. Systems allow 255, but encrypted folders on Linux only 143. */
 const MAX_NAME_BYTES = 100;
 /** The most bytes in a host's folder, so that `<host>/_long/<name>` always fits in a path. */
 const MAX_HOST_BYTES = 70;
-/** The most bytes in a path. Windows allows 260 characters with the output folder; this leaves 69 for that. */
+/** The same for a path. Windows allows 260 characters with the output folder; this leaves 69 for that. */
 const MAX_PATH_BYTES = 190;
-/** Room for "-", a code and a counter, for a path that another file already has. */
+/** The room every file's name keeps for "-", a code and a counter, for when another file already has its path. */
 const CODE_ROOM_BYTES = 12;
 
 /**
@@ -61,7 +61,7 @@ export function assignLocalPaths(files: readonly SavedFile[], options: LocalPath
 
 	const paths = new Map<string, string>();
 	for (const key of [...partsByKey.keys()].sort()) {
-		const path = findFreePath(partsByKey.get(key)!, getCode(key), takenKeys);
+		const path = getFreePath(partsByKey.get(key)!, getCode(key), takenKeys);
 		takenKeys.add(getNameKey(path));
 		paths.set(key, path);
 	}
@@ -123,13 +123,13 @@ function getPathParts(
 }
 
 /**
- * Find a path that no other file or folder has.
+ * Get a path that no other file or folder has.
  * @param parts The path the file would like to have
  * @param code The code of its address
  * @param takenKeys What is taken, by getNameKey
  * @return That path when it is free. Otherwise with the code after its name, and a number too if even that is taken
  */
-function findFreePath({ folder, stem, ending }: PathParts, code: string, takenKeys: ReadonlySet<string>): string {
+function getFreePath({ folder, stem, ending }: PathParts, code: string, takenKeys: ReadonlySet<string>): string {
 	let path = folder + stem + ending;
 	// It ends: there are only so many paths taken, and every number gives another one.
 	for (let count = 1; takenKeys.has(getNameKey(path)); count++) {

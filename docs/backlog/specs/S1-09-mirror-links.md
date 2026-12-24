@@ -26,6 +26,7 @@ rewritten to those files. Pure functions: nothing here opens a connection, a bro
 | `src/lib/linkTarget.ts` | `getNewAddress(raw, base, context)`: what a link becomes. Used for HTML and CSS |
 | `src/lib/htmlRewriter.ts` | `rewriteHtml(html, context)` |
 | `src/lib/cssRewriter.ts` | `rewriteCss(css, context)` |
+| `src/lib/textEdits.ts` | `applyEdits(text, edits)` |
 
 `decodePercent` of `url.ts` (S1-03) is now exported.
 
@@ -50,7 +51,8 @@ folder. The same set of files gives the same names, in whatever order they are l
 | Dots and spaces at the end go; an empty name is `_` | `/a./b` → `a/b.html` |
 | Windows device names (`CON`, `NUL.txt`, `COM1`, `CONIN$`) get `_` in front | `/nul.txt` → `_nul.txt` |
 | `~` before a digit becomes `_`: `LONGNA~1.HTM` is also Windows' short name for another file | `/LONGNA~1.HTM` → `LONGNA_1.HTM` |
-| A name over 100 bytes is cut and gets a code. A path over 190 bytes loses its folders: `<host>/_long/<name>-<code>` | Leaves 69 characters for the output folder within Windows' 260 |
+| A folder's name over 100 bytes (the host's over 70) is cut and gets a code, and a file's over 88: 12 bytes stay free for a code it may need later | `<first part>-<code>` |
+| A path over 178 bytes loses its folders: `<host>/_long/<name>-<code>`. With those 12 no path is over 190 | Leaves 69 characters for the output folder within Windows' 260 |
 | The ending must suit the content type, or the type's own is added | `/photo.jpg` sent as WebP → `photo.jpg.webp` |
 | For a type that says nothing (`application/octet-stream`, `text/plain`, unknown), the address's ending stays, unless a browser would run the file as a page or Windows would read it by itself | `/x.html` as plain text → `x.html.txt`; `x.scf` → `x.scf.bin` |
 
@@ -79,19 +81,20 @@ entities and mistakes in the markup.
 | `href` of `<a>`, `<area>`, `<link>` | Rewritten |
 | `src` of `<img>`, `<script>`, `<iframe>`, `<frame>`, `<source>`, `<video>`, `<audio>`, `<track>`, `<embed>`, `<input>`; `poster`, `<object data>`, `background`, `cite`, `longdesc` | Rewritten |
 | `srcset`, `imagesrcset` | Each address rewritten, sizes kept |
-| `style`, and `<style>` when it is CSS | Its links rewritten (`css.ts`) |
+| `style`, and `<style>` when it is CSS | Its links rewritten (`css.ts`). A `<style>` in SVG with a changed link is written anew: the CSS means the same, but HTML comments and CDATA marks in it go |
 | `<meta http-equiv="refresh">` | Rewritten, the seconds kept |
 | `<iframe srcdoc>` | Its page is rewritten the same way, with this page's base |
-| SVG and MathML: `href`, `xlink:href`; `url()` in `fill`, `mask`, `filter` and the like | Rewritten. `#icon` always means this page |
+| SVG and MathML: `href`, `xlink:href`; `url()` in `fill`, `mask`, `filter` and the like, on the `<svg>` itself too | Rewritten. `#icon` always means this page |
+| Tags in SVG that only have the name of an HTML one, such as `<form>` | Only the row above applies, and `style` |
 | `<link rel="preload">`, `prefetch`, `modulepreload`, `dns-prefetch`, `preconnect` | Like other `<link>`s |
 | `<link rel="canonical">` | A full address: it says where the page came from |
-| `action`, `formaction` | A full address, even when the target was saved: a form needs its server |
+| `action`, `formaction` | A full address, even when the target was saved: a form needs its server. Empty, or a `<form>` without `action`: the page's own address, whatever `<base>` says, as online. In a `srcdoc` those stay: no site gets them online either |
 | A link to this page itself with a fragment | `#fragment` only |
-| Empty addresses, `data:`, `mailto:`, `javascript:` and other schemes, invalid ones, full addresses of files that weren't saved | As they are |
-| `<base>` | Used to read the links, then its `href` is removed, or the new paths would start from there. `target` stays |
+| Other empty addresses, `data:`, `mailto:`, `javascript:` and other schemes, invalid ones, full addresses of files that weren't saved | As they are |
+| `<base>` | Used to read the links, without any user name and password in it. Then its `href` is removed, or the new paths would start from there. `target` stays. One in a `<frameset>` doesn't count |
 | `<meta http-equiv="Content-Security-Policy">` | The tag is removed: `'self'` doesn't cover files, and changed styles no longer match its hashes |
 | `integrity`, `crossorigin` and `charset` of a `<link>` or `<script>` that leads to a saved file | Removed: Chrome refuses files from disk with either of the first two, and saved text is UTF-8 |
-| `crossorigin` of `<img>`, `<video>`, `<audio>` | Removed, for the same reason. The online ones load without it too |
+| `crossorigin` of `<img>`, `<video>`, `<audio>`, and `<image>` in SVG | Removed, for the same reason. The online ones load without it too |
 | `ping`; `csp` of `<iframe>` | Removed: reports clicks to the site; blocks the saved page |
 | A second attribute with the name of a removed one | Gets `-duplicate` after its name, or browsers would use it instead |
 | Character set labels | Say `utf-8` |
@@ -101,7 +104,8 @@ entities and mistakes in the markup.
 `decodeText` follows the browser: byte order mark, then the HTTP header, then the label in the text, then the caller's
 `fallbackCharset`, then windows-1252 for a page and UTF-8 for the rest. The label is `<meta charset>`, `<meta
 http-equiv="content-type">` or the XML declaration in the first 1,024 bytes or the head, or CSS's `@charset`. A label
-Node doesn't know is passed over.
+Node doesn't know is passed over. In a header or a `<meta>`, a label in quotes is all that is between them, and spaces
+around it don't matter. In an XML declaration or `@charset`, one with spaces doesn't count.
 
 Saved text is always UTF-8. `rewriteHtml` and `rewriteCss` change the labels, and `encodeText` puts a byte order mark
 in front when the text isn't plain ASCII. The mark counts before any label, so a page without a label, or a script, is
@@ -111,7 +115,7 @@ read properly from disk too.
 
 Unit tests per module, a test of over 300 hostile addresses against the rules above, and end-to-end tests: a rewritten
 site is written to disk and opened in Chrome with the network off, and `decodeText` picks the same character set as
-Chrome for 17 pages.
+Chrome for 25 pages and 5 style sheets.
 
 **Also tried by hand:** 300,000 random pieces of broken HTML, before and after rewriting, read by Chrome. The page was
 the same but for its links, and those compared led to the right place. The differences left (about 1 in 14,000 without
@@ -132,8 +136,9 @@ takes about 3 seconds.
 - Pass `reservedNames: ["mirror.json"]`, or whatever it writes in the output folder. Use `resolveInside` all the same.
 - **HTML from `page.content()`** is text already. HTML and CSS from a response go through `decodeText`.
 - **Scripts too:** a script without a character set of its own is read in its page's, which is UTF-8 from now on. Decode
-  scripts and CSS with their page's `document.characterSet` as `fallbackCharset` (a script's own `charset` attribute
-  counts first), and save them with `encodeText`. Everything else is saved as it came.
+  scripts and CSS with their page's `document.characterSet` as `fallbackCharset`, or for a script with a `charset`
+  attribute that instead: the header still counts first. Save them with `encodeText`. Everything else is saved as it
+  came.
 - `url` in the context is the file's final address, not `extractPage`'s `baseUrl`: `<base>` is read here.
 - `--no-convert-links`: don't rewrite, but do use `encodeText`. The mark then outranks the old label.
 - `--skip-existing`: the names are only known at the end, so compare then.
@@ -178,3 +183,25 @@ takes about 3 seconds.
 | The old doctype becomes `<!DOCTYPE html>`, which can change how the page looks | Run |
 | `LONGNA~1.HTM` can be the short name Windows gave another file, which is then overwritten | Read |
 | Everything is written back by the HTML library, which changes markup that has nothing to do with links | Run |
+
+## S1-09 review (PR #7)
+
+The first review, of 5c843bd, found five defects and nine nits. The defects were right and are fixed, each with tests
+that failed before. Chrome was asked again about every case, and about the cases beside them.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | `fill`, `filter` and the like on the `<svg>` tag itself aren't rewritten | Fixed, also for an `<svg>` in a `<foreignObject>`. Beside it: `crossorigin` on an SVG `<image>` stayed, and Chrome refused the picture from disk |
+| 2 | A user name and password in `<base>` go into the links | Fixed, for `srcdoc`, refreshes, forms and canonical links too |
+| 3 | A form with an empty address, `#` or none is sent to the file on disk | Fixed. Chrome sends an empty or missing one to the page, but `#` to the `<base>`, so these differ from the suggestion. In a `srcdoc` an empty one stays |
+| 4 | A label with spaces inside its quotes is missed in a header and a `<meta>` | Fixed. Beside it: a label with more than a character set in the quotes was accepted |
+| 5 | `@charset` with spaces inside its quotes is accepted | Fixed. Beside it: the same in an XML declaration, and one whose quotes don't match |
+| 6 | Nit: a `<base>` in a `<frameset>` counts | Fixed |
+| 7 | Nit: forms and frames in SVG are changed | Fixed, for the other tags that only share a name too. Beside it: a link of an SVG `<a>` was counted twice |
+| 8 | Nit: a rewritten `<style>` in SVG loses comments and CDATA marks | By design, now written down: the CSS means the same, and keeping them needs a second map of places in decoded text |
+| 9 | Nit: `.webmanifest` isn't kept for a type that says nothing | Fixed |
+| 10 | Nit: looking for a label reads the whole file | Fixed for CSS: 1,024 bytes. Not for a page: it is about an eighth of the time rewriting it takes, and stopping `parse5` halfway needs more of its internal parts |
+| 11 | Nit: no option for a script's `charset` | The spec was unclear: it goes in `fallbackCharset` |
+| 12 | Nit: names and paths are cut before the lengths in the spec | The spec and the comments now give the real lengths |
+| 13 | Nit: `find…` functions that never return null, and comments | Fixed |
+| 14 | Nit: a failed offline test leaves the shared browser offline | Fixed |

@@ -42,6 +42,7 @@ const SITE_FILES: Readonly<Record<string, { type: string; body: string }>> = {
 			<iframe id="inner" srcdoc="<img src='../img/a,b.svg'>"></iframe>
 			<a id="next" href="Page#end">next</a> <a id="other" href="page#end">other</a> <a id="home" href="#top">home</a>
 			<a id="self" href="/#styled">self</a> <a id="online" href="../none">online</a>
+			<form id="search"><input name="q"></form><svg><image href="../img/a,b.svg" crossorigin /></svg>
 			<script src="../app.js" integrity="${INTEGRITY}"></script></body></html>`,
 	},
 	"/docs/": { type: "text/html; charset=utf-8", body: "<title>Docs</title>" },
@@ -112,50 +113,56 @@ describe("a rewritten site", () => {
 		page.on("console", (message) => problems.push(message.text()));
 		page.on("requestfailed", (request) => problems.push(`failed: ${request.url()}`));
 		await session.context.setOffline(true);
-		const homeUrl = pathToFileURL(paths.get("/")!).href;
-		await page.goto(homeUrl);
+		try {
+			const homeUrl = pathToFileURL(paths.get("/")!).href;
+			await page.goto(homeUrl);
 
-		const shown = await page.evaluate(() => {
-			const getWidth = (id: string): number => (document.getElementById(id) as HTMLImageElement).naturalWidth;
-			const getFrame = (id: string): Document => (document.getElementById(id) as HTMLIFrameElement).contentDocument!;
-			const styled = getComputedStyle(document.getElementById("styled")!);
-			return {
-				charset: document.characterSet,
-				mode: document.compatMode,
-				title: document.title,
-				said: document.body.dataset.said,
-				color: styled.color,
-				width: styled.width,
-				pictures: [getWidth("list"), getWidth("odd"), getFrame("inner").images[0].naturalWidth],
-				links: Object.fromEntries([...document.links].map(({ id, href }) => [id, href])),
-			};
-		});
+			const shown = await page.evaluate(() => {
+				const getWidth = (id: string): number => (document.getElementById(id) as HTMLImageElement).naturalWidth;
+				const getFrame = (id: string): Document => (document.getElementById(id) as HTMLIFrameElement).contentDocument!;
+				const styled = getComputedStyle(document.getElementById("styled")!);
+				return {
+					charset: document.characterSet,
+					mode: document.compatMode,
+					title: document.title,
+					said: document.body.dataset.said,
+					color: styled.color,
+					width: styled.width,
+					pictures: [getWidth("list"), getWidth("odd"), getFrame("inner").images[0].naturalWidth],
+					form: document.forms[0].action,
+					links: Object.fromEntries([...document.links].map(({ id, href }) => [id, href])),
+				};
+			});
 
-		expect(problems).toEqual([]);
-		expect(shown).toEqual({
-			charset: "UTF-8",
-			// The old doctype still means quirks mode.
-			mode: "BackCompat",
-			title: "Главная",
-			said: "Да",
-			color: "rgb(1, 2, 3)",
-			width: "77px",
-			pictures: [40, 40, 40],
-			links: {
-				next: `${pathToFileURL(paths.get("/docs/Page")!).href}#end`,
-				other: `${pathToFileURL(paths.get("/docs/page")!).href}#end`,
-				home: `${pathToFileURL(paths.get("/docs/")!).href}#top`,
-				self: `${homeUrl}#styled`,
-				online: `${SITE}/none`,
-			},
-		});
-		expect(await page.frames()[1].title()).toBe("Device");
+			expect(problems).toEqual([]);
+			expect(shown).toEqual({
+				charset: "UTF-8",
+				// The old doctype still means quirks mode.
+				mode: "BackCompat",
+				title: "Главная",
+				said: "Да",
+				color: "rgb(1, 2, 3)",
+				width: "77px",
+				pictures: [40, 40, 40],
+				form: `${SITE}/`,
+				links: {
+					next: `${pathToFileURL(paths.get("/docs/Page")!).href}#end`,
+					other: `${pathToFileURL(paths.get("/docs/page")!).href}#end`,
+					home: `${pathToFileURL(paths.get("/docs/")!).href}#top`,
+					self: `${homeUrl}#styled`,
+					online: `${SITE}/none`,
+				},
+			});
+			expect(await page.frames()[1].title()).toBe("Device");
 
-		await page.click("#next");
-		await page.waitForURL("**#end");
-		expect(await page.title()).toBe("Upper é");
-		await page.close();
-		await session.context.setOffline(false);
+			await page.click("#next");
+			await page.waitForURL("**#end");
+			expect(await page.title()).toBe("Upper é");
+		} finally {
+			// The other tests use the same browser.
+			await session.context.setOffline(false);
+			await page.close();
+		}
 	});
 });
 
@@ -167,6 +174,10 @@ describe("decodeText", () => {
 			["text/html; charset=koi8-r", "<meta charset=latin1>"],
 			['text/html; charset="koi8-r"', "<p>"],
 			["text/html; charset=nonsense", "<meta charset=windows-1251>"],
+			['text/html; charset=" koi8-r "', "<p>"],
+			['text/html; charset="koi8-r', "<p>"],
+			['text/html; charset="koi8-r;x"', "<p>"],
+			["text/html; charset='koi8-r'", "<p>"],
 			["text/html; charset=koi8-r", "\xef\xbb\xbf<meta charset=latin1>"],
 			["text/html", '<META content="text/html; charset = koi8-r" HTTP-EQUIV=Content-Type>'],
 			["text/html", `<title>${filler}</title><meta charset=koi8-r>`],
@@ -178,7 +189,11 @@ describe("decodeText", () => {
 			["text/html", "<meta charset=utf-16>"],
 			["text/html", "<meta charset=x-user-defined>"],
 			["text/html", `<meta http-equiv=content-type content='x; charset="koi8-r'>`],
+			["text/html", `<meta http-equiv=content-type content='x; charset=" koi8-r "'>`],
+			["text/html", `<meta http-equiv=content-type content='x; charset="koi8-r;x"'>`],
 			["text/html", '<?xml version="1.0" encoding="koi8-r"?><p>'],
+			["text/html", '<?xml version="1.0" encoding=" koi8-r"?><p>'],
+			["text/html", `<?xml version="1.0" encoding="koi8-r'?><p>`],
 			["text/html", '<?xml version="1.0" encoding="koi8-r"?><meta charset=windows-1251>'],
 		];
 		const page = await session.context.newPage();
@@ -188,7 +203,23 @@ describe("decodeText", () => {
 			await page.goto(site.getUrl("/page"));
 
 			const charset = (await page.evaluate(() => document.characterSet)).toLowerCase();
-			expect(`${html}: ${decodeText(body, { kind: "html", contentType: type }).charset}`).toBe(`${html}: ${charset}`);
+			const name = `${type} ${html}`;
+			expect(`${name}: ${decodeText(body, { kind: "html", contentType: type }).charset}`).toBe(`${name}: ${charset}`);
+		}
+		await page.close();
+	});
+
+	it("reads the @charset of a style sheet as Chrome does", async () => {
+		const page = await session.context.newPage();
+		site.add("/page", { type: "text/html; charset=utf-8", body: "<link rel=stylesheet href=/style><p>" });
+		for (const label of ["koi8-r", " koi8-r", "koi8-r ", "utf-16", "nonsense"]) {
+			const body = Buffer.from(`@charset "${label}"; p { font-family: "\xcf\xf0" }`, "latin1");
+			site.add("/style", { type: "text/css", body });
+			await page.goto(site.getUrl("/page"));
+
+			const font = await page.evaluate(() => getComputedStyle(document.querySelector("p")!).fontFamily);
+			const { text } = decodeText(body, { kind: "css", contentType: "text/css", fallbackCharset: "utf-8" });
+			expect(`${label}: ${text}`).toContain(font.replaceAll('"', ""));
 		}
 		await page.close();
 	});

@@ -40,14 +40,15 @@ const IMPOSSIBLE_LABELS: ReadonlyMap<string, string> = new Map([
 /** Not in Node. The HTML standard says to read it as this in a label. */
 const USER_DEFINED_PATTERN = /^\s*x-user-defined\s*$/i;
 
-/** The character set in a `Content-Type` header. */
-const HEADER_CHARSET_PATTERN = /;\s*charset\s*=\s*"?([^\s;"]+)/i;
-/** The one in a `<meta http-equiv="content-type">`, by the HTML standard's rules: a quote must be closed. */
-const META_CHARSET_PATTERN = /(charset\s*=\s*(?:"(?=[^"]*")|'(?=[^']*')|(?=[^"'])))([^\s;"']+)/i;
-/** The character set in an XML declaration. It counts only at the very start. */
-const XML_ENCODING_PATTERN = /^(<\?xml[^>]*?\sencoding\s*=\s*["'])([^"'>]+)/;
-/** The one way of writing it that counts, at the very start of a style sheet. */
-const CSS_CHARSET_PATTERN = /^(@charset ")([^"]*)(?=";)/;
+/** The character set in a `Content-Type` header. In quotes it is all that is between them, spaces included. */
+const HEADER_CHARSET_PATTERN = /;\s*charset\s*=\s*"?((?<=")[^"]*|[^\s;"]+)/i;
+/** The one in a `<meta http-equiv="content-type">`, by the HTML standard's rules: the same, but a quote must be closed. */
+const META_CHARSET_PATTERN =
+	/(charset\s*=\s*(?:"(?=[^"]*")|'(?=[^']*')|(?=[^"'])))((?<=")[^"]+|(?<=')[^']+|[^\s;"']+)/i;
+/** The character set in an XML declaration. It counts only at the very start, and in Chrome only without spaces. */
+const XML_ENCODING_PATTERN = /^(<\?xml[^>]*?\sencoding\s*=\s*(?:"(?=[^\s"'>]+")|'(?=[^\s"'>]+')))([^\s"'>]+)/;
+/** The one way of writing it that counts, at the very start of a style sheet. Here too, Chrome wants no spaces. */
+const CSS_CHARSET_PATTERN = /^(@charset ")([^\s"]+)(?=";)/;
 /** How much of a text Chrome looks through for a label. In a page, also the rest of its head. */
 const LABEL_SEARCH_LENGTH = 1024;
 /** The tags that can be in a head. Any other one ends it. */
@@ -147,8 +148,9 @@ function findCharset(label: string | undefined): string | null {
  */
 function findLabel(bytes: Uint8Array, kind: TextKind): string | null {
 	if (kind === "other") return null;
+	const searchLength = kind === "css" ? Math.min(bytes.byteLength, LABEL_SEARCH_LENGTH) : bytes.byteLength;
 	// Every byte as one character, so that places in the text are places in the bytes.
-	const text = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString("latin1");
+	const text = Buffer.from(bytes.buffer, bytes.byteOffset, searchLength).toString("latin1");
 	const label = kind === "css" ? CSS_CHARSET_PATTERN.exec(text)?.[2] : findHtmlLabel(text);
 	if (label === undefined) return null;
 	if (USER_DEFINED_PATTERN.test(label)) return DEFAULT_HTML_CHARSET;

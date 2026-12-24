@@ -23,6 +23,17 @@ describe("decodeText", () => {
 		});
 	});
 
+	// Compared with Chrome too, in the end-to-end test.
+	it.each([
+		['text/html; charset=" koi8-r "', "koi8-r"],
+		['text/html; charset="koi8-r', "koi8-r"],
+		['text/html; charset="koi8-r;x"', "windows-1252"],
+		['text/html; charset=""', "windows-1252"],
+		["text/html; charset='koi8-r'", "windows-1252"],
+	])("reads the quotes in a header as Chrome does: %s", (contentType, charset) => {
+		expect(getCharset("<p>", contentType)).toBe(charset);
+	});
+
 	it("puts a byte order mark before the header, and leaves it out of the text", () => {
 		const options = { kind: "html", contentType: "text/html; charset=koi8-r" } as const;
 
@@ -45,10 +56,17 @@ describe("decodeText", () => {
 		['<!--<meta charset=koi8-r>--><script>"<meta charset=koi8-r>"</script>', "windows-1252"],
 		["<noscript><meta charset=koi8-r></noscript>", "koi8-r"],
 		['<meta http-equiv=refresh content="1; charset=koi8-r">', "windows-1252"],
+		["<meta charset=' koi8-r '>", "koi8-r"],
+		[`<meta http-equiv=content-type content='x; charset=" koi8-r "'>`, "koi8-r"],
+		[`<meta http-equiv=content-type content="x; charset=' koi8-r'">`, "koi8-r"],
+		[`<meta http-equiv=content-type content='x; charset="koi8-r;x"'>`, "windows-1252"],
 		["<meta charset=utf-16>", "utf-8"],
 		["<meta charset=x-user-defined>", "windows-1252"],
 		['<?xml version="1.0" encoding="koi8-r"?><p>', "koi8-r"],
 		['<?xml version="1.0" encoding="koi8-r"?><meta charset=windows-1251>', "windows-1251"],
+		['<?xml version="1.0" encoding=" koi8-r"?><p>', "windows-1252"],
+		['<?xml version="1.0" encoding="koi8-r "?><p>', "windows-1252"],
+		[`<?xml version="1.0" encoding="koi8-r'?><p>`, "windows-1252"],
 	])("finds a page's own label as Chrome does: %s", (html, charset) => {
 		expect(getCharset(html)).toBe(charset);
 	});
@@ -65,6 +83,8 @@ describe("decodeText", () => {
 		expect(read("@charset 'koi8-r';a{}")).toBe("utf-8");
 		expect(read(' @charset "koi8-r";a{}')).toBe("utf-8");
 		expect(read('@charset "utf-16";a{}')).toBe("utf-8");
+		expect(read('@charset " koi8-r";a{}')).toBe("utf-8");
+		expect(read('@charset "koi8-r ";a{}')).toBe("utf-8");
 	});
 
 	it("uses the page's character set for its scripts and styles", () => {
@@ -111,6 +131,7 @@ describe("the labels", () => {
 	it("are changed to UTF-8", () => {
 		expect(setContentTypeCharset("text/html; charset=latin1; x=y")).toBe("text/html; charset=utf-8; x=y");
 		expect(setContentTypeCharset("text/html; charset='latin1'")).toBe("text/html; charset='utf-8'");
+		expect(setContentTypeCharset('text/html; charset=" latin1 "; x=y')).toBe('text/html; charset="utf-8"; x=y');
 		expect(setXmlCharset(`<?xml version="1.0" encoding='latin1'?><html>`)).toBe(
 			`<?xml version="1.0" encoding='utf-8'?><html>`,
 		);

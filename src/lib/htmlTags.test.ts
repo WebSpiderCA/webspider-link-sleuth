@@ -64,6 +64,21 @@ describe("readTags", () => {
 		]);
 	});
 
+	it("knows what is in a frameset, or after it", () => {
+		const getFramed = (html: string): string[] =>
+			readTags(html)
+				.filter(({ isInFrameset }) => isInFrameset)
+				.map(({ name }) => name);
+
+		expect(getFramed("<base><frameset><base><frameset><frame></frameset></frameset><link>")).toEqual([
+			"base",
+			"frameset",
+			"frame",
+			"link",
+		]);
+		expect(getFramed("<p>x<frameset><base>")).toEqual([]);
+	});
+
 	it("knows HTML in and after SVG", () => {
 		const tags = readTags("<svg><foreignObject><img></foreignObject><g><div><a><template><svg></template><a>");
 		expect(tags.filter(({ isForeign }) => isForeign).map(({ name }) => name)).toEqual(["foreignobject", "g"]);

@@ -1,6 +1,6 @@
 import type { DefaultTreeAdapterMap, Token } from "parse5";
 
-import { ErrorCodes, foreignContent, Parser } from "parse5";
+import { ErrorCodes, foreignContent, InsertionMode, Parser } from "parse5";
 
 /** An attribute of a tag. */
 export type HtmlAttribute = {
@@ -19,6 +19,8 @@ export type HtmlTag = {
 	/** Whether it is a part of SVG or MathML. The `<svg>` tag itself isn't, nor is HTML inside a `<foreignObject>`. */
 	isForeign: boolean;
 	isInTemplate: boolean;
+	/** Whether it is in a page's `<frameset>` or after it, where browsers drop every tag but frames. */
+	isInFrameset: boolean;
 	start: number;
 	/** Where the text after the tag starts. */
 	end: number;
@@ -28,9 +30,16 @@ export type HtmlTag = {
 	duplicateNameEnds: number[];
 	/** Where the next tag starts. Up to there is the text of a `<style>` or a `<noscript>`. */
 	textEnd: number;
-	/** That text with character references decoded. Only for a `<style>` in SVG: elsewhere there are none in it. */
+	/** That text with character references decoded. Only for a foreign `<style>`: elsewhere there are none in it. */
 	text: string;
 };
+
+/** Where the parser is once a page turned out to be one of frames. */
+const FRAMESET_MODES: ReadonlySet<InsertionMode> = new Set([
+	InsertionMode.IN_FRAMESET,
+	InsertionMode.AFTER_FRAMESET,
+	InsertionMode.AFTER_AFTER_FRAMESET,
+]);
 
 /**
  * TagReader is `parse5`'s parser, which also keeps every start tag as it is read. The parser knows what is a tag and
@@ -86,6 +95,7 @@ class TagReader extends Parser<DefaultTreeAdapterMap> {
 			name: token.tagName,
 			isForeign,
 			isInTemplate: this.openElements.tmplCount > 0,
+			isInFrameset: FRAMESET_MODES.has(this.insertionMode),
 			start: location.startOffset,
 			end: location.endOffset,
 			attributes,
@@ -119,7 +129,7 @@ class TagReader extends Parser<DefaultTreeAdapterMap> {
 		super.onWhitespaceCharacter(token);
 	}
 
-	/** Add text to a `<style>` in SVG. */
+	/** Add text to a foreign `<style>`. */
 	private addText({ chars }: Token.CharacterToken): void {
 		if (this.currentTag?.name === "style" && this.currentTag.isForeign) this.currentTag.text += chars;
 	}

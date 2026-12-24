@@ -1,5 +1,6 @@
 import type { RewriteContext, RewriteResult } from "../types/mirror";
 import type { HtmlTag } from "./htmlTags";
+import type { TextEdit } from "./textEdits";
 
 import { isUtf8Label, setContentTypeCharset, setXmlCharset } from "./charset";
 import { replaceCssLinks } from "./css";
@@ -9,14 +10,8 @@ import { readTags } from "./htmlTags";
 import { getFileBase, getFullAddress, getNewAddress } from "./linkTarget";
 import { findRefreshLink } from "./metaRefresh";
 import { findSrcsetLinks } from "./srcset";
-import { parseHttpUrl } from "./url";
-
-/** A piece of the page to replace. */
-type Edit = {
-	start: number;
-	end: number;
-	text: string;
-};
+import { applyEdits } from "./textEdits";
+import { getUrlKey, parseHttpUrl } from "./url";
 
 /** The attributes that hold one address, by tag. */
 const LINK_ATTRIBUTES: ReadonlyMap<string, readonly string[]> = new Map(
@@ -63,7 +58,7 @@ const FORM_ATTRIBUTES: ReadonlyMap<string, string> = new Map([
 const FOLLOWED_TAGS: ReadonlySet<string> = new Set(["a", "area"]);
 /** The attributes with several addresses. */
 const SRCSET_ATTRIBUTES: readonly string[] = ["srcset", "imagesrcset"];
-/** SVG attributes that are CSS values, which can have a `url()` in them. */
+/** SVG attributes that are CSS values, which can have a `url()` in them. The `<svg>` itself has them too. */
 const SVG_STYLE_ATTRIBUTES: readonly string[] = [
 	"fill",
 	"stroke",
@@ -88,7 +83,11 @@ const REMOVED_ATTRIBUTES: ReadonlyMap<string, string> = new Map([
 	["iframe", "csp"],
 	["a", "ping"],
 	["area", "ping"],
+	// Its links are read first. Left in, the new paths would start from there.
+	["base", "href"],
 ]);
+/** The same for tags inside SVG. */
+const FOREIGN_REMOVED_ATTRIBUTES: ReadonlyMap<string, string> = new Map([["image", "crossorigin"]]);
 /** The tags that lose the attributes below when their file was saved. For an online file, they need them. */
 const CHECKED_TAGS: ReadonlySet<string> = new Set(["link", "script"]);
 /**
@@ -151,7 +150,7 @@ class HtmlRewriter {
 	 */
 	public rewritePage(html: string, fallbackBase: URL, depth = 0): string {
 		const tags = readTags(html);
-		const base = findBase(tags, fallbackBase);
+		const base = getPageBase(tags, fallbackBase);
 		return applyEdits(html, this.getEdits(html, tags, base, depth));
 	}
 
@@ -163,8 +162,8 @@ class HtmlRewriter {
 	 * @param depth How many `srcdoc`s it is inside of
 	 * @return The changes, in no particular order. They don't overlap
 	 */
-	private getEdits(html: string, tags: readonly HtmlTag[], base: URL, depth: number): Edit[] {
-		const edits: Edit[] = [];
+	private getEdits(html: string, tags: readonly HtmlTag[], base: URL, depth: number): TextEdit[] {
+		const edits: TextEdit[] = [];
 		for (const tag of tags) {
 			if (isContentPolicy(tag)) {
 				edits.push({ start: tag.start, end: tag.end, text: "" });
@@ -199,28 +198,50 @@ class HtmlRewriter {
 		};
 		const linkCountBefore = this.linkCount;
 
-		const linkNames = LINK_ATTRIBUTES.get(tag.name) ?? [];
-		for (const name of tag.isForeign ? [...linkNames, ...FOREIGN_LINK_ATTRIBUTES] : linkNames) {
-			setValue(name, (value) => this.getNewLink(tag, value, base));
+		// Inside SVG, a tag such as <video> only has the name of the HTML one.
+		const linkNames = tag.isForeign ? FOREIGN_LINK_ATTRIBUTES : (LINK_ATTRIBUTES.get(tag.name) ?? []);
+		for (const name of linkNames) setValue(name, (value) => this.getNewLink(tag, value, base));
+		if (!tag.isForeign) {
+			for (const name of SRCSET_ATTRIBUTES) setValue(name, (value) => this.rewriteSrcset(value, base));
 		}
-		for (const name of SRCSET_ATTRIBUTES) setValue(name, (value) => this.rewriteSrcset(value, base));
 		if (CHECKED_TAGS.has(tag.name) && this.linkCount > linkCountBefore) {
 			for (const name of CHECK_ATTRIBUTES) if (tag.attributes.has(name)) values.set(name, null);
 		}
 
 		setValue("style", (value) => this.rewriteStyle(value, base));
-		if (tag.isForeign) {
+		if (tag.isForeign || tag.name === "svg") {
 			for (const name of SVG_STYLE_ATTRIBUTES) setValue(name, (value) => this.rewriteStyle(value, base));
 		}
-		setValue(FORM_ATTRIBUTES.get(tag.name) ?? "", (value) => getNewFormAddress(value, base));
 		if (tag.name === "meta") this.setMetaValues(tag, base, setValue);
-		if (tag.name === "iframe" && depth < MAX_SRCDOC_DEPTH) {
-			setValue("srcdoc", (value) => this.rewritePage(value, base, depth + 1));
+		if (!tag.isForeign) {
+			this.setFormAddress(tag, base, depth, values);
+			if (tag.name === "iframe" && depth < MAX_SRCDOC_DEPTH) {
+				setValue("srcdoc", (value) => this.rewritePage(value, base, depth + 1));
+			}
 		}
 
-		const removedName = tag.name === "base" ? "href" : REMOVED_ATTRIBUTES.get(tag.name);
-		if (removedName !== undefined && !tag.isForeign && tag.attributes.has(removedName)) values.set(removedName, null);
+		const removedName = (tag.isForeign ? FOREIGN_REMOVED_ATTRIBUTES : REMOVED_ATTRIBUTES).get(tag.name);
+		if (removedName !== undefined && tag.attributes.has(removedName)) values.set(removedName, null);
 		return values;
+	}
+
+	/**
+	 * Send a form, or a button with an address of its own, to the site.
+	 * @param tag Any HTML tag
+	 * @param base What its address is relative to
+	 * @param depth How many `srcdoc`s it is inside of
+	 * @param values Gets the new address when there is one
+	 */
+	private setFormAddress(tag: HtmlTag, base: URL, depth: number, values: Map<string, string | null>): void {
+		const name = FORM_ATTRIBUTES.get(tag.name);
+		if (name === undefined) return;
+		// A form without an address goes to its page, like one with an empty address. A button without one uses its form's.
+		const raw = tag.attributes.get(name)?.value ?? (tag.name === "form" ? "" : undefined);
+		if (raw === undefined) return;
+		// That is the page's own address, whatever its <base> says. A srcdoc has none that a site can answer.
+		const pageAddress = depth === 0 ? getFileBase(this.context).href : null;
+		const address = trimHtmlSpace(raw) ? getFullAddress(raw, base) : pageAddress;
+		if (address !== null) values.set(name, address);
 	}
 
 	/**
@@ -254,7 +275,7 @@ class HtmlRewriter {
 
 	/** Rewrite the addresses in a `srcset`. New ones have no white space, nor a comma at either end. */
 	private rewriteSrcset(srcset: string, base: URL): string {
-		const edits: Edit[] = [];
+		const edits: TextEdit[] = [];
 		for (const { url, start, end } of findSrcsetLinks(srcset)) {
 			const text = this.getNewAddress(url, base);
 			if (text !== null) edits.push({ start, end, text });
@@ -295,7 +316,7 @@ class HtmlRewriter {
 	 * @param base What its links are relative to
 	 * @return No change, or one
 	 */
-	private getStyleEdits(html: string, tag: HtmlTag, base: URL): Edit[] {
+	private getStyleEdits(html: string, tag: HtmlTag, base: URL): TextEdit[] {
 		if (!CSS_TYPES.has((tag.attributes.get("type")?.value ?? "").toLowerCase())) return [];
 		const css = tag.isForeign ? tag.text : html.slice(tag.end, tag.textEnd);
 		const newCss = this.rewriteStyle(css, base);
@@ -312,7 +333,7 @@ class HtmlRewriter {
 	 * @param depth How many `srcdoc`s it is inside of
 	 * @return The changes, with their places in the page
 	 */
-	private getNoscriptEdits(html: string, tag: HtmlTag, base: URL, depth: number): Edit[] {
+	private getNoscriptEdits(html: string, tag: HtmlTag, base: URL, depth: number): TextEdit[] {
 		const text = html.slice(tag.end, tag.textEnd);
 		return this.getEdits(text, readTags(text, false), base, depth).map((edit) => ({
 			...edit,
@@ -323,17 +344,19 @@ class HtmlRewriter {
 }
 
 /**
- * Find what the links of a page are relative to.
+ * Get what the links of a page are relative to.
  * @param tags The page's tags
  * @param fallbackBase The page's own address
- * @return The address in the first `<base>` that has one, or else the page's own
+ * @return The address in the first `<base>` that has one, or else the page's own. Like that one, it has no user name
+ * and password
  */
-function findBase(tags: readonly HtmlTag[], fallbackBase: URL): URL {
+function getPageBase(tags: readonly HtmlTag[], fallbackBase: URL): URL {
 	const tag = tags.find(
-		({ name, isForeign, isInTemplate, attributes }) =>
-			name === "base" && !isForeign && !isInTemplate && attributes.has("href"),
+		({ name, isForeign, isInTemplate, isInFrameset, attributes }) =>
+			name === "base" && !isForeign && !isInTemplate && !isInFrameset && attributes.has("href"),
 	);
-	return parseHttpUrl(tag?.attributes.get("href")?.value ?? "", fallbackBase) ?? fallbackBase;
+	const base = parseHttpUrl(tag?.attributes.get("href")?.value ?? "", fallbackBase);
+	return base ? new URL(getUrlKey(base)) : fallbackBase;
 }
 
 /** Get what a `<link>` is for, in lower case. */
@@ -351,22 +374,21 @@ function isContentPolicy(tag: HtmlTag): boolean {
 	return tag.name === "meta" && getHttpEquiv(tag) === "content-security-policy";
 }
 
-/** Get the full address a form is sent to, or null when it stays as it is: empty and "#" mean the page itself. */
-function getNewFormAddress(raw: string, base: URL): string | null {
-	const written = trimHtmlSpace(raw);
-	return !written || written === "#" ? null : getFullAddress(raw, base);
-}
-
 /**
- * Get the changes that give an attribute a new value, or remove it.
+ * Get the changes that give an attribute a new value, add it, or remove it.
  * @param html The page
  * @param tag The attribute's tag
  * @param name The attribute's name
  * @param value Its new value. Null removes it
  * @return The changes. The space before the attribute stays, so its neighbours can't grow together
  */
-function getAttributeEdits(html: string, tag: HtmlTag, name: string, value: string | null): Edit[] {
-	const { start, end } = tag.attributes.get(name)!;
+function getAttributeEdits(html: string, tag: HtmlTag, name: string, value: string | null): TextEdit[] {
+	const attribute = tag.attributes.get(name);
+	if (!attribute) {
+		const nameEnd = tag.start + "<".length + tag.name.length;
+		return value === null ? [] : [{ start: nameEnd, end: nameEnd, text: ` ${name}="${escapeHtml(value)}"` }];
+	}
+	const { start, end } = attribute;
 	if (value !== null) {
 		const writtenName = html.slice(start, start + name.length);
 		return [{ start, end, text: `${writtenName}="${escapeHtml(value)}"` }];
@@ -376,20 +398,4 @@ function getAttributeEdits(html: string, tag: HtmlTag, name: string, value: stri
 		.filter((nameEnd) => html.slice(nameEnd - name.length, nameEnd).toLowerCase() === name)
 		.map((nameEnd) => ({ start: nameEnd, end: nameEnd, text: DUPLICATE_SUFFIX }));
 	return [{ start, end, text: "" }, ...duplicates];
-}
-
-/**
- * Make changes in a text.
- * @param text The text
- * @param edits The changes. They don't overlap
- * @return The new text
- */
-function applyEdits(text: string, edits: readonly Edit[]): string {
-	const pieces: string[] = [];
-	let copiedIndex = 0;
-	for (const edit of [...edits].sort((a, b) => a.start - b.start)) {
-		pieces.push(text.slice(copiedIndex, edit.start), edit.text);
-		copiedIndex = edit.end;
-	}
-	return pieces.join("") + text.slice(copiedIndex);
 }

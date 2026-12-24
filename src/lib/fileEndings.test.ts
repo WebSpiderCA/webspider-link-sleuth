@@ -30,6 +30,7 @@ describe("splitEnding", () => {
 		["app.js", "text/plain", "app", "js"],
 		["report.docx", "application/zip", "report", "docx"],
 		["photo.jpg", "", "photo", "jpg"],
+		["app.webmanifest", "application/octet-stream", "app", "webmanifest"],
 	])("trusts the address when the type says nothing: %s as '%s'", (name, type, stem, ending) => {
 		expect(splitEnding(name, type)).toEqual({ stem, ending });
 	});
