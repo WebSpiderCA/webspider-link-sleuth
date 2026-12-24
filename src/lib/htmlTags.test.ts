@@ -22,6 +22,18 @@ describe("readTags", () => {
 		expect(html.slice(source.start, source.end)).toBe("SRC=x.png/");
 	});
 
+	it("takes an equals sign without a value as a part of its attribute", () => {
+		const getTexts = (html: string): string[] =>
+			[...readTags(html)[0].attributes.values()].map(({ start, end }) => html.slice(start, end));
+
+		expect(getTexts("<a href=>")).toEqual(["href="]);
+		expect(getTexts("<a id=x HREF \r\n= >")).toEqual(["id=x", "HREF \r\n="]);
+		// Here it starts the name of the next one.
+		expect(getTexts("<a id=x =y>")).toEqual(["id=x", "=y"]);
+		expect(getTexts("<a id='' =y>")).toEqual(["id=''", "=y"]);
+		expect(getTexts("<a hidden id=x>")).toEqual(["hidden", "id=x"]);
+	});
+
 	it("uses the first of two attributes with one name", () => {
 		const html = "<a href=1 HREF=2>";
 		const href = readTags(html)[0].attributes.get("href")!;

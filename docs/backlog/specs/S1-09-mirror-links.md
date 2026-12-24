@@ -94,7 +94,7 @@ entities and mistakes in the markup.
 | `<base>` | Used to read the links, without any user name and password in it. Then its `href` is removed, or the new paths would start from there. `target` stays. One in a `<frameset>` doesn't count |
 | `<meta http-equiv="Content-Security-Policy">` | The tag is removed: `'self'` doesn't cover files, and changed styles no longer match its hashes |
 | `integrity`, `crossorigin` and `charset` of a `<link>` or `<script>` that leads to a saved file | Removed: Chrome refuses files from disk with either of the first two, and saved text is UTF-8 |
-| `crossorigin` of `<img>`, `<video>`, `<audio>`, and `<image>` in SVG | Removed, for the same reason. The online ones load without it too |
+| `crossorigin` of `<img>`, `<image>` (in SVG too), `<video>`, `<audio>` | Removed, for the same reason. The online ones load without it too |
 | `ping`; `csp` of `<iframe>` | Removed: reports clicks to the site; blocks the saved page |
 | A second attribute with the name of a removed one | Gets `-duplicate` after its name, or browsers would use it instead |
 | Character set labels | Say `utf-8` |
@@ -205,3 +205,17 @@ that failed before. For 3, 4, 5 and the SVG `<image>`, the cases beside them wer
 | 12 | Nit: names and paths are cut before the lengths in the spec | The spec and the comments now give the real lengths |
 | 13 | Nit: `find…` functions that never return null, and comments | Fixed |
 | 14 | Nit: a failed offline test leaves the shared browser offline | Fixed |
+
+**Fix check 1,** of e04c7fe: all fourteen are settled. What it found:
+
+| Finding | Outcome |
+|---|---|
+| N1. `<form action=>` becomes `<form action="…"=>`: `parse5` ends an attribute without a value before its `=` | Fixed where the places are read, so `<meta charset=>` and removed attributes are right too |
+| N2. `<image>` in HTML, an old name of `<img>`, keeps its `crossorigin` | Fixed |
+
+Leftover nits (fix check 1):
+
+- The row on tags in SVG that only have the name of an HTML one isn't true of `<link>` there: `rel="canonical"`,
+  `integrity`, `crossorigin` and `charset` are handled as in HTML (`src/lib/htmlRewriter.ts`, `getNewValues`, `getNewLink`).
+  Browsers ignore such a `<link>`.
+- The end-to-end test of `@charset` doesn't close its page when it fails (`test/e2e/mirrorLinks.test.ts`).

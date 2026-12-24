@@ -34,6 +34,8 @@ export type HtmlTag = {
 	text: string;
 };
 
+/** An equals sign, with HTML's white space before it. */
+const EQUALS_SIGN_PATTERN = /^[\t\n\f\r ]*=/;
 /** Where the parser is once a page turned out to be one of frames. */
 const FRAMESET_MODES: ReadonlySet<InsertionMode> = new Set([
 	InsertionMode.IN_FRAMESET,
@@ -46,6 +48,7 @@ const FRAMESET_MODES: ReadonlySet<InsertionMode> = new Set([
  * what is text; its tree isn't used, because it leaves out tags that Chrome keeps, such as an image in a `<select>`.
  */
 class TagReader extends Parser<DefaultTreeAdapterMap> {
+	private html: string;
 	private tags: HtmlTag[];
 	/** The tag whose text is being read, until the next tag. */
 	private currentTag: HtmlTag | null;
@@ -54,9 +57,10 @@ class TagReader extends Parser<DefaultTreeAdapterMap> {
 
 	/**
 	 * Create a reader for one page.
+	 * @param html The page
 	 * @param isScriptingOn Whether a `<noscript>` is only text
 	 */
-	public constructor(isScriptingOn: boolean) {
+	public constructor(html: string, isScriptingOn: boolean) {
 		super({
 			sourceCodeLocationInfo: true,
 			scriptingEnabled: isScriptingOn,
@@ -64,19 +68,19 @@ class TagReader extends Parser<DefaultTreeAdapterMap> {
 				if (code === ErrorCodes.duplicateAttribute) this.duplicateNameEnds.push(startOffset);
 			},
 		});
+		this.html = html;
 		this.tags = [];
 		this.currentTag = null;
 		this.duplicateNameEnds = [];
 	}
 
 	/**
-	 * Read a whole page. Call it once.
-	 * @param html The page
+	 * Read the whole page. Call it once.
 	 * @return Its start tags in order
 	 */
-	public readAll(html: string): HtmlTag[] {
-		this.tokenizer.write(html, true);
-		this.endText(html.length);
+	public readAll(): HtmlTag[] {
+		this.tokenizer.write(this.html, true);
+		this.endText(this.html.length);
 		return this.tags;
 	}
 
@@ -87,7 +91,12 @@ class TagReader extends Parser<DefaultTreeAdapterMap> {
 		const attributes = new Map<string, HtmlAttribute>();
 		for (const { name, value } of token.attrs) {
 			const place = location.attrs?.[name];
-			if (place) attributes.set(name, { value, start: place.startOffset, end: place.endOffset });
+			if (!place) continue;
+			const { startOffset: start, endOffset } = place;
+			// Without a value, `parse5` ends it at its name. An equals sign after that is still its own.
+			const isOnlyName = endOffset - start === name.length;
+			const equalsSign = isOnlyName ? EQUALS_SIGN_PATTERN.exec(this.html.slice(endOffset, location.endOffset)) : null;
+			attributes.set(name, { value, start, end: endOffset + (equalsSign?.[0].length ?? 0) });
 		}
 		// A tag such as <div> ends the SVG it is in, and one in a <foreignObject> is HTML again.
 		const isForeign = this.shouldProcessStartTagTokenInForeignContent(token) && !foreignContent.causesExit(token);
@@ -148,5 +157,5 @@ class TagReader extends Parser<DefaultTreeAdapterMap> {
  * @return The tags in order, with their places in the text
  */
 export function readTags(html: string, isScriptingOn = true): HtmlTag[] {
-	return new TagReader(isScriptingOn).readAll(html);
+	return new TagReader(html, isScriptingOn).readAll();
 }

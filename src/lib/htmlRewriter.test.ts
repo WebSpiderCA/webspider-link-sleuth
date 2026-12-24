@@ -150,6 +150,9 @@ describe("rewriteHtml", () => {
 			`<base ><FORM action="${page}"><form id=a action="${page}">` +
 				`<button formaction="${page}"><input formaction="${page}">`,
 		);
+		expect(rewrite("<form action=><form action = ><button formaction= id=x>")).toBe(
+			`<form action="${page}"><form action="${page}" ><button formaction="${SITE}/docs/id=x">`,
+		);
 		// "#" isn't empty: it starts from the <base>.
 		expect(rewrite("<base href=/x/><form action=#>")).toBe(`<base ><form action="${SITE}/x/#">`);
 		expect(rewrite("<button><input><noscript><form></form></noscript>")).toBe(
@@ -252,7 +255,8 @@ describe("rewriteHtml", () => {
 		expect(rewrite(html)).toBe(html);
 	});
 
-	it("removes the crossorigin of a picture in SVG, which Chrome refuses from disk", () => {
+	it("removes the crossorigin of a picture under its other names, which Chrome refuses from disk", () => {
+		expect(rewrite("<image src=/a.png crossorigin=>")).toBe('<image src="../a.png" >');
 		expect(rewrite("<svg><image crossorigin href=/a.png /></svg>")).toBe('<svg><image  href="../a.png" /></svg>');
 	});
 

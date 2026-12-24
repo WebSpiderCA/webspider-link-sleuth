@@ -78,6 +78,7 @@ const SVG_STYLE_ATTRIBUTES: readonly string[] = [
  */
 const REMOVED_ATTRIBUTES: ReadonlyMap<string, string> = new Map([
 	["img", "crossorigin"],
+	["image", "crossorigin"],
 	["video", "crossorigin"],
 	["audio", "crossorigin"],
 	["iframe", "csp"],
