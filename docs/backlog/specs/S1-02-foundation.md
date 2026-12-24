@@ -42,23 +42,28 @@ functions in a `__name` helper that exists only in Node. Checked in a real Chrom
   the tests. It doesn't cover the shipped bundle: S1-08 adds an end-to-end check that `webspider check` finds links.
 - In every setup, a function sent to a page can't use imports or anything declared outside it.
 
-### `npm audit`: 9 advisories, all through `cheerio`
+### `parse5` instead of `cheerio` (for S1-09)
 
-`cheerio` 1.2.0 is the newest version and still uses `domutils` 3, `css-what` 6 and `parse5` 7, which have advisories
-(8 high, 1 moderate): a crafted page can use up CPU or memory, or overflow the stack. None runs code or reads data, but
-the mirror will parse pages we don't control.
+S1-09 is the only part that parses HTML in Node, and the prototype used `cheerio` for it. `cheerio` 1.2.0, the newest
+version, brings 9 advisories (8 high, 1 moderate) through `domutils`, `css-what` and `parse5` 7: a crafted page can use
+up CPU or memory, or overflow the stack. No override set cleared them all without breaking it. The mirror only walks
+the elements and changes attributes and `<style>` text, which `parse5` 8.1.1 does alone. `npm audit` now finds nothing.
 
-- No upgrade fixes it. Forcing the fixed versions with `overrides` breaks `cheerio`: it fails on the first selector with
-  `domutils` 4, and doesn't load with `css-select` 7.
-- **For S1-09, the only part that parses HTML in Node:** consider `parse5` 8.1.1 or later directly instead of
-  `cheerio`. The prototype only walks the elements, changes attributes and `<style>` text, and removes `<base>`.
-  That would clear all nine.
-- The development packages have no advisories.
+Tried on a sample page: parsing, changing links and writing it back keeps attributes, comments, `<style>`, `<script>`,
+SVG and `<template>` contents, and escapes new values. Four things S1-09 must handle, each with a test:
+
+- **The doctype is shortened.** `serialize` always writes `<!DOCTYPE html>`, so a page with an old doctype changes from
+  quirks to standards mode and can look different. Parse with `sourceCodeLocationInfo: true` and write the original
+  doctype back from its source position.
+- **`<noscript>` is plain text by default,** so links inside it aren't seen. Parse with `scriptingEnabled: false`.
+- **`<template>` contents** are in the element's `content`, not its `childNodes`: walk both.
+- **Walk with a loop, not recursion:** a crafted page can nest deeply enough to overflow the stack.
 
 ### Packages
 
-- **Licences:** all allow this use. Runtime: MIT, ISC, BSD-2-Clause, Apache-2.0 (`playwright-core`). Development only:
-  also BSD-3-Clause, BlueOak-1.0.0 and MPL-2.0 (`lightningcss`, through Vitest). None ships in the bundles.
+- **Licences:** all allow this use. Runtime: `parse5` MIT, its `entities` BSD-2-Clause, `playwright-core` Apache-2.0.
+  Development only: also ISC, BSD-3-Clause, BlueOak-1.0.0 and MPL-2.0 (`lightningcss`, through Vitest). None of
+  those ships.
 - **Electron** no longer downloads its program during `npm ci`; it does the first time it starts. S1-13's tests will
   need that download in CI.
 - `npm ci` in any working copy sets Git's `core.hooksPath` to `.husky/_` for the whole repository, worktrees included. A
