@@ -287,12 +287,7 @@ describe("a mirror's limits", () => {
 			makePage("Home", '<a href="/big.zip">Big</a> <a href="/stream.bin">Stream</a> <a href="/ok.zip">OK</a>'),
 		);
 		site.add("/big.zip", { type: "application/zip", body: Buffer.alloc(3000) });
-		site.add("/stream.bin", {
-			type: "x/y",
-			body: Buffer.alloc(3000),
-			// Without a length.
-			headers: { "content-length": "", "transfer-encoding": "chunked" },
-		});
+		site.add("/stream.bin", { type: "x/y", body: Buffer.alloc(3000), hasNoLength: true });
 		site.add("/ok.zip", { type: "application/zip", body: Buffer.alloc(1000) });
 
 		const { manifest } = await runMirror(site.getUrl("/"), folder, { maxFileBytes: 2000 });

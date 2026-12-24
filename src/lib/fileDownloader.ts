@@ -116,6 +116,8 @@ export class FileDownloader {
  * @return The length in bytes, or null when it doesn't say
  */
 export function getLength(headers: Readonly<Record<string, string>>): number | null {
+	// An answer in chunks ends with its last chunk, whatever length it also gives (RFC 9112, section 6.3).
+	if (headers["transfer-encoding"]) return null;
 	const length = headers["content-length"] ?? "";
 	return /^\d+$/.test(length) ? Number(length) : null;
 }

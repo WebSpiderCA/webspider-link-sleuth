@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { startFixtureSite } from "../../test/fixtures/fixtureSite";
 import { DownloadStore } from "./downloadStore";
-import { FileDownloader } from "./fileDownloader";
+import { FileDownloader, getLength } from "./fileDownloader";
 import { HttpClient } from "./httpClient";
 import { SiteAccess } from "./siteAccess";
 import { SiteClient } from "./siteClient";
@@ -142,5 +142,14 @@ describe("FileDownloader", () => {
 			finalUrl: site.getUrl("/file"),
 			redirects: [{ url: site.getUrl("/moved.pdf"), status: 302 }],
 		});
+	});
+});
+
+describe("getLength", () => {
+	it("reads the length, unless the answer comes in chunks", () => {
+		expect(getLength({ "content-length": "12" })).toBe(12);
+		expect(getLength({ "content-length": "12", "transfer-encoding": "chunked" })).toBeNull();
+		expect(getLength({ "content-length": "12, 12" })).toBeNull();
+		expect(getLength({})).toBeNull();
 	});
 });
