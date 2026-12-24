@@ -16,6 +16,7 @@ export default defineConfig({
 				test: {
 					name: "e2e",
 					include: ["test/e2e/**/*.test.ts"],
+					globalSetup: ["test/fixtures/buildProgram.ts"],
 					testTimeout: E2E_TIMEOUT_MS,
 					hookTimeout: E2E_TIMEOUT_MS,
 				},

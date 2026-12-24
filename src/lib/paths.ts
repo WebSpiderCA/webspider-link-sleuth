@@ -4,6 +4,8 @@ import { isAbsolute, relative, resolve, sep } from "node:path";
 const UNSAFE_NAME_PATTERN = /[^a-z\d.-]/gi;
 /** The longest host name kept in a folder name. A host name can have 253 characters, and a folder name 255. */
 const MAX_HOST_LENGTH = 100;
+/** The drive a Windows path starts with, as in "C:\" and "\\?\C:\". */
+const DRIVE_PATTERN = /^(?:[\\/]{2}\?[\\/])?[a-z]:(?=[\\/])/i;
 
 /**
  * Get the full path of a file that must be inside a folder. Only names are compared: links on the disk aren't followed.
@@ -21,6 +23,15 @@ export function resolveInside(root: string, relPath: string): string {
 		throw new Error(`The path '${relPath}' leads outside its folder. Use a path inside it.`);
 	}
 	return fullPath;
+}
+
+/**
+ * Remove the drive from a path a person typed, to look at the rest. Its ":" then can't be mistaken for another one.
+ * @param path The path
+ * @return The path from its first "/" or "\\" on, or the whole path when it has no drive
+ */
+export function removeDrive(path: string): string {
+	return path.replace(DRIVE_PATTERN, "");
 }
 
 /**

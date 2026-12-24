@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatBytes, formatDuration, parseSize, shortenText, toSingleLine } from "./format";
+import { formatBytes, formatDuration, formatQuantity, parseSize, shortenText, toSingleLine } from "./format";
 
 /** One second, minute and hour in milliseconds. */
 const SECOND = 1_000;
@@ -62,6 +62,19 @@ describe("formatDuration", () => {
 	it("shows a time that ran backwards as none, and says when it isn't known", () => {
 		expect(formatDuration(-5)).toBe("0ms");
 		expect(formatDuration(NaN)).toBe("unknown");
+	});
+});
+
+describe("formatQuantity", () => {
+	it("says one and several properly", () => {
+		expect([0, 1, 2, 1.5].map((count) => formatQuantity(count, "page"))).toEqual([
+			"0 pages",
+			"1 page",
+			"2 pages",
+			"1.5 pages",
+		]);
+		expect(formatQuantity(1, "address", "addresses")).toBe("1 address");
+		expect(formatQuantity(3, "address", "addresses")).toBe("3 addresses");
 	});
 });
 

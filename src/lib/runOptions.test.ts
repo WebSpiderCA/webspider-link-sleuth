@@ -64,6 +64,14 @@ describe("parseMirrorOptions", () => {
 		expect(options.reject).toEqual(["zip", "exe", "iso"]);
 	});
 
+	it("refuses null, but as the depth", () => {
+		for (const name of ["startUrls", "userAgent", ...Object.keys(MIRROR_DEFAULTS)]) {
+			const problem = getProblem({ [name]: null });
+			if (name === "depth") expect(problem).toBeNull();
+			else expect(problem, name).toMatch(new RegExp(`^${name} must be `));
+		}
+	});
+
 	it("refuses extensions that would never match a file, or none at all", () => {
 		for (const accept of ["*.png", "image/png", "tar.gz", ".", ","]) {
 			expect(getProblem({ accept }), accept).toMatch(/^accept must (be file extensions|have at least one)/);
@@ -127,7 +135,12 @@ describe("the settings of both", () => {
 	});
 
 	it("refuses a pattern that can't be used, and names the setting", () => {
-		expect(getProblem({ exclude: ["re:("] })).toMatch(/^exclude can't be used\. The filter pattern 're:\('/);
+		expect(getProblem({ exclude: ["re:("] })).toMatch(/^exclude can't be used\. The filter pattern "re:\("/);
+		for (const option of ["include", "exclude"]) {
+			for (const login of [`ann:${SECRET}@`, `https://ann:${SECRET}@`]) {
+				expect(getProblem({ [option]: [`re:${login}example.com/(`] }), login).not.toContain(SECRET);
+			}
+		}
 		expect(getProblem({ include: [" "] })).toMatch(/^include can't be used\. A filter pattern is empty/);
 	});
 

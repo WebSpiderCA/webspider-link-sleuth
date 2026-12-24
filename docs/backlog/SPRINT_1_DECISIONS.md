@@ -84,6 +84,23 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 73 | 2026-12-24 | S1-07 | When a site answers everything except its `robots.txt`, its pages are "skipped" with the reason, and the report is partial. Only a site that answers nothing counts as broken | Every page of a working site was reported broken before | Easy | |
 | 74 | 2026-12-24 | S1-07 | `mailto://name@example.com` counts as a broken mail link | Mail programs don't open it; it is nearly always a mistyped `mailto:` | Easy | |
 | 75 | 2026-12-24 | S1-07 | The report lists every broken anchor, with no limit | Each is something to repair | Easy | |
+| 76 | 2026-12-24 | S1-08 | Exit codes: 0 done, 1 broken links found (with `--fail-on-broken`), 2 wrong usage, 3 failed, 130 cancelled. A mirror that saved nothing is a failure | A script can tell them apart. Failures were 2 before | Easy now, harder once people's scripts use them | |
+| 77 | 2026-12-24 | S1-08 | New `--header-file`, `--cookie-file` and `--url-file` read secrets from a file | What is on a command line can be seen by other users of the computer, and stays in the shell's history | Easy | |
+| 78 | 2026-12-24 | S1-08 | Limits: at most 32 pages at once, `--timeout` at least 1,000 milliseconds, at most 1,000,000 addresses | `--timeout 30` nearly always means 30 seconds; the rest protects your computer and the site | Easy | |
+| 79 | 2026-12-24 | S1-08 | Options that would do nothing are refused: `--max-size` for `check`, and headers that Chrome drops without a word, such as `Host` | Better than seeming to work | Easy | |
+| 80 | 2026-12-24 | S1-08 | `--fail-on-broken` also counts invalid addresses | They are broken links too | Easy | |
+| 81 | 2026-12-24 | S1-08 | The command line uses no colours | Works the same in every terminal and log | Easy | |
+| 82 | 2026-12-24 | S1-11 | The app server is split into two pull requests: the jobs first, then the servers with their security | Together they pass the 6,000-line limit | Nothing to undo | |
+| 83 | 2026-12-24 | S1-11 | Each report or mirrored site opens at an address of its own, a random name ending in `.localhost` | A mirrored site's scripts then can't reach the app, or the cookies of other sites on your computer | Moderate | |
+| 84 | 2026-12-24 | S1-11 | The app's page gets its key once, when the app opens it, and keeps it in that tab. The same address in a new tab isn't connected | Other websites and programs can't get hold of the key | Moderate | |
+| 85 | 2026-12-24 | S1-11 | When the app runs in a browser, jobs write only in a folder named `WebSpiderOut`, or in an earlier job's folder. Other folders need the desktop app's own folder picker | A web page must never name a place on your disk | Easy | |
+| 86 | 2026-12-24 | S1-11 | Jobs run inside the app's server, not as separate programs | Cancelling still writes the report. An unexpected mistake in the crawl code could end the app | Hard | |
+| 87 | 2026-12-24 | S1-11 | Two jobs run at once, 10 wait, and the last 100 stay in the list after a restart | Enough for normal use, and easy on the computer | Easy | |
+| 88 | 2026-12-24 | S1-11 | "Keep logins" uses a browser profile of the app's own. There is no button yet to clear it | Your normal browser profile is never touched | Easy | |
+| 89 | 2026-12-24 | S1-11 | The app has no "fail on broken links" setting | It only makes sense for scripts | Easy | |
+| 90 | 2026-12-24 | S1-11 | A new check may reuse an earlier check's folder even when you added files of your own; only files with a report's own names are replaced | Your note beside a report shouldn't block the next check | Easy | |
+| 91 | 2026-12-24 | S1-08 | Options that take a folder or file refuse web addresses, and any path with a `:` and later an `@` | It can't be told from an address with a password, which would then show in a message. Known limit: a one-letter user name, as in `a:/pass@site` | Easy | |
+| 92 | 2026-12-24 | S1-08 | No browser found, or a wrong `CHROME_PATH`, ends with exit code 3 | The computer is the problem, not the command | Easy now, harder later | |
 
 ## Planned, unless the owner objects first
 
@@ -104,10 +121,12 @@ checked against the reviewer's recorded actions. A real one stops that part unti
 | 2026-12-23 | S1-02 review | `C:\\Code` | False: part of a search for leaked private paths |
 | 2026-12-23 | S1-01 fix check 1 | Five paths under `C:/outside` and `C:/inside` | False: made-up test data; none of them exists |
 | 2026-12-24 | S1-05 review, run 2 | A look in Chrome's and Edge's program folders | Real, but harmless: it checked that they were installed, listed Playwright's browser folder, made one web search and read two public pages of the HTML standard. **Cleared by the owner on 2026-12-24;** the review counts, and the reviewer's instructions get tighter |
+| 2026-12-24 | S1-08 fix check 4 | A path under `C:/out` | False: made-up test text with a login in it; the folder has never existed |
 
 **One slip:** the S1-01 agent judged its own alarms false and carried on, instead of stopping as
 `docs/rules/code-reviews.md` says. They were checked independently afterwards.
 
 ## Waiting for the owner
 
-- Merging `backlog-sprint-1` into `main`, the version tag and the release, when the sprint is done.
+- **Reviewing this list, at the end of the sprint.** Nothing goes into `main` before that. After it, and once the final
+  test gate passes, the merge as version 1.0.0, the `v1.0` tag and the public GitHub release are approved.

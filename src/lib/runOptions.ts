@@ -165,7 +165,8 @@ function parseTexts(raw: RawOptions, option: string): string[] {
  * @return True for on
  */
 function parseSwitch(raw: RawOptions, option: string, defaultValue: boolean): boolean {
-	const value = raw[option] ?? defaultValue;
+	const value = raw[option];
+	if (value === undefined) return defaultValue;
 	if (typeof value !== "boolean") throw new OptionError(option, "must be on or off (true or false).");
 	return value;
 }

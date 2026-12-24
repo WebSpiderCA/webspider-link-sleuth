@@ -1,3 +1,4 @@
+import { quoteValue } from "./optionError";
 import { getUrlKey } from "./url";
 
 /** What a filter pattern starts with when the rest is a regular expression. */
@@ -57,9 +58,12 @@ function compileRegex(pattern: string): RegExp {
 		return new RegExp(pattern.slice(REGEX_PREFIX.length));
 	} catch (err) {
 		const msg = err instanceof Error ? err.message : String(err);
-		throw new Error(`The filter pattern '${pattern}' isn't valid. Fix the part after "${REGEX_PREFIX}". ${msg}`, {
-			cause: err,
-		});
+		// Its message repeats the pattern, which can hold a login. The reason comes last.
+		const reason = msg.split(": ").at(-1);
+		throw new Error(
+			`The filter pattern ${quoteValue(pattern)} isn't valid. Fix the part after "${REGEX_PREFIX}": ${reason}.`,
+			{ cause: err },
+		);
 	}
 }
 

@@ -3,6 +3,7 @@ import { open, rename, rm } from "node:fs/promises";
 
 import { sleep } from "./cancel";
 import { getErrorMessage } from "./errors";
+import { formatQuantity } from "./format";
 import { isRecord } from "./typeGuards";
 
 /** A file to write. Its content is read once. */
@@ -51,7 +52,7 @@ export async function writeFiles(files: readonly FileToWrite[]): Promise<void> {
 		}
 	}
 	if (failures.length) {
-		throw new Error(`Can't write ${failures.length} of ${files.length} files. ${failures.join(" ")}`);
+		throw new Error(`Can't write ${failures.length} of ${formatQuantity(files.length, "file")}. ${failures.join(" ")}`);
 	}
 }
 

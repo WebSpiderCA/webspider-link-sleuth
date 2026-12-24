@@ -8,6 +8,7 @@ import { Readable } from "node:stream";
 
 import { getBrowserErrorText, isDroppedConnection, waitIfClosing } from "./browserErrors";
 import { waitWithTimeout } from "./cancel";
+import { formatQuantity } from "./format";
 import { RequestError } from "./httpClient";
 
 /** How Chrome says that an address, or what it needs to get there, doesn't answer as it should. */
@@ -142,7 +143,7 @@ async function* readBody(
 	// The length of a compressed body is that of what was sent.
 	const fullLength = headers["content-encoding"] ? 0 : Number(headers["content-length"] ?? 0);
 	let length = 0;
-	const lateError = new RequestError(`No answer within ${timeoutMs / 1000} seconds`, "timeout");
+	const lateError = new RequestError(`No answer within ${formatQuantity(timeoutMs / 1000, "second")}`, "timeout");
 	try {
 		const { stream } = await cdp.send("Fetch.takeResponseBodyAsStream", { requestId: answer.requestId });
 		for (;;) {

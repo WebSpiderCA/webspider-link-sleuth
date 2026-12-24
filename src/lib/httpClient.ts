@@ -8,6 +8,7 @@ import { pipeline } from "node:stream";
 import { createSecureContext, getCACertificates } from "node:tls";
 import { createBrotliDecompress, createGunzip, createInflate } from "node:zlib";
 
+import { formatQuantity } from "./format";
 import { isRecord } from "./typeGuards";
 
 /** The most header bytes an answer may have. Chrome's limit too; Node's own is 16 KiB, which some cookies pass. */
@@ -219,7 +220,9 @@ export function isChainIncomplete(err: unknown): boolean {
 export async function readBytes(body: Readable, maxBytes: number, timeoutMs: number): Promise<Buffer> {
 	const pieces: Buffer[] = [];
 	let length = 0;
-	const error = new HttpTimeoutError(`The answer didn't arrive whole within ${timeoutMs / 1000} seconds`);
+	const error = new HttpTimeoutError(
+		`The answer didn't arrive whole within ${formatQuantity(timeoutMs / 1000, "second")}`,
+	);
 	const timer = setTimeout(() => body.destroy(error), timeoutMs);
 	try {
 		for await (const piece of body as AsyncIterable<Buffer>) {
@@ -309,5 +312,5 @@ function getCode(err: unknown): string {
 
 /** Say how long there was no answer. */
 function getTimeoutText(timeoutMs: number): string {
-	return `No answer within ${timeoutMs / 1000} seconds`;
+	return `No answer within ${formatQuantity(timeoutMs / 1000, "second")}`;
 }

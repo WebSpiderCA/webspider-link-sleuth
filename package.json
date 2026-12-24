@@ -17,6 +17,8 @@
 		"node": "^22.22.1 || ^24.0.0 || ^26.0.0"
 	},
 	"scripts": {
+		"build": "tsx scripts/build.ts",
+		"dev": "npm run build --silent && node bin/webspider.js",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"lint": "eslint . --max-warnings 0",
@@ -24,7 +26,7 @@
 		"typecheck": "tsc --noEmit",
 		"test:unit": "vitest run --project unit",
 		"test:e2e": "vitest run --project e2e",
-		"test": "npm run lint && npm run typecheck && npm run build --if-present && npm run test:unit && npm run test:e2e",
+		"test": "npm run lint && npm run typecheck && npm run build && npm run test:unit && npm run test:e2e",
 		"prepare": "husky"
 	},
 	"lint-staged": {

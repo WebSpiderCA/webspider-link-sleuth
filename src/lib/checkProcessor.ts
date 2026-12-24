@@ -9,7 +9,7 @@ import { buildCheckReport } from "./checkReport";
 import { CrawlReporter } from "./crawlProgress";
 import { parseCrawlScope } from "./crawlScope";
 import { startCrawl } from "./crawlSession";
-import { formatDuration } from "./format";
+import { formatDuration, formatQuantity } from "./format";
 import { createMailResolver, MailChecker } from "./mailChecker";
 import { checkReportFolder, writeCheckReport } from "./reportWriter";
 import { SiteChecker } from "./siteChecker";
@@ -79,8 +79,8 @@ export class CheckProcessor {
 		const files = await writeCheckReport(this.options.outputDir, report);
 		const { total, broken, blocked, brokenAnchors } = report.summary;
 		this.logger.info(
-			`Checked ${total} addresses in ${formatDuration(durationMs)}: ` +
-				`${broken} broken, ${blocked} blocked, ${brokenAnchors} broken anchors.`,
+			`Checked ${formatQuantity(total, "address", "addresses")} in ${formatDuration(durationMs)}: ` +
+				`${broken} broken, ${blocked} blocked, ${formatQuantity(brokenAnchors, "broken anchor")}.`,
 		);
 		return { report, files };
 	}

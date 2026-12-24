@@ -52,7 +52,9 @@ describe("compileUrlFilter", () => {
 	});
 
 	it("names a pattern that isn't a valid regular expression", () => {
-		expect(() => compileUrlFilter(["re:("], [])).toThrow(/'re:\('/);
+		expect(() => compileUrlFilter(["re:("], [])).toThrow(
+			'The filter pattern "re:(" isn\'t valid. Fix the part after "re:": Unterminated group.',
+		);
 	});
 
 	it("refuses an empty pattern, which would match every address", () => {
