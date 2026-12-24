@@ -22,6 +22,8 @@ describe("the app's form", () => {
 		expect(await page.getByLabel("Save a copy").isChecked()).toBe(true);
 		await page.keyboard.press("Tab");
 		await page.keyboard.type("site.test");
+		// The Enter key does nothing before the page is connected.
+		await page.locator("button[type=submit]:enabled").waitFor();
 		await page.keyboard.press("Enter");
 		const heading = page.getByRole("heading", { level: 1, name: "Copy of site.test" });
 		await heading.waitFor();

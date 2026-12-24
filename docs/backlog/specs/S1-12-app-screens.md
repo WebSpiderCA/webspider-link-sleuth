@@ -149,6 +149,7 @@ those tests fails when the page logs an error or breaks its Content-Security-Pol
 | Nits: missing JSDoc, texts from the server not cleaned, a slow date format, a wrong start page shown at the first address, the folder's message and "Open the app again" not told to a screen reader, "Look again" forgot the folder, a test named wrongly, a cancelled fake job that looked good, `PAGE_SOURCE` in S1-11's spec | Fixed |
 | Fix check 1: the wrong line was named when others were empty, also for headers and cookies; the keyboard's place was lost when a job was gone | Fixed |
 | Beside it: a page that was reloaded while no events came showed nothing of its job | Fixed |
+| Fix check 2: nothing new. CI failed once: the keyboard test pressed Enter before the page was connected | Fixed: it waits for the button |
 | Nit: `@param` for one-parameter methods such as `update` | By design: `AGENTS.md` allows one line for a small helper |
 
 **Leftover nits (fix check 1):** `startView.ts:277`: a field that the server names `toString` breaks the message (it
