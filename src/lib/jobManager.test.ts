@@ -1,5 +1,6 @@
 import type { AppEvent, JobResult } from "../types/app";
 
+import { realpathSync } from "node:fs";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -25,7 +26,8 @@ const sites = { addSite: vi.fn(() => LINKS), removeSite: vi.fn() };
 
 beforeEach(async () => {
 	vi.clearAllMocks();
-	dir = await mkdtemp(join(tmpdir(), "webspider-manager-"));
+	// Windows can give the temporary folder by its short name, and jobs get the real one.
+	dir = realpathSync.native(await mkdtemp(join(tmpdir(), "webspider-manager-")));
 	places = new OutputPlaces(dir);
 	places.open();
 	hub = new EventHub();
