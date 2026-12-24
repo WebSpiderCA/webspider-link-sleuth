@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 
 import { checkProfileDir } from "./browserProfile";
 import { waitWithTimeout } from "./cancel";
+import { getErrorMessage } from "./errors";
 import { applyRequestRules, parseOwnHeaders } from "./requestRules";
 import { buildUserAgent } from "./userAgent";
 
@@ -136,7 +137,7 @@ export class BrowserClient {
 			const msg = err instanceof Error ? err.message : String(err);
 			const [summary] = msg.split(/[\r\n]/, 1);
 			const hint = NO_SANDBOX_PATTERN.test(msg) ? NO_SANDBOX_HINT : "";
-			throw new Error(`The browser "${browserPath}" didn't start: ${summary}${hint}`, { cause: err });
+			throw new Error(`The browser "${browserPath}" didn't start: ${getErrorMessage(summary)}${hint}`, { cause: err });
 		}
 	}
 

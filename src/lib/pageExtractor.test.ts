@@ -59,11 +59,10 @@ describe("extractPage", () => {
 	});
 
 	it("names the frames it can't read, and keeps the rest", async () => {
-		const error = new Error("Target crashed");
 		const content = await extractPage(
 			makePage(
 				makeFrame({ ...EMPTY, attributes: [makeAttribute("a", "/one")] }),
-				makeFrame(error, "http://b.test/"),
+				makeFrame(new Error("frame.evaluate: Target crashed"), "http://b.test/"),
 				makeFrame({ ...EMPTY, attributes: [makeAttribute("a", "/two")] }, "http://c.test/"),
 			),
 			OPTIONS,
@@ -73,7 +72,7 @@ describe("extractPage", () => {
 			["/one", "http://a.test/"],
 			["/two", "http://c.test/"],
 		]);
-		expect(content.unreadableFrames).toEqual([{ url: "http://b.test/", error }]);
+		expect(content.unreadableFrames).toEqual([{ url: "http://b.test/", error: "Target crashed" }]);
 	});
 
 	it("forgets a frame the page has removed meanwhile", async () => {

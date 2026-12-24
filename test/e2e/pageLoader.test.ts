@@ -65,6 +65,20 @@ describe("loadPage", () => {
 		expect((await load("/fetch.html")).title).toBe("Fetched");
 	});
 
+	it("opens an address with a user name and password, and leaves them out of the result", async () => {
+		site.add("/login.html", ({ headers }) =>
+			headers.authorization
+				? makePage("Welcome", "")
+				: { status: 401, headers: { "www-authenticate": "Basic" }, body: makePage("Refused", "") },
+		);
+		const url = new URL(site.getUrl("/login.html"));
+		url.username = "someone";
+		url.password = "test";
+		const result = await pool.run((page) => loadPage(page, url.href, { timeoutMs: TIMEOUT_MS }));
+
+		expect(result).toMatchObject({ finalUrl: site.getUrl("/login.html"), status: 200, isHtml: true });
+	});
+
 	it("lists the redirects before the page", async () => {
 		site.add("/r1", { redirectTo: "/r2", status: 301 });
 		site.add("/r2", { redirectTo: "/next.html" });

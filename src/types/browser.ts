@@ -59,12 +59,12 @@ export type BrowserSession = {
 	close: () => Promise<void>;
 };
 
-/** A step on the way to a page. */
+/** A step on the way to a page. Its address is a key too. */
 export type RedirectHop = { url: string; status: number };
 
 /** What came back for an address opened in a page. */
 export type PageLoad = {
-	/** The address that answered last, without a fragment. */
+	/** The address that answered last, as its key (`getUrlKey`): without a fragment, or a user name and password. */
 	finalUrl: string;
 	status: number;
 	/** Names are in lower case. */
@@ -109,7 +109,8 @@ export type PageStyle = PagePlace & {
 	isAttribute: boolean;
 };
 
-export type UnreadableFrame = { url: string; error: unknown };
+/** `error` is one line without secrets, ready to show. */
+export type UnreadableFrame = { url: string; error: string };
 
 /** What a page holds, frames and open shadow roots included. */
 export type ExtractedPage = {

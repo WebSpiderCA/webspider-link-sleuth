@@ -2,6 +2,7 @@ import type { ExtractedPage, PageLink, PageLinkKind, PageStyle, UnreadableFrame 
 import type { Frame, Page } from "playwright-core";
 
 import { waitWithTimeout } from "./cancel";
+import { getErrorMessage } from "./errors";
 import { trimHtmlSpace } from "./htmlSpace";
 import { findRefreshLink } from "./metaRefresh";
 import { findSrcsetLinks } from "./srcset";
@@ -132,13 +133,13 @@ async function readChildFrame(
 ): Promise<DocumentContent | UnreadableFrame | null> {
 	const url = frame.url();
 	if (url.startsWith(ERROR_PAGE_PREFIX)) {
-		return { url, error: new Error("A frame didn't load, or its site doesn't let other pages show it.") };
+		return { url, error: "The frame didn't load, or its site doesn't let other pages show it." };
 	}
 	try {
 		return await readFrame(frame, options);
-	} catch (error) {
+	} catch (err) {
 		options.signal?.throwIfAborted();
-		return frame.isDetached() ? null : { url, error };
+		return frame.isDetached() ? null : { url, error: getErrorMessage(err) };
 	}
 }
 

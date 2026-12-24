@@ -4,6 +4,7 @@ import type { Frame, Page, Request, Response } from "playwright-core";
 import { errors } from "playwright-core";
 
 import { sleep, waitWithTimeout } from "./cancel";
+import { getUrlKey, parseHttpUrl } from "./url";
 
 /** How long a loaded page gets to finish its own requests, such as those that fetch its content. */
 const NETWORK_IDLE_TIMEOUT_MS = 3000;
@@ -14,8 +15,6 @@ const MIN_TIMEOUT_MS = 1;
 const REDIRECT_MIN_STATUS = 300;
 const REDIRECT_MAX_STATUS = 399;
 
-/** The address of a page that came from a server, unlike `about:blank` and Chrome's own error page. */
-const WEB_PAGE_PATTERN = /^https?:/;
 /** What Chrome shows as an HTML page. */
 const HTML_TYPES: ReadonlySet<string> = new Set(["text/html", "application/xhtml+xml"]);
 /**
@@ -61,8 +60,8 @@ export async function loadPage(page: Page, url: string, options: PageLoadOptions
 	signal?.throwIfAborted();
 
 	const answer = answers.getLastShown();
-	if (!answer || !WEB_PAGE_PATTERN.test(page.url())) {
-		// The page sent the browser on by itself, and Chrome now shows an error page of its own.
+	if (!answer || !parseHttpUrl(page.url())) {
+		// The page sent the browser on by itself, and Chrome now shows an error page of its own, or an empty one.
 		const last = answers.getLast();
 		if (last && !answers.wasShown(last)) return answers.getPageLoad(last, { isHtml: false, isComplete });
 		throw new Error("The page sent the browser on to an address that didn't open.");
@@ -127,7 +126,7 @@ class AnswerLog {
 			if (request.isNavigationRequest() && isMainFrame(request.frame())) this.answers.push(response);
 		});
 		page.on("framenavigated", (frame) => {
-			if (isMainFrame(frame)) this.shownUrls.add(removeFragment(frame.url()));
+			if (isMainFrame(frame)) this.shownUrls.add(toKey(frame.url()));
 		});
 	}
 
@@ -153,7 +152,7 @@ class AnswerLog {
 	 * @return True when it did
 	 */
 	public wasShown(answer: Response): boolean {
-		return !isRedirect(answer) && this.shownUrls.has(removeFragment(answer.url()));
+		return !isRedirect(answer) && this.shownUrls.has(toKey(answer.url()));
 	}
 
 	/**
@@ -167,7 +166,7 @@ class AnswerLog {
 		const [headerType] = (headers["content-type"] ?? "").split(";", 1);
 		const pagesBefore = this.getShown().filter((page) => page !== answer);
 		return {
-			finalUrl: removeFragment(answer.url()),
+			finalUrl: toKey(answer.url()),
 			status: answer.status(),
 			headers,
 			contentType: headerType.trim().toLowerCase() || shownType,
@@ -215,10 +214,11 @@ function isRedirect(answer: Response): boolean {
 
 /** Get an answer as a step on the way to the next one. */
 function toHop(answer: Response): RedirectHop {
-	return { url: removeFragment(answer.url()), status: answer.status() };
+	return { url: toKey(answer.url()), status: answer.status() };
 }
 
-/** Remove the fragment from an address. */
-function removeFragment(url: string): string {
-	return url.split("#", 1)[0];
+/** Get the key of an address, by which the browser's names for one page can be compared. Others stay as they are. */
+function toKey(address: string): string {
+	const url = parseHttpUrl(address);
+	return url ? getUrlKey(url) : address;
 }

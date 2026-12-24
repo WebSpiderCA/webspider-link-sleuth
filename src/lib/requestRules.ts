@@ -1,5 +1,7 @@
 import type { BrowserContext, Route } from "playwright-core";
 
+import { parseHttpUrl } from "./url";
+
 /** What `--block-media` stops, as Playwright names them. */
 const MEDIA_TYPES: ReadonlySet<string> = new Set(["image", "media", "font"]);
 /** A header Playwright leaves out without a word when it is set for one request. */
@@ -52,7 +54,8 @@ async function handleRequest(route: Route, rules: RequestRules): Promise<void> {
 			await route.abort();
 			return;
 		}
-		const isOwn = URL.canParse(request.url()) && rules.isOwnUrl(new URL(request.url()));
+		const url = parseHttpUrl(request.url());
+		const isOwn = url !== null && rules.isOwnUrl(url);
 		await route.continue(isOwn ? { headers: { ...request.headers(), ...rules.headers } } : {});
 	} catch {
 		// The page was closed, or the browser refused a header. An unanswered request would wait for ever: end it.
