@@ -151,9 +151,8 @@ works for it as it is.
 - No message repeats the value of a header or cookie, or what comes before an `@` in an address, also when it was given
   to the wrong option.
 - Options that take a path (`--output`, `--profile`, `--browser` and the three files) refuse an address, with or without
-  its scheme. The messages about files that follow, and a folder with that name, would show its login. A path with
-  a name of the form `name:text@`, or that starts with `name:` and has an `@` later, can therefore not be used. In the
-  second case, `./` before it helps.
+  its scheme. The messages about files that follow, and a folder with that name, would show its login. A path with a
+  `:` and an `@` anywhere after it can therefore not be used, but for a drive's `:`. On Windows no name can have a `:`.
 
 ### Ending
 
@@ -235,6 +234,9 @@ Beside 2: `--header-file`, `--cookie-file` and `--url-file` no longer repeat a n
 **Fix check 1:** 2 was fixed for a value that starts with the login only. Now also for `./name:password@` and any other
 folder before it, and the same for headers and cookies.
 
-**Fix check 2:** the first `:` counts as a drive's only after one letter at the start, so `:password@`, `name:/password@`
-and `X-Key:/value` are found too. A path such as `out/a:b/c@d` works again. By design, `out/name:/password@host` is a path:
-nothing in it tells it from a folder called `name:`.
+**Fix check 2:** the first `:` counts as a drive's only after one letter at the start, so `:password@`,
+`name:/password@` and `X-Key:/value` are found too. It asked for paths such as `out/a:b/c@d` to work.
+
+**Fix check 3:** they can't: a password can hold a `/`, so nothing tells that path from `out/name:pass/word@host`,
+which was then repeated. By design, every path with a `:` and a later `@` is refused, `//name:` ones too. A folder can
+be renamed; a password in a build server's log can't be taken back.

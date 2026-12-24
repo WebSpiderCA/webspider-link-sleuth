@@ -28,10 +28,10 @@ const PATH_FLAGS: ReadonlySet<string> = new Set([
 	"url-file",
 ]);
 /**
- * An address with its scheme, a login without one ("name:password@"), or a path with a login as one of its names. A
- * password can hold a "/", but in a path that can only be the end of a name.
+ * An address with its scheme, or anything with a login in it: a ":" and later an "@". A password can hold a "/", so a
+ * path such as "a:b/c@d" can't be told from one, and counts too.
  */
-const ADDRESS_PATTERN = /^[a-z][a-z\d+.-]+:\/\/|^(?:[\\/]{2})?[^\\/:]*:.*@|[\\/][^\\/:]*:[^\\/]*@/i;
+const ADDRESS_PATTERN = /^[a-z][a-z\d+.-]+:\/\/|:.*@/i;
 
 /** What the settings depend on besides the command line. Tests replace it. */
 type RunSurroundings = {
