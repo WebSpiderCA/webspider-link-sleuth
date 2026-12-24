@@ -109,6 +109,10 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 98 | 2026-12-24 | S1-11 | The app's start address works once, and only for 10 minutes | One left behind in a terminal is soon worthless | Easy | |
 | 99 | 2026-12-24 | S1-11 | Known limit: the scripts of a mirrored site you open from the app can send requests to other programs on your computer or network, though they can't read the answers | A browser lets any website do that; the app can't fully stop it | Hard | |
 | 100 | 2026-12-24 | S1-13 | The desktop window is built while the app's screens are in review | It needs only the app server, which is merged | Nothing to undo | |
+| 101 | 2026-12-24 | S1-13 | Closing the window ends the app, on a Mac too, and asks first when something is running. Ctrl+C in the terminal ends it without asking. Reports are written in both cases | The jobs run inside the app | Easy | |
+| 102 | 2026-12-24 | S1-13 | The desktop window has no developer tools; `webspider gui` in a browser does | One thing less that can reach the app from outside | Easy | |
+| 103 | 2026-12-24 | S1-13 | The window remembers its size and place, but not the zoom | Remembering the zoom would mean saving the session on the disk, its key included | Easy | |
+| 104 | 2026-12-24 | S1-13 | There is no script that makes the icons again | They came with the logo, and nothing records how. They read well at the smallest sizes | Easy | |
 
 ## Planned, unless the owner objects first
 
