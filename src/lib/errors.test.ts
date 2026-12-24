@@ -23,6 +23,12 @@ describe("getErrorMessage", () => {
 		expect(getErrorMessage(err)).toBe("Cookie should have a url or a domain");
 	});
 
+	it("leaves out Node's hint about its own switches", () => {
+		const reason = "self-signed certificate";
+		const hint = "; if the root CA is installed locally, try running Node.js with --use-system-ca";
+		expect(getErrorMessage(new Error(reason + hint))).toBe(reason);
+	});
+
 	it("puts the message on one line, hides secrets and cuts it at 300 characters", () => {
 		expect(getErrorMessage(new Error("first\n  second"))).toBe("first second");
 		expect(getErrorMessage(new Error("sent\nauthorization: Basic dTpw"))).toBe("sent authorization: <SECRET>");

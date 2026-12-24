@@ -26,6 +26,8 @@ vi.mock("node:tls", async (importOriginal) => ({
 }));
 
 const LARGE_BYTES = 20_000_000;
+/** For what never answers. Several Chromes start side by side here, so a good page can take seconds on a busy computer. */
+const SHORT_TIMEOUT_MS = 8000;
 
 /** One check of a site of its own, so that several can run side by side. */
 type TestCheck = CheckOutcome & {
@@ -273,12 +275,13 @@ describe.concurrent("a link check", () => {
 				site.add("/shaky", ({ method }) => (method === "HEAD" || shakyCount++ === 0 ? { drop: "before" } : "Fine"));
 				site.add("/late-head", ({ method }) => (method === "HEAD" ? { delayMs: 60_000 } : "Fine"));
 			},
-			{ options: { timeoutMs: 2000 } },
+			{ options: { timeoutMs: SHORT_TIMEOUT_MS } },
 		);
 		const toName = (url: string): string => url.slice(url.lastIndexOf("/") + 1);
 		const getNames = (status: UrlRecord["status"]): string[] =>
 			getPaths(run, status).map(toName).filter(Boolean).sort();
 
+		expect(run.get("/")).toMatchObject({ status: "ok", crawl: "done" });
 		expect(getNames("ok")).toEqual(["busy", "head-404", "large", "late-head", "shaky"]);
 		expect(getNames("broken")).toEqual(["gone"]);
 		expect(getNames("blocked")).toEqual(["always-busy", "forbidden", "login", "test"]);
@@ -389,7 +392,7 @@ describe.concurrent("a link check", () => {
 				site.add("/ad", makePage("Ad", `<a href="/from-ad">Buy</a>`));
 				site.add("/lost", makePage("Lost", "<script>location.href = 'http://127.0.0.1:1/';</script>"));
 			},
-			{ options: { timeoutMs: 3000 } },
+			{ options: { timeoutMs: SHORT_TIMEOUT_MS } },
 		);
 
 		expect(run.get("/download")).toMatchObject({ status: "ok", crawl: "partial", title: "Download" });
