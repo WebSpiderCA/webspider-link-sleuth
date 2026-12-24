@@ -24,6 +24,11 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 13 | 2026-12-23 | S1-04 | A site's crawl delay is kept in full, however long, and now covers files and link checks as well as pages | The site asked for it. Such crawls can be very slow, so the log will say why | Easy | |
 | 14 | 2026-12-23 | S1-04 | Only rules for exactly `webspider` count as ours; `webspider-pro` doesn't | Rules for other crawlers were applied to us before | Easy | |
 | 15 | 2026-12-23 | S1-04 | `robots.txt` is read once per crawl, even if the crawl runs past a day | One set of rules for the whole report | Easy | |
+| 16 | 2026-12-23 | S1-03 | Two addresses are the same page when they differ only in the `#fragment`, a user name and password, or an empty `?`. A trailing slash, capital letters in the path, the order of the query, `%7E` against `~`, and http against https make different pages | A page may be checked twice, but none is missed | Harder once S1-07 and S1-09 use it | |
+| 17 | 2026-12-23 | S1-03 | The same host name is the same site, on http or https and on any port. `--no-parent` doesn't limit hosts without a start address | As in the prototype, and as `wget` does | Easy | |
+| 18 | 2026-12-23 | S1-03 | Logs and error messages hide query values with secret-looking names; reports keep whole addresses, tokens included | In a report, the address is the finding. Take care when sharing reports of sites that put tokens in links | Easy | |
+| 19 | 2026-12-23 | S1-03 | Text in a CSV report that starts with `=`, `+`, `-` or `@` gets a `'` in front, so "- Home" shows as "'- Home" | A crawled page could otherwise put a live formula in your spreadsheet | Easy | |
+| 20 | 2026-12-23 | S1-03 | Empty `--include` and `--exclude` patterns are refused | They would match everything or nothing without a word | Easy | |
 
 ## Planned, unless the owner objects first
 
