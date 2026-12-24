@@ -40,7 +40,7 @@ site, and the queue of work. Used by S1-05, S1-07 and S1-10. Nothing here opens 
 
 Matching follows RFC 9309: groups naming us are merged, the longest matching rule wins, `Allow` wins a tie, and
 `/robots.txt` itself is always allowed. Rule and address are compared octet by octet, so it doesn't matter how either is
-escaped. The matcher walks both once per wildcard and never backtracks further, so a crafted rule can't stall the crawl.
+escaped. The matcher only ever goes back to the latest `*`, so its time is at most rule length × address length, and a crafted rule can't stall the crawl.
 
 **Where it differs from the RFC, or the RFC leaves a choice:**
 
@@ -91,7 +91,7 @@ escaped. The matcher walks both once per wildcard and never backtracks further, 
 |---|---|---|
 | Rules for another crawler apply when its name contains "webspider" | Run | |
 | A server error, a network failure or a timeout counts as "everything allowed" | Read | |
-| A rule with many `*` takes exponential time: six in one rule hung the crawl for minutes on a 150-character address | Run | |
+| Each `*` in a rule multiplies the matching time: six in one rule hung the crawl for minutes on a 150-character address | Run | |
 | Rules with accents, lower-case escapes or escaped `*` and `$` never match | Run | |
 | `*` and `$` don't count towards a rule's length, so the wrong rule can win | Run | |
 | A file with old Mac line endings (CR alone) is read as one line, so its rules are lost | Run | |
