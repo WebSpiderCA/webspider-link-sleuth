@@ -1,0 +1,231 @@
+import type { BrowserSession, PageLoad } from "../../src/types/browser";
+import type { FixtureSite } from "../fixtures/fixtureSite";
+import type { Page } from "playwright-core";
+
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { loadPage } from "../../src/lib/pageLoader";
+import { PagePool } from "../../src/lib/pagePool";
+import { startFixtureSite } from "../fixtures/fixtureSite";
+import { makePage } from "../fixtures/sampleSite";
+import { startTestBrowser } from "../fixtures/testBrowser";
+
+const TIMEOUT_MS = 20_000;
+/** Longer than any test waits. */
+const HANGING = { delayMs: 120_000 };
+
+let site: FixtureSite;
+let session: BrowserSession;
+let pool: PagePool;
+
+beforeAll(async () => {
+	site = await startFixtureSite();
+	session = await startTestBrowser();
+	pool = new PagePool(session.context, 4);
+	site.add("/next.html", makePage("Next", ""));
+	site.add("/hang", HANGING);
+});
+
+afterAll(async () => {
+	await session?.close();
+	await site?.close();
+});
+
+/** Open a path of the site in a page of its own. */
+async function load(path: string, timeoutMs = TIMEOUT_MS): Promise<PageLoad & { title: string }> {
+	return pool.run(async (page: Page) => {
+		const result = await loadPage(page, site.getUrl(path), { timeoutMs });
+		return { ...result, title: await page.title() };
+	});
+}
+
+describe("loadPage", () => {
+	it("describes a page", async () => {
+		site.add("/a.html", { body: makePage("A", ""), type: "Text/HTML; charset=utf-8", headers: { "X-Test": "yes" } });
+
+		expect(await load("/a.html#part")).toMatchObject({
+			finalUrl: site.getUrl("/a.html"),
+			status: 200,
+			contentType: "text/html",
+			redirects: [],
+			isHtml: true,
+			isComplete: true,
+			title: "A",
+		});
+		expect((await load("/a.html")).headers["x-test"]).toBe("yes");
+	});
+
+	it("waits for what the page adds by itself", async () => {
+		site.add("/data", { body: "Fetched", type: "text/plain", delayMs: 300 });
+		site.add(
+			"/fetch.html",
+			makePage("Fetch", "<script>fetch('/data').then((r) => r.text()).then((t) => { document.title = t; })</script>"),
+		);
+
+		expect((await load("/fetch.html")).title).toBe("Fetched");
+	});
+
+	it("lists the redirects before the page", async () => {
+		site.add("/r1", { redirectTo: "/r2", status: 301 });
+		site.add("/r2", { redirectTo: "/next.html" });
+
+		expect(await load("/r1")).toMatchObject({
+			finalUrl: site.getUrl("/next.html"),
+			status: 200,
+			redirects: [
+				{ url: site.getUrl("/r1"), status: 301 },
+				{ url: site.getUrl("/r2"), status: 302 },
+			],
+		});
+	});
+
+	it.each([
+		["a refresh", '<meta http-equiv="refresh" content="0; url=/r2">', ""],
+		["a script", "", "<script>location.href = '/r2';</script>"],
+	])("takes %s that sends the browser on as a redirect", async (_name, head, body) => {
+		site.add("/r2", { redirectTo: "/next.html" });
+		site.add("/moving.html", makePage("Moving", `${body}<a href="/never">Not here</a>`, head));
+
+		expect(await load("/moving.html")).toMatchObject({
+			finalUrl: site.getUrl("/next.html"),
+			title: "Next",
+			redirects: [
+				{ url: site.getUrl("/moving.html"), status: 200 },
+				{ url: site.getUrl("/r2"), status: 302 },
+			],
+		});
+	});
+
+	it("follows a page that sends the browser on before it has loaded", async () => {
+		const head = "<script>location.href = '/next.html';</script><script src='/slow.js'></script>";
+		site.add("/slow.js", { type: "text/javascript", body: "", delayMs: 1500 });
+		site.add("/early.html", makePage("Early", "", head));
+
+		expect(await load("/early.html")).toMatchObject({ finalUrl: site.getUrl("/next.html"), title: "Next" });
+	});
+
+	it("fails when a page sends the browser on to an address that doesn't open", async () => {
+		site.add("/dropped", { drop: "before" });
+		site.add("/lost.html", makePage("Lost", "<script>location.href = '/dropped';</script><a href='/a'>A</a>"));
+
+		await expect(load("/lost.html")).rejects.toThrow("didn't open");
+	});
+
+	it("keeps the address of a page that only changes what the address bar shows", async () => {
+		site.add("/app.html", makePage("App", "<script>history.pushState({}, '', '/app/home');</script>"));
+
+		expect(await load("/app.html")).toMatchObject({ finalUrl: site.getUrl("/app.html"), redirects: [], title: "App" });
+	});
+
+	it.each([404, 500])("gives the status of an error page, with and without a body (%d)", async (status) => {
+		site.add("/error.html", { status, body: makePage("Error", "") });
+		site.add("/empty", { status });
+
+		expect(await load("/error.html")).toMatchObject({ status, isHtml: true });
+		expect(await load("/empty")).toMatchObject({ status, isHtml: false, finalUrl: site.getUrl("/empty") });
+	});
+
+	it("gives the status of an error without a body that a page sent the browser on to", async () => {
+		site.add("/gone", { status: 410 });
+		site.add("/to-gone.html", makePage("To gone", "<script>location.href = '/gone';</script>"));
+
+		expect(await load("/to-gone.html")).toMatchObject({
+			finalUrl: site.getUrl("/gone"),
+			status: 410,
+			isHtml: false,
+			redirects: [{ url: site.getUrl("/to-gone.html"), status: 200 }],
+		});
+	});
+
+	it.each([
+		["a download", { type: "application/zip", body: Buffer.from("zip") }, "application/zip"],
+		[
+			"a page sent as a file",
+			{ body: "<a href='/a'>A</a>", headers: { "content-disposition": "attachment" } },
+			"text/html",
+		],
+		["an image", { type: "image/svg+xml", body: "<svg xmlns='http://www.w3.org/2000/svg'/>" }, "image/svg+xml"],
+		["text", { type: "text/plain", body: "<a href='/a'>A</a>" }, "text/plain"],
+		["a PDF", { type: "application/pdf", body: "%PDF-1.4\n%%EOF" }, "application/pdf"],
+	])("doesn't take %s for a page", async (_name, answer, contentType) => {
+		site.add("/file", answer);
+
+		expect(await load("/file")).toMatchObject({ status: 200, contentType, isHtml: false });
+	});
+
+	it("gives the status of an answer without content", async () => {
+		site.add("/nothing", { status: 204 });
+
+		expect(await load("/nothing")).toMatchObject({ status: 204, isHtml: false });
+	});
+
+	it("uses the browser's own guess when the server doesn't say what it sends", async () => {
+		site.add("/unlabelled", { body: "<!doctype html><title>Page</title>", type: "" });
+
+		expect(await load("/unlabelled")).toMatchObject({ contentType: "text/html", isHtml: true, title: "Page" });
+	});
+
+	it("reads a page although one of its images never arrives", async () => {
+		site.add("/image.html", makePage("Image", '<img src="/hang">'));
+
+		expect(await load("/image.html", 1500)).toMatchObject({ status: 200, isHtml: true, isComplete: false });
+	});
+
+	it("fails when the page itself never arrives, or the connection breaks", async () => {
+		site.add("/dropped", { drop: "before" });
+
+		await expect(load("/hang", 500)).rejects.toThrow("Timeout 500ms exceeded");
+		await expect(load("/dropped")).rejects.toThrow("net::ERR_EMPTY_RESPONSE");
+	});
+
+	it("fails when the page is too busy to answer", async () => {
+		site.add(
+			"/busy.html",
+			makePage("Busy", "<script>addEventListener('load', () => setTimeout(() => { while (true); }, 50));</script>"),
+		);
+		const loading = pool.run((page) => loadPage(page, site.getUrl("/busy.html"), { timeoutMs: 1500 }));
+
+		await expect(loading).rejects.toThrow("too busy");
+	});
+
+	it("stops at once when the crawl is cancelled", async () => {
+		const controller = new AbortController();
+		const loading = pool.run((page) =>
+			loadPage(page, site.getUrl("/hang"), { timeoutMs: TIMEOUT_MS, signal: controller.signal }),
+		);
+		setTimeout(() => controller.abort(new Error("stopped")), 300);
+		const startedAt = performance.now();
+
+		await expect(loading).rejects.toThrow("stopped");
+		expect(performance.now() - startedAt).toBeLessThan(TIMEOUT_MS / 2);
+	});
+});
+
+describe("PagePool in a browser", () => {
+	it("answers dialogs, and closes the windows a page opens", async () => {
+		site.add(
+			"/windows.html",
+			makePage("Windows", "<script>window.open('/next.html'); document.title = String(confirm('Sure?'));</script>"),
+		);
+
+		expect((await load("/windows.html")).title).toBe("false");
+		await expect.poll(() => session.context.pages().length).toBe(0);
+	});
+
+	it("gives a new page after one has crashed", async () => {
+		const single = new PagePool(session.context, 1);
+		const crashing = single.run(async (page) => {
+			await page.goto(site.getUrl("/next.html"));
+			const devTools = await session.context.newCDPSession(page);
+			// It never answers: the page is gone.
+			void devTools.send("Page.crash").catch(() => {});
+			await page.waitForEvent("crash");
+			await page.evaluate(() => 1);
+		});
+
+		await expect(crashing).rejects.toThrow("crashed");
+		await expect(
+			single.run((page) => loadPage(page, site.getUrl("/next.html"), { timeoutMs: TIMEOUT_MS })),
+		).resolves.toMatchObject({ status: 200 });
+	});
+});
