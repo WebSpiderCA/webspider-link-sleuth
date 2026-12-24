@@ -58,6 +58,14 @@ describe("LinkChecker", () => {
 		expect(getMethods()).toEqual(["HEAD", "GET"]);
 	});
 
+	it("leaves the body alone when it asks with GET, so that a large file isn't downloaded", async () => {
+		const { checker, request } = makeChecker({ status: 405 });
+		await checker.check(URL_A, false);
+
+		// With `read`, the client would download it.
+		expect(request).toHaveBeenLastCalledWith(URL_A, { method: "GET", isRetried: true });
+	});
+
 	it.each(["dropped", "timeout"] as const)("asks again with GET when HEAD gets no answer: %s", async (failure) => {
 		const { checker, getMethods } = makeChecker({ status: null, failure, error: "No" }, { status: 200 });
 

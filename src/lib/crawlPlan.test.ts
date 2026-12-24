@@ -96,6 +96,17 @@ describe("CrawlPlan", () => {
 		]);
 	});
 
+	it("records addresses that can't be read, and counts those that are never requested", () => {
+		const invalid = { raw: "http://", from: `${SITE}/a.css`, text: "" };
+		makePlan().addLinks({ links: [], invalid: [invalid], ignoredSchemes: ["tel:", "tel:"] }, 1);
+
+		expect(records.getFindings()).toMatchObject({
+			invalidLinks: [invalid],
+			invalidLinkCount: 1,
+			ignoredSchemes: { "tel:": 2 },
+		});
+	});
+
 	it("records what it skips, files in styles included", () => {
 		const plan = makePlan({ noExternal: true });
 		plan.addLink(makeLink("/no", { kind: "asset", tag: "css" }), 1);
