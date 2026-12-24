@@ -17,12 +17,12 @@ export class WorkQueue {
 
 	/**
 	 * Create an empty queue for one crawl.
-	 * @param limit Most tasks to run at once (`--concurrency`). Anything below 1 counts as 1
+	 * @param limit Most tasks to run at once (`--concurrency`). Rounded down; anything below 1 counts as 1
 	 * @param signal Cancels the crawl: tasks that haven't started then fail with its reason
 	 */
 	public constructor(limit: number, signal?: AbortSignal) {
 		// Written this way round so that NaN becomes 1 too: with it, no task would ever start.
-		this.limit = limit >= 1 ? limit : 1;
+		this.limit = limit >= 1 ? Math.floor(limit) : 1;
 		this.signal = signal;
 		this.waiting = [];
 		this.runningCount = 0;
@@ -45,7 +45,8 @@ export class WorkQueue {
 	 * @return A promise that resolves when nothing is left, and rejects when an `onError` itself threw
 	 */
 	public async waitUntilIdle(): Promise<void> {
-		if (this.runningCount > 0) await new Promise<void>((resolve) => this.idleWaiters.push(resolve));
+		// Again after each one: a task may have been added between the last one's end and this going on.
+		while (this.runningCount > 0) await new Promise<void>((resolve) => this.idleWaiters.push(resolve));
 		if (this.handlerErrors.length > 0) throw this.handlerErrors[0];
 	}
 

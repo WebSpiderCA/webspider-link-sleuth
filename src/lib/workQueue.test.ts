@@ -56,13 +56,25 @@ describe("WorkQueue", () => {
 		expect(log).toEqual(["a", "b", "c", "d"]);
 	});
 
-	it.each([0, -1, Number.NaN, 0.5])("runs one task at a time with a limit of %d", async (limit) => {
+	it.each([0, -1, Number.NaN, 0.5, 1.5])("runs one task at a time with a limit of %d", async (limit) => {
 		const queue = new WorkQueue(limit);
 		const log: string[] = [];
 		const tasks = ["a", "b"].map((name) => makeTask(log, name));
 		for (const task of tasks) queue.add(task.run, rejectFailure);
 		await settle();
 		expect(log).toEqual(["a"]);
+
+		for (const task of tasks) task.finish();
+		await queue.waitUntilIdle();
+	});
+
+	it("starts everything at once with an endless limit", async () => {
+		const queue = new WorkQueue(Number.POSITIVE_INFINITY);
+		const log: string[] = [];
+		const tasks = ["a", "b", "c"].map((name) => makeTask(log, name));
+		for (const task of tasks) queue.add(task.run, rejectFailure);
+		await settle();
+		expect(log).toEqual(["a", "b", "c"]);
 
 		for (const task of tasks) task.finish();
 		await queue.waitUntilIdle();
@@ -89,6 +101,32 @@ describe("WorkQueue", () => {
 		await Promise.all([queue.waitUntilIdle(), queue.waitUntilIdle()]);
 
 		expect(log).toEqual(["last"]);
+	});
+
+	it("isn't idle while a task runs that was added just after the last one ended", async () => {
+		const queue = new WorkQueue(1);
+		const log: string[] = [];
+		const late = makeTask(log, "late");
+		const last = makeTask(log, "last");
+		const addLast = (): void => queueMicrotask(() => queue.add(last.run, rejectFailure));
+		const addLate = (): void => queueMicrotask(() => queue.add(late.run, addLast));
+		queue.add(() => Promise.reject(new Error("failed")), addLate);
+		let isIdle = false;
+		const idle = queue.waitUntilIdle().then(() => {
+			isIdle = true;
+		});
+		await settle();
+		expect(log).toEqual(["late"]);
+		expect(isIdle).toBe(false);
+
+		// And the same once more, for a second task added that way.
+		late.fail(new Error("failed too"));
+		await settle();
+		expect(log).toEqual(["late", "last"]);
+		expect(isIdle).toBe(false);
+
+		last.finish();
+		await idle;
 	});
 
 	it("gives each failure to its own handler, before it is idle, and goes on", async () => {

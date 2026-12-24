@@ -110,6 +110,9 @@ describe("crawl delay", () => {
 		["soon", 0],
 		["", 0],
 		["Infinity", 0],
+		["99999999", 99_999_999_000],
+		// A number, but too large for one once it is in milliseconds.
+		["1e308", 0],
 	])("reads %j as %i ms", (value, expected) => {
 		expect(parseRobots(`User-agent: *\nCrawl-delay: ${value}`).crawlDelayMs).toBe(expected);
 	});
@@ -179,6 +182,15 @@ describe("matching", () => {
 	it("always allows robots.txt itself", () => {
 		expect(isAllowedBy(["Disallow: /"], "/robots.txt")).toBe(true);
 		expect(isAllowedBy(["Disallow: /"], "/a/robots.txt")).toBe(false);
+	});
+
+	it("always allows robots.txt itself, however it is escaped, but nothing like it", () => {
+		for (const path of ["/%72obots.txt", "/robots%2Etxt", "/robots%2etxt?a=1"]) {
+			expect(isAllowedBy(["Disallow: /"], path)).toBe(true);
+		}
+		for (const path of ["/robots.txt2", "/robots.txt/", "/%2Frobots.txt", "/ROBOTS.txt", "/robots.txt%3Fa"]) {
+			expect(isAllowedBy(["Disallow: /"], path)).toBe(false);
+		}
 	});
 
 	it("isn't stalled by a rule with many wildcards", () => {

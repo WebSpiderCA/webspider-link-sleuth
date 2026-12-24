@@ -67,6 +67,8 @@ export class SiteDelay {
 			/* The caller below gets the error; the next in line goes on. */
 		});
 		await ownTurn;
+		// The crawl may have been cancelled just as the turn ended.
+		this.signal?.throwIfAborted();
 	}
 
 	/**

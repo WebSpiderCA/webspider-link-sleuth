@@ -109,6 +109,21 @@ below, and `--header` values must not reach a report.
 | A failure whose handler takes time can be recorded after the crawl counts as finished | Read | |
 | Fetching `robots.txt` doesn't count towards the site's delay | Read | S1-07, which injects the fetch |
 
+## S1-04 review (PR #3)
+
+The first review, of 0534051, found five defects and two nits. All were right and are fixed, each with a test that
+failed before.
+
+| # | Finding | Fix |
+|---|---|---|
+| 1 | A queue limit of 1.5 ran two tasks at once | The limit is rounded down |
+| 2 | `waitUntilIdle()` could resolve while a task ran that was added just after the last one ended | It waits again until nothing runs |
+| 3 | `RobotsChecker` still gave decisions after a cancel when robots.txt was ignored or already read | It checks the signal just before it answers. `requestFile` needs no check of its own: nothing leaves the class without this one |
+| 4 | `SiteDelay.wait()` could resolve when the cancel came just as the wait ended | It checks the signal once more after its turn, also when there was no wait |
+| 5 | `Crawl-delay: 1e308` became an endless delay | A delay that isn't finite in milliseconds is ignored, as `Infinity` was. A finite one is still kept in full |
+| 6 | An error with CR line ends could keep its headers | The first line ends at a CR or an LF |
+| 7 | `/%72obots.txt` wasn't treated as `/robots.txt` | Compared octet by octet, like every rule |
+
 ## Notes
 
 - `sleep` and `waitOrCancel` aren't general helpers for S1-03 to provide: they exist for cancelling a crawl.

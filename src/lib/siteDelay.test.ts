@@ -132,6 +132,33 @@ describe("SiteDelay", () => {
 		await expect(siteDelay.wait(new URL("https://new.test/"))).rejects.toBe(reason);
 	});
 
+	it("rejects a request when the crawl is cancelled just as its wait ends", async () => {
+		const time = new FakeTime();
+		const controller = new AbortController();
+		const reason = new Error("stopped");
+		const siteDelay = new SiteDelay(100, {
+			signal: controller.signal,
+			getNow: time.getNow,
+			sleep: async (ms) => {
+				await time.sleep(ms);
+				queueMicrotask(() => controller.abort(reason));
+			},
+		});
+		await siteDelay.wait(PAGE);
+
+		await expect(siteDelay.wait(PAGE)).rejects.toBe(reason);
+	});
+
+	it("rejects a request that needs no wait when the crawl is cancelled before it starts", async () => {
+		const controller = new AbortController();
+		const siteDelay = new SiteDelay(0, { signal: controller.signal });
+		const reason = new Error("stopped");
+		const waiting = siteDelay.wait(PAGE);
+		queueMicrotask(() => controller.abort(reason));
+
+		await expect(waiting).rejects.toBe(reason);
+	});
+
 	it("lets the next request go on after one that failed to wait", async () => {
 		const time = new FakeTime();
 		let hasFailed = false;

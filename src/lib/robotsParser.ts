@@ -4,8 +4,6 @@ import type { RobotsRule, RobotsRules } from "../types/robots";
 const CRAWLER_NAME = "webspider";
 /** The agent name for every crawler that has no group of its own. */
 const ANY_CRAWLER = "*";
-/** Where robots.txt lives. RFC 9309 always allows it. */
-const ROBOTS_PATH = "/robots.txt";
 const MS_PER_SECOND = 1000;
 
 // Codes in a rule's or an address's octets. Real octets are 0 to 255, so these can't be mistaken for one.
@@ -16,6 +14,9 @@ const ESCAPED_FLAG = 256;
 
 const SLASH = 0x2f;
 const QUESTION_MARK = 0x3f;
+
+/** Covers robots.txt itself, however it is escaped. RFC 9309 always allows it. */
+const ROBOTS_PATH_RULE = parseRule("/robots.txt$", true);
 
 /** One group of robots.txt: the crawlers it names, and what it says to them. */
 type RobotsGroup = RobotsRules & { agents: string[] };
@@ -98,10 +99,8 @@ function parseGroups(text: string): RobotsGroup[] {
 			if (value !== "") group.rules.push(parseRule(value, key === "allow"));
 		} else if (key === "crawl-delay") {
 			hasRules = true;
-			const seconds = Number.parseFloat(value);
-			if (Number.isFinite(seconds) && seconds > 0) {
-				group.crawlDelayMs = Math.max(group.crawlDelayMs, Math.round(seconds * MS_PER_SECOND));
-			}
+			const delayMs = Math.round(Number.parseFloat(value) * MS_PER_SECOND);
+			if (Number.isFinite(delayMs)) group.crawlDelayMs = Math.max(group.crawlDelayMs, delayMs);
 		}
 	}
 	return groups;
@@ -171,7 +170,7 @@ function isRuleMatch(rule: RobotsRule, address: number[]): boolean {
  * @return True when it may be requested, also when no rule matches
  */
 export function isPathAllowed(rules: RobotsRule[], url: URL): boolean {
-	if (url.pathname === ROBOTS_PATH) return true;
+	if (isRuleMatch(ROBOTS_PATH_RULE, getOctets(url.pathname))) return true;
 	const address = getOctets(url.pathname + url.search);
 	let longest = -1;
 	let isAllowed = true;

@@ -101,15 +101,19 @@ describe("RobotsChecker", () => {
 		});
 	});
 
-	it("keeps only the first line of a request's error, since the rest can hold secret headers", async () => {
-		const fetchRobots = vi.fn(async (): Promise<RobotsResponse> => {
-			throw new Error("connect ECONNREFUSED\nCall log:\n  - authorization: Bearer abc");
-		});
+	it.each(["\n", "\r\n", "\r"])(
+		"keeps only the first line of a request's error, since the rest can hold secret headers (line end %j)",
+		async (lineEnd) => {
+			const lines = ["connect ECONNREFUSED", "Call log:", "  - authorization: Bearer abc"];
+			const fetchRobots = vi.fn(async (): Promise<RobotsResponse> => {
+				throw new Error(lines.join(lineEnd));
+			});
 
-		expect(await new RobotsChecker(fetchRobots, { sleep: makeSleep() }).check(PAGE)).toMatchObject({
-			error: "robots.txt couldn't be read: connect ECONNREFUSED",
-		});
-	});
+			expect(await new RobotsChecker(fetchRobots, { sleep: makeSleep() }).check(PAGE)).toMatchObject({
+				error: "robots.txt couldn't be read: connect ECONNREFUSED",
+			});
+		},
+	);
 
 	it("uses the second try when the first one fails", async () => {
 		const fetchRobots = makeFetch({ [ROBOTS]: makeResponse(200, "User-agent: *\nAllow: /") });
@@ -200,6 +204,37 @@ describe("RobotsChecker", () => {
 		]);
 		await expect(checker.check(new URL("https://new.test/"))).rejects.toBe(reason);
 		expect(fetchRobots).toHaveBeenCalledTimes(1);
+	});
+
+	it("decides nothing after a cancel, also from a file it has already read", async () => {
+		const controller = new AbortController();
+		const fetchRobots = makeFetch({ [ROBOTS]: makeResponse(200, BLOCK_ALL) });
+		const checker = new RobotsChecker(fetchRobots, { signal: controller.signal });
+		await checker.check(PAGE);
+		const reason = new Error("stopped");
+		controller.abort(reason);
+
+		await expect(checker.check(PAGE)).rejects.toBe(reason);
+		await expect(checker.getCrawlDelayMs(PAGE)).rejects.toBe(reason);
+	});
+
+	it("decides nothing after a cancel when robots.txt is ignored", async () => {
+		const reason = new Error("stopped");
+		const checker = new RobotsChecker(makeFetch({}), { isIgnored: true, signal: AbortSignal.abort(reason) });
+
+		await expect(checker.check(PAGE)).rejects.toBe(reason);
+		await expect(checker.getCrawlDelayMs(PAGE)).rejects.toBe(reason);
+	});
+
+	it("decides nothing when the crawl is cancelled just as the answer arrives", async () => {
+		const controller = new AbortController();
+		const reason = new Error("stopped");
+		const fetchRobots = async (): Promise<RobotsResponse> => {
+			queueMicrotask(() => queueMicrotask(() => controller.abort(reason)));
+			return makeResponse(200);
+		};
+
+		await expect(new RobotsChecker(fetchRobots, { signal: controller.signal }).check(PAGE)).rejects.toBe(reason);
 	});
 
 	it("stops waiting for the second try when the crawl is cancelled", async () => {

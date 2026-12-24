@@ -89,8 +89,10 @@ export class RobotsChecker {
 	 * @return A promise that resolves to the decision, and rejects with the signal's reason when the crawl is cancelled
 	 */
 	public async check(url: URL): Promise<RobotsDecision> {
-		if (this.isIgnored) return { isAllowed: true };
-		const file = await this.getFile(url.origin);
+		const file = this.isIgnored ? null : await this.getFile(url.origin);
+		// Here, so that it also holds for a file read before the cancel.
+		this.signal?.throwIfAborted();
+		if (!file) return { isAllowed: true };
 		if (!file.isReachable) {
 			return { isAllowed: false, reason: "unreachable", status: file.status, error: file.error };
 		}
@@ -104,9 +106,9 @@ export class RobotsChecker {
 	 * rejects with the signal's reason when the crawl is cancelled
 	 */
 	public async getCrawlDelayMs(url: URL): Promise<number> {
-		if (this.isIgnored) return 0;
-		const file = await this.getFile(url.origin);
-		return file.isReachable ? file.robots.crawlDelayMs : 0;
+		const file = this.isIgnored ? null : await this.getFile(url.origin);
+		this.signal?.throwIfAborted();
+		return file?.isReachable ? file.robots.crawlDelayMs : 0;
 	}
 
 	/**
@@ -154,7 +156,7 @@ export class RobotsChecker {
 				this.signal?.throwIfAborted();
 				const msg = err instanceof Error ? err.message : String(err);
 				// Playwright adds the request's headers on the lines below, and those can hold a secret.
-				const [summary] = msg.split("\n", 1);
+				const [summary] = msg.split(/[\r\n]/, 1);
 				return { isReachable: false, status: null, error: `robots.txt couldn't be read: ${summary}` };
 			}
 
