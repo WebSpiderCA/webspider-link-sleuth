@@ -30,11 +30,6 @@ export class AppSession {
 		this.getNow = getNow;
 	}
 
-	/** Get the secret. Never log it or put it in an address. */
-	public getSecret(): string {
-		return this.secret;
-	}
-
 	/**
 	 * Check a secret that came with a request.
 	 * @param text What came
@@ -44,7 +39,10 @@ export class AppSession {
 		return isSameText(text, this.secret);
 	}
 
-	/** Make a code that gives the secret once, within `START_CODE_MINUTES`. */
+	/**
+	 * Make a code that gives the secret once, within `START_CODE_MINUTES`.
+	 * @return The code. Never log it
+	 */
 	public createCode(): string {
 		const text = makeSecret();
 		this.codes = [...this.codes, { text, createdMs: this.getNow() }].slice(-MAX_CODES);

@@ -1,6 +1,6 @@
 import type { TestReply } from "../../test/fixtures/appClient";
 
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -117,12 +117,44 @@ describe("ContentServer", () => {
 		expect((await ask(await addMirror([]), "/")).status).toBe(404);
 	});
 
+	it.each(["/other.test/x", "//other.test/x", "", ".", "..", "a/..", "./b.html", "a//b.html", "a/"])(
+		"never leads from the top to %j, which another website or the top itself could be",
+		async (relPath) => {
+			await write({ "a/b.html": "B", "other.test/x": "X" });
+			const page = { kind: "page", contentType: "text/html", url: "https://site.test/" };
+			expect((await ask(await addMirror([{ ...page, relPath }]), "/")).status).toBe(404);
+			// The next page is the first one then.
+			const entries = [
+				{ ...page, relPath },
+				{ ...page, relPath: "a/b.html", url: "https://site.test/b" },
+			];
+			const address = await addMirror(entries);
+			expect((await ask(address, "/")).headers.location).toBe("/a/b.html");
+			expect((await ask(address, `/${encodeURIComponent(relPath)}`)).status).toBe(relPath === "" ? 302 : 404);
+		},
+	);
+
 	it("sees that a mirror was brought up to date", async () => {
 		await write({ "a.html": "A", "b.html": "B" });
 		const page = { kind: "page", contentType: "text/html", url: "https://site.test/" };
 		const address = await addMirror([{ ...page, relPath: "a.html" }]);
 		expect((await ask(address, "/b.html")).status).toBe(404);
 		await write({ "mirror.json": JSON.stringify({ entries: [{ ...page, relPath: "b.html", title: "New" }] }) });
+		expect((await ask(address, "/b.html")).status).toBe(200);
+	});
+
+	it("sees it even when the new list is as long, and has the time of the old one", async () => {
+		await write({ "a.html": "A", "b.html": "B" });
+		const page = { kind: "page", contentType: "text/html", url: "https://site.test/" };
+		const address = await addMirror([{ ...page, relPath: "a.html" }]);
+		const [path, newPath] = ["mirror.json", "new.json"].map((name) => join(folder, name));
+		const time = new Date(1_700_000_000_000);
+		await utimes(path, time, time);
+		expect((await ask(address, "/b.html")).status).toBe(404);
+
+		await writeFile(newPath, (await readFile(path, "utf8")).replace("a.html", "b.html"));
+		await utimes(newPath, time, time);
+		await rename(newPath, path);
 		expect((await ask(address, "/b.html")).status).toBe(200);
 	});
 

@@ -74,7 +74,11 @@ export async function startLocalServer(
 	return { port: (server.address() as AddressInfo).port, close: () => closeServer(server) };
 }
 
-/** Stop a server. Connections that are still open after a moment are cut. */
+/**
+ * Stop a server. Connections that are still open after a moment are cut.
+ * @param server The server
+ * @return A promise that resolves when its port is free again
+ */
 async function closeServer(server: Server): Promise<void> {
 	await new Promise<void>((resolve) => {
 		const timer = setTimeout(() => server.closeAllConnections(), CLOSE_TIMEOUT_MS);

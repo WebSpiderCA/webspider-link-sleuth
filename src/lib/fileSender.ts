@@ -4,7 +4,7 @@ import { open, realpath } from "node:fs/promises";
 import { relative, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 
-import { AppError, COMMON_HEADERS } from "./httpReplies";
+import { AppError, COMMON_HEADERS, endUnreadConnection } from "./httpReplies";
 import { resolveInside } from "./paths";
 import { getErrorCode } from "./safeFile";
 
@@ -45,6 +45,7 @@ export async function sendFile(
 		const stats = await file.stat();
 		if (!stats.isFile()) throw makeMissingError();
 		const range = parseRange(request.headers.range, stats.size);
+		endUnreadConnection(response);
 		const allHeaders = { ...COMMON_HEADERS, "Accept-Ranges": "bytes", ...headers };
 		if (range === "none") {
 			response.writeHead(416, { ...allHeaders, "Content-Range": `bytes */${stats.size}`, "Content-Length": 0 });
@@ -87,7 +88,12 @@ async function findFile(folder: string, relPath: string): Promise<string> {
 	}
 }
 
-/** Get a path in a folder. One that leads out of it is no file here. */
+/**
+ * Get a path in a folder.
+ * @param root The folder
+ * @param relPath The path in it
+ * @return The full path. It throws when it leads out of the folder: that is no file here
+ */
 function getPathInside(root: string, relPath: string): string {
 	try {
 		return resolveInside(root, relPath);

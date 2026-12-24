@@ -79,7 +79,12 @@ export async function buildPage(source: string, outDir: string): Promise<void> {
 	await Promise.all(getPageBundles(source, "").map((bundle) => buildBundle(bundle, outDir)));
 }
 
-/** Build a bundle into a folder, and get what went into it. */
+/**
+ * Build a bundle into a folder.
+ * @param bundle The bundle
+ * @param outRoot The folder that the bundle's own one is in
+ * @return A promise that resolves to what went into it. It rejects when it can't be built
+ */
 async function buildBundle(bundle: Bundle, outRoot: string): Promise<Metafile> {
 	const { metafile } = await build({ ...bundle, outdir: join(outRoot, bundle.outdir), metafile: true });
 	return metafile;

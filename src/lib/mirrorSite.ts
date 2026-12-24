@@ -11,7 +11,7 @@ import { isRecord } from "./typeGuards";
 
 /** What `mirror.json` says of the copy's files. */
 type SiteFiles = {
-	/** Which `mirror.json` this is from: its time and size. */
+	/** Which `mirror.json` this is from: its number on the disk, its time and its size. */
 	version: string;
 	/** The type of each file, by its path in the folder. */
 	types: Map<string, string>;
@@ -24,6 +24,8 @@ const HTML_TYPE = "text/html";
 const UNKNOWN_TYPE = "application/octet-stream";
 /** A media type, and nothing that could end the header. It came from the mirrored site. */
 const TYPE_PATTERN = /^[\w.+-]+\/[\w.+-]+$/;
+/** What stands between two "/" in a path without being the name of a file or folder. */
+const NO_NAMES: ReadonlySet<string> = new Set(["", ".", ".."]);
 /** The copy may only be shown in a frame of its own. What its pages may do otherwise is up to them. */
 const SITE_HEADERS = { "Content-Security-Policy": "frame-ancestors 'self'" };
 
@@ -62,12 +64,16 @@ export class MirrorSite {
 		await sendFile(request, response, this.folder, path, { ...SITE_HEADERS, "Content-Type": type });
 	}
 
-	/** Get the copy's files. A mirror that was brought up to date meanwhile has a new `mirror.json`. */
+	/**
+	 * Get the copy's files. A mirror that was brought up to date meanwhile has a new `mirror.json`.
+	 * @return A promise that resolves to them. It rejects when there is no `mirror.json`, or it can't be read
+	 */
 	private async getFiles(): Promise<SiteFiles> {
 		const path = join(this.folder, MANIFEST_NAME);
 		try {
-			const { mtimeMs, size } = await stat(path);
-			const version = `${mtimeMs}:${size}`;
+			// A new one is another file, even when it is as long and came within the same moment.
+			const { ino, mtimeNs, size } = await stat(path, { bigint: true });
+			const version = `${ino}:${mtimeNs}:${size}`;
 			if (this.files?.version === version) return this.files;
 			this.files = { version, ...readSiteFiles(JSON.parse(await readFile(path, "utf8"))) };
 			return this.files;
@@ -89,7 +95,7 @@ function readSiteFiles(manifest: unknown): Omit<SiteFiles, "version"> {
 	let startPage: string | null = null;
 	let firstPage: string | null = null;
 	for (const entry of Array.isArray(entries) ? (entries as unknown[]) : []) {
-		if (!isRecord(entry) || typeof entry.relPath !== "string") continue;
+		if (!isRecord(entry) || typeof entry.relPath !== "string" || !isPlainPath(entry.relPath)) continue;
 		const { relPath, contentType, kind, url, redirectedFrom } = entry;
 		const isPage = kind === "page";
 		types.set(relPath, getSafeType(contentType, isPage));
@@ -97,6 +103,17 @@ function readSiteFiles(manifest: unknown): Omit<SiteFiles, "version"> {
 		if (url === start || (Array.isArray(redirectedFrom) && redirectedFrom.includes(start))) startPage ??= relPath;
 	}
 	return { types, home: startPage ?? firstPage };
+}
+
+/**
+ * Check that a path is one that a mirror writes: names with "/" between them. Another one can come from a `mirror.json`
+ * that somebody else made. As the first page, "/other.site/x" would lead to that website, and ".." back to the top
+ * without an end.
+ * @param relPath The path
+ * @return True when no name in it is empty, "." or ".."
+ */
+function isPlainPath(relPath: string): boolean {
+	return relPath.split("/").every((name) => !NO_NAMES.has(name));
 }
 
 /**

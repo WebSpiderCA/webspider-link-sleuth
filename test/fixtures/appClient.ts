@@ -1,5 +1,5 @@
 import type { AppServerOptions, RunningApp } from "../../src/lib/appServer";
-import type { AppEvent, JobDetail, JobRequest, JobView } from "../../src/types/app";
+import type { AppEvent, JobDetail, JobRequest, JobView, SessionReply } from "../../src/types/app";
 import type { IncomingHttpHeaders } from "node:http";
 
 import { mkdtemp, rm } from "node:fs/promises";
@@ -64,17 +64,24 @@ export async function ask(address: string, path: string, options: TestRequest = 
  */
 export class TestApp {
 	private app: RunningApp;
+	private secret: string;
 	/** What the server logged. */
 	private log: string[];
 
-	public constructor(app: RunningApp, log: string[]) {
+	public constructor(app: RunningApp, secret: string, log: string[]) {
 		this.app = app;
+		this.secret = secret;
 		this.log = log;
 	}
 
 	/** Get the app itself. */
 	public getApp(): RunningApp {
 		return this.app;
+	}
+
+	/** Get the session's secret, as the page has it. */
+	public getSecret(): string {
+		return this.secret;
 	}
 
 	/** Get what the server logged. */
@@ -85,7 +92,7 @@ export class TestApp {
 	/** Get the headers that the page sends with every command. */
 	public getHeaders(): Record<string, string> {
 		return {
-			Authorization: `Bearer ${this.app.secret}`,
+			Authorization: `Bearer ${this.secret}`,
 			Origin: this.app.address,
 			"Content-Type": JSON_TYPE,
 		};
@@ -93,7 +100,7 @@ export class TestApp {
 
 	/** Read something, as the page does. */
 	public async read<T>(path: string): Promise<T> {
-		const reply = await ask(this.app.address, path, { headers: { Authorization: `Bearer ${this.app.secret}` } });
+		const reply = await ask(this.app.address, path, { headers: { Authorization: `Bearer ${this.secret}` } });
 		if (reply.status !== 200) throw new Error(`${path}: ${reply.status} ${reply.text}`);
 		return JSON.parse(reply.text) as T;
 	}
@@ -143,7 +150,7 @@ export class TestApp {
 	 */
 	public async readEvents(after: number, isLast: (event: AppEvent) => boolean): Promise<AppEvent[]> {
 		const reply = await fetch(`${this.app.address}/api/events?after=${after}`, {
-			headers: { Authorization: `Bearer ${this.app.secret}` },
+			headers: { Authorization: `Bearer ${this.secret}` },
 		});
 		if (!reply.ok || !reply.body) throw new Error(`No stream: ${reply.status} ${await reply.text()}`);
 		const events: AppEvent[] = [];
@@ -163,6 +170,16 @@ export class TestApp {
 	}
 }
 
+/** Get the session's secret with a new start code, as the page does. */
+async function connect({ address, createStartAddress }: RunningApp): Promise<string> {
+	const reply = await fetch(`${address}/api/session`, {
+		method: "POST",
+		headers: { "Content-Type": JSON_TYPE, Origin: address },
+		body: JSON.stringify({ code: createStartAddress().split("=")[1] }),
+	});
+	return ((await reply.json()) as SessionReply).secret;
+}
+
 /**
  * Start the app for a test.
  * @param outputDir The folder that jobs write in
@@ -176,7 +193,8 @@ export async function startTestApp(outputDir: string, options: Partial<AppServer
 	try {
 		if (options.pageDir === undefined) await buildPage(PAGE_SOURCE, pageDir);
 		const logger = { info: add, debug: add, warn: add, error: add };
-		return new TestApp(await startAppServer({ logger, pageDir, outputDir, ...options }), log);
+		const app = await startAppServer({ logger, pageDir, outputDir, ...options });
+		return new TestApp(app, await connect(app), log);
 	} finally {
 		// The server has read it into memory.
 		await rm(pageDir, { recursive: true, force: true });

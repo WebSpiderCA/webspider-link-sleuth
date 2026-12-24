@@ -49,8 +49,6 @@ export type AppServerOptions = {
 export type RunningApp = {
 	/** Such as "http://127.0.0.1:50123". Open what `createStartAddress` gives instead: this alone isn't connected. */
 	address: string;
-	/** What every command needs. Never log it or put it in an address. */
-	secret: string;
 	/** Get an address that opens the app connected, once. Never log it. */
 	createStartAddress: () => string;
 	/**
@@ -117,7 +115,6 @@ export async function startAppServer(options: AppServerOptions): Promise<Running
 	let stopping: Promise<void> | null = null;
 	return {
 		address,
-		secret: session.getSecret(),
 		createStartAddress,
 		openInBrowser: () => startPage.show(createStartAddress()),
 		stop: () => (stopping ??= stop()),

@@ -67,13 +67,14 @@ async function talk(text: string): Promise<{ reply: string; durationMs: number }
 /** Write the start of a command by hand. */
 function makeCommandHead(...lines: string[]): string {
 	const { host, origin } = new URL(app.getApp().address);
-	const own = [`Host: ${host}`, `Origin: ${origin}`, `Authorization: Bearer ${app.getApp().secret}`];
+	const own = [`Host: ${host}`, `Origin: ${origin}`, `Authorization: Bearer ${app.getSecret()}`];
 	return ["POST /api/jobs HTTP/1.1", ...own, "Content-Type: application/json", ...lines, "", ""].join("\r\n");
 }
 
 describe("the app's server", () => {
 	it("wants the secret for everything but the session's start", async () => {
-		const { address, secret } = app.getApp();
+		const { address } = app.getApp();
+		const secret = app.getSecret();
 		for (const Authorization of [undefined, "Bearer x", `Bearer ${secret}x`, `Basic ${secret}`, secret, "Bearer "]) {
 			expect(await sendJob({ Authorization })).toBe("401 no-session");
 		}
@@ -162,6 +163,15 @@ describe("the app's server", () => {
 		expect(durationMs).toBeLessThan(3000);
 	});
 
+	it("ends a stream's connection with it when a body came along that nobody asked for", async () => {
+		const { host } = new URL(app.getApp().address);
+		const own = `Host: ${host}\r\nAuthorization: Bearer ${app.getSecret()}`;
+		const talking = talk(`GET /api/events?after=0 HTTP/1.1\r\n${own}\r\nContent-Length: 1000\r\n\r\nx`);
+		await app.startJob({ mode: "check", startUrls: ["https://site.test/"] });
+		await app.getApp().stop();
+		expect((await talking).reply).toMatch(/^HTTP\/1\.1 200 [^]*Connection: close[^]*"type":"end"/);
+	});
+
 	it("doesn't wait for a request that never comes, or only in part", { timeout: 30_000 }, async () => {
 		const [body, headers, nothing] = await Promise.all([
 			talk(`${makeCommandHead("Content-Length: 100")}{`),
@@ -188,7 +198,8 @@ describe("the app's server", () => {
 	});
 
 	it("sends its page with strict rules, and nothing that isn't the page's", async () => {
-		const { address, secret } = app.getApp();
+		const { address } = app.getApp();
+		const secret = app.getSecret();
 		const page = await ask(address, "/", { headers: { "Sec-Fetch-Site": "cross-site" } });
 		expect(page.status).toBe(200);
 		expect(page.text).not.toContain(secret);
@@ -217,8 +228,8 @@ describe("the app's server", () => {
 	});
 
 	it("keeps its secret and its codes out of the log and off the disk", async () => {
-		const { secret, createStartAddress } = app.getApp();
-		const code = createStartAddress().split("=")[1];
+		const secret = app.getSecret();
+		const code = app.getApp().createStartAddress().split("=")[1];
 		await ask(app.getApp().address, `/x?secret=${secret}`);
 		await app.send("/api/session", { code });
 		await app.startJob({ mode: "check", startUrls: ["https://site.test/?key=1"] });

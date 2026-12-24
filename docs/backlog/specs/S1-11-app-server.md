@@ -407,6 +407,8 @@ body is never read: the connection ends instead.
   when somebody has put another file there. The report's other files are only saved, never shown.
 - **The top of a mirror's address** leads to the page of its first start address, as `homePath` does, read from the
   `mirror.json` on the disk. So it is right for an earlier copy that stayed, and after the mirror is brought up to date.
+  A path there that no mirror writes, such as one that starts with "/", is passed over: it could lead to another
+  website.
 - **Ranges** are answered, so a mirrored video can be wound.
 
 ### Limits
@@ -434,7 +436,7 @@ await app.stop(); // Cancels the jobs, waits for their results, ends the browser
 - **`logger`** gets no start address and no secret. Print an address, if need be, by another way.
 - **Don't give `createStartAddress()` to a program as an argument:** `openInBrowser` is there for that.
 - **S1-13: load `createStartAddress()`** in the window. The page gets the secret by itself, so the window needs no
-  bridge to it (no preload script).
+  bridge to it (no preload script), and `startAppServer` doesn't give the secret to its caller.
 - **S1-13: `pickFolder`** shows `dialog.showOpenDialog` and gives the path, or null. **`openFolder`** gets the folder of
   a job, never a path from the page: check that it is a folder, then `shell.openPath`.
 - **S1-13: let the window go nowhere but `app.address`.** Every other address, those in `links` included, opens in the
@@ -454,6 +456,8 @@ await app.stop(); // Cancels the jobs, waits for their results, ends the browser
 - **A mirrored site's scripts can send requests to other servers on this computer** and its network, as any website could
   before browsers began to ask the user first. For a page that comes from this computer itself, they don't ask. The
   answers can't be read. Chrome 158 and Edge 159 know no header that changes it (`treat-as-public-address` was tried).
+- **On Windows, `webspider gui` can't tell that the browser didn't open:** the program that opens it (`rundll32`)
+  gives no result. `--no-open` prints the address instead.
 - **`webspider gui &`** on Linux and macOS stops at the first look at the keyboard. Add `< /dev/null`.
 - Browsers refuse some ports, such as 6000 and 6666. `--port` takes them.
 - **A mistake in the crawl's code that nobody catches** ends the whole app. A process for each job would prevent that,
@@ -562,3 +566,18 @@ Leftover nits (fix check 1):
 - `outputPlaces.ts:199`: a name with too many bytes gets the message about 100 letters.
 - `outputPlaces.test.ts:164`: skipped only on Linux, so it would fail on a Mac whose disk tells letter case apart.
 - `outputPlaces.ts:222, 249, 270`: `isEmptyFolder`, `readStart` and `makeFolderError` have no `@param` and `@return`.
+
+## S1-11b review (PR #14)
+
+The first review, of 55d5478, found one defect of low severity and six smaller points. `src/types/app.ts`, what the page
+sends and how it is built in are unchanged.
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | The top of a mirror's address leads wherever `mirror.json` says: with a path such as `/other.site/x` to that website, with `..` back to itself without an end | Fixed; seen in a real Chrome before, and gone after. Only with a `mirror.json` that no mirror wrote. Entries whose path isn't names with "/" between them are passed over. Beside it: `//`, `a//b`, `a/`, `./b`, an empty path; the next page is then the first one |
+| 2 | `RunningApp` gives the secret to whoever starts the server, though only tests use it | Fixed: neither it nor `AppSession` gives the secret without a start code. The tests get it as the page does |
+| 3 | `webspider gui` prints its messages without taking out secrets and line breaks | Fixed. All of them are fixed texts, so there is nothing that a test could see |
+| 4 | On Windows nobody notices that the browser didn't open | Recorded under "Known limits": what `rundll32` calls returns nothing, so its exit code says nothing |
+| 5 | JSDoc without `@param` or `@return` in 13 places | Fixed where the function is more than a small helper. `AGENTS.md` allows one line for the others: `getHost`, `getBearer`, `getWindowsProgram` |
+| 6 | A file or an event stream keeps the connection when the request has a body that nobody read | Fixed, with the check that the other answers have. Beside it: a range, a range that doesn't exist, a body of unknown length; a request without a body keeps its connection |
+| 7 | A new `mirror.json` with the size and time of the old one isn't noticed | Fixed: its number on the disk counts too, and its time in full |

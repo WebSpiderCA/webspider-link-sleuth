@@ -63,7 +63,11 @@ export class StartPage {
 	}
 }
 
-/** Write a page that leads to an address at once. */
+/**
+ * Write a page that leads to an address at once.
+ * @param address The address
+ * @return The page's HTML
+ */
 function renderStartPage(address: string): string {
 	const [name, target] = [APP_NAME, address].map(escapeHtml);
 	return `<!doctype html>
