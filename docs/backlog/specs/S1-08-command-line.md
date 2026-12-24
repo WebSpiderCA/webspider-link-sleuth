@@ -26,7 +26,7 @@ await new CheckProcessor(logger, options, { signal, onEvent }).runCheckAction();
   `"100m"`; `["png", "jpg"]` or `"png,jpg"`. On and off are `true` and `false` only.
 - **`headers`** is a list of `"Name: value"`, and **`cookies`** one of `"name=value"`. A later header replaces an earlier
   one with the same name.
-- **What is left out, or an empty text,** gets its default. `depth: null` is no limit.
+- **What is left out, or an empty text,** gets its default. `depth: null` is no limit; any other null is refused.
 - **`outputDir`, `browser` and `profileDir` aren't settings:** in `raw` they are refused, as is every name we don't
   know. A request can therefore never name a program or a folder. S1-11 picks the browser from `findBrowsers()`.
 - **An `OptionError`** is about the first setting that is wrong. `getProblem()` is the rest of a sentence: put the
@@ -153,6 +153,8 @@ works for it as it is.
 - Options that take a path (`--output`, `--profile`, `--browser` and the three files) refuse an address, with or without
   its scheme. The messages about files that follow, and a folder with that name, would show its login. A path with a
   `:` and an `@` anywhere after it can therefore not be used, but for a drive's `:`. On Windows no name can have a `:`.
+  One letter, `:` and a slash at the start is always a drive, so a login that starts like that (`a:/…@`) isn't seen.
+- A wrong `CHROME_PATH` or `BROWSER_PATH` is named without its value, which nothing has checked.
 
 ### Ending
 
@@ -240,3 +242,8 @@ folder before it, and the same for headers and cookies.
 **Fix check 3:** they can't: a password can hold a `/`, so nothing tells that path from `out/name:pass/word@host`,
 which was then repeated. By design, every path with a `:` and a later `@` is refused, `//name:` ones too. A folder can
 be renamed; a password in a build server's log can't be taken back.
+
+**Fix check 4:** a line break between the `:` and the `@` got past the pattern, whose `.` stops there. The rule is now a
+plain search for the two characters, not a pattern, so what is between them can't matter. The test tries slashes, spaces,
+tabs and every kind of line break, after ten starts, drives too. Beside it: `CHROME_PATH` and `BROWSER_PATH`, whose
+value was repeated. From S1-11's review: `parseSwitch` took null as left out.

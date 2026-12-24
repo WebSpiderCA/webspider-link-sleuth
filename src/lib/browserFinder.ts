@@ -121,7 +121,8 @@ function getAutoPath(search: BrowserSearch): string {
 	const path = variable && search.env[variable]?.trim();
 	if (path) {
 		if (search.isFile(path)) return path;
-		throw new NoBrowserError(`${variable} names a browser that isn't there: "${path}". Correct it, or remove it.`);
+		// Without the value: nothing has checked that it is a path, and not an address with a login.
+		throw new NoBrowserError(`${variable} names a browser that isn't there. Correct it, or remove it.`);
 	}
 	const [browser] = findBrowsers(search);
 	if (browser) return browser.path;

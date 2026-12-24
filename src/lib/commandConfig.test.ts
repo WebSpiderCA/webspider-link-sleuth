@@ -124,11 +124,28 @@ describe("getRunCfg", () => {
 	});
 
 	it("refuses an address where a path belongs, and doesn't repeat its login", () => {
+		const starts = [
+			"",
+			"//",
+			"./",
+			"out/",
+			"C:\\",
+			"C:\\out\\",
+			"C:/out/",
+			"\\\\?\\C:\\",
+			"https://",
+			"C:/out/https://",
+		];
+		// What can be in a password: also what ends a name, a line or a text elsewhere.
+		const marks = ["", "/", "\\", ":", "@", " ", "\t", "\n", "\r", "\r\n", "\v", "\0", "\u0085", "\u2028", "\u2029"];
+		const logins = marks.flatMap((mark) => [
+			`ann:s3${mark}cret@h`,
+			`ann:${mark}s3cret@h`,
+			`ann${mark}:s3cret${mark}@h`,
+		]);
 		const addresses = [
-			...["ann:s3cret@example.com", "a:s3/cr et@example.com", "//ann:s3cret@h", "https://ann:s3cret@h/"],
-			...["./ann:s3cret@h", "out/ann:s3cret@h", "C:\\out\\ann:s3cret@h", "C:/out/https://ann:s3cret@h"],
-			...[":s3cret@h", "out/:s3cret@h", "ann:/s3cret@h", "ann:/s3/cr/et@h", "//ann:/s3cret@h"],
-			...["out/ann:s3/cret@h", "out/ann:/s3cret@h", "C:\\out\\ann:s3\\cret@h"],
+			...starts.flatMap((start) => [":s3cret@h", ...logins].map((login) => start + login)),
+			...["a:s3cret@h", "a:\n/s3cret@h", " \nann:s3cret@h", "https://example.com/?token=s3cret"],
 		];
 		for (const name of ["output", "profile", "browser", "header-file", "cookie-file", "url-file"]) {
 			for (const address of addresses) {
@@ -136,7 +153,10 @@ describe("getRunCfg", () => {
 				expect(() => getConfig("check", URL, `--${name}`, address), address).toThrow(message);
 			}
 		}
-		for (const path of ["C:\\me@home\\out", "C:/me@home/out", "../me@home", "a@b", "./a:b", "me@home/a:b"]) {
+		for (const path of [
+			...["C:\\me@home\\out", "C:/me@home/out", "\\\\?\\C:\\me@home", "../me@home", "a@b", "./a:b", "me@home/a:b"],
+			...["C:\\out", "//server/me@home", "me@home/my out"],
+		]) {
 			expect(() => getConfig("check", URL, "--output", path), path).not.toThrow();
 		}
 	});

@@ -27,11 +27,8 @@ const PATH_FLAGS: ReadonlySet<string> = new Set([
 	"cookie-file",
 	"url-file",
 ]);
-/**
- * An address with its scheme, or anything with a login in it: a ":" and later an "@". A password can hold a "/", so a
- * path such as "a:b/c@d" can't be told from one, and counts too.
- */
-const ADDRESS_PATTERN = /^[a-z][a-z\d+.-]+:\/\/|:.*@/i;
+/** The scheme an address starts with. A single letter is a drive. */
+const SCHEME_PATTERN = /^[a-z][a-z\d+.-]+:\/\//i;
 
 /** What the settings depend on besides the command line. Tests replace it. */
 type RunSurroundings = {
@@ -84,10 +81,21 @@ export function getRunCfg(
  */
 function checkPathFlags(command: CommandName, flags: FlagValues): void {
 	for (const { name, value } of getCommandFlags(command)) {
-		if (!PATH_FLAGS.has(name) || !flags.get(name)?.some((path) => ADDRESS_PATTERN.test(removeDrive(path.trim()))))
-			continue;
+		if (!PATH_FLAGS.has(name) || !flags.get(name)?.some(isAddressLike)) continue;
 		throw new Error(`--${name} needs a value: ${value}. What it got looks like an address.`);
 	}
+}
+
+/**
+ * Check whether a path may be an address, or have a login in it: a ":" and later an "@", whatever else there is. A
+ * password can hold any character, "/" and line breaks too, so "a:b/c@d" can't be told from a login and counts as one.
+ * @param path What was given as a path
+ * @return True when it may. A drive's ":" doesn't count
+ */
+function isAddressLike(path: string): boolean {
+	const text = removeDrive(path.trim());
+	const colonIndex = text.indexOf(":");
+	return SCHEME_PATTERN.test(text) || (colonIndex >= 0 && text.includes("@", colonIndex));
 }
 
 /** Get the values of the options that are settings of a check or a mirror, by the setting's name. */

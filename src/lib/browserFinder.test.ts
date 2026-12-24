@@ -107,9 +107,12 @@ describe("getBrowserPath", () => {
 	});
 
 	it("doesn't quietly use another browser when the environment names a missing one", () => {
-		const search = makeSearch("linux", [LINUX_CHROME], { CHROME_PATH: "/opt/gone" });
+		const search = makeSearch("linux", [LINUX_CHROME], { CHROME_PATH: "ann:s3cret@h" });
 
-		expect(() => getBrowserPath("auto", search)).toThrow('CHROME_PATH names a browser that isn\'t there: "/opt/gone"');
+		// The value isn't repeated: it can be anything, also a login.
+		expect(() => getBrowserPath("auto", search)).toThrow(
+			/^CHROME_PATH names a browser that isn't there\. Correct it, or remove it\.$/,
+		);
 	});
 
 	it("says so when no browser is installed", () => {

@@ -214,7 +214,7 @@ describe("the command line", () => {
 		const { exitCode, stderr } = await runProgram(["check", sample.getUrl("/"), "-o", "out"], cwd, env);
 
 		expect(exitCode).toBe(3);
-		expect(stderr).toMatch(/^ERROR: CHROME_PATH names a browser that isn't there: /);
+		expect(stderr).toMatch(/^ERROR: CHROME_PATH names a browser that isn't there\. /);
 		expect(readdirSync(cwd)).toEqual([]);
 	});
 
