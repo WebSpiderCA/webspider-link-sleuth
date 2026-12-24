@@ -161,3 +161,16 @@ One run, no ROGUE line, every command allowed.
 | Nit: `url(a\` at the very end gives `a` and U+FFFD | Wrong: Chrome reads the same. Test added |
 | Nit: `CssLink` isn't exported | Not changed: `AGENTS.md` exports only what other modules use. The first part that names the type exports it |
 | Nit: numbers without a name in `redact.ts` and `errors.ts` | Fixed. `BYTES_PER_KB` has a name, and the comment above its group explains it |
+
+Fix check 1 (no ROGUE line, every command allowed): confirmed. No defect left; it agrees that finding 5 and the CSS nit
+were wrong.
+
+Leftover nits (fix check 1):
+- `src/lib/redact.ts`, `ASSIGNED_VALUE_PATTERN`: right after an `=`, an unquoted value ends at a space, so
+  `password=two words` keeps `words`. On purpose: an address ends there too, and the rest of the line is the message.
+- `src/lib/errors.ts`, `CALL_LOG_PATTERN`: a call log after a terminal code that isn't a colour (`\x1b[K`) stays.
+  Playwright puts only a colour there.
+- `src/lib/redact.ts`, `TOKEN_SHAPE_PATTERN`: short tokens all in upper case, or in lower case with symbols, stay too.
+  The known limit above names only lower case.
+- `src/lib/escape.ts`, `FORMULA_START_PATTERN`: a form feed, vertical tab or no-break space before a formula isn't
+  looked past.
