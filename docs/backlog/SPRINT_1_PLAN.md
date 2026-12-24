@@ -46,6 +46,7 @@ Sizes are estimates of added lines, tests included.
 | S1-12 | **App screens**, in the WebSpider brand | `gui/` (page, styles, script) | 3,500 |
 | S1-13 | **Desktop window**, with the new icon | `electron/` | 800 |
 | S1-14 | **Docs:** `docs/README.md`, `docs/DESIGN.md`, checked against what was built | `README.md`, `DESIGN.md` | 1,200 |
+| S1-15 | **Dashboard:** the app's screens in the look and layout of the prototype's, with S1-12's features | `gui/` (the look) | 3,000 |
 
 - `src/types/index.ts` isn't replaced whole: each part writes the types it uses. The checks in `test/run-tests.ts`
   are divided the same way, each rewritten with the feature it covers.
@@ -163,6 +164,7 @@ None of these holds up the sprint: the recommendation is used unless the owner s
 | 2026-12-23 | The owner: for this sprint, Claude may push `backlog-sprint-1` and merge parts into it without asking each time, once `omp` has confirmed them and their checks pass. `main` stays the owner's call. |
 | 2026-12-23 | The owner: run unattended. When in doubt, take the recommended option and record it in `SPRINT_1_DECISIONS.md` for review later. |
 | 2026-12-24 | The owner: when the sprint is finished, merge it into `main` as version 1.0.0, not 0.3.0. That holds once every part is merged and the final test gate passes. The `v1.0` tag and a public GitHub release follow the merge. First the owner reviews `SPRINT_1_DECISIONS.md`: no merge before that. |
+| 2026-12-24 | The owner: the prototype's dashboard looked better and more polished than S1-12's screens. S1-15 brings its look and layout back, always dark, with S1-12's features and the new logo, from a design that the owner approved. It is part of 1.0.0. This replaces the note that its purple and cyan aren't used. |
 
 ## Not in this sprint
 
