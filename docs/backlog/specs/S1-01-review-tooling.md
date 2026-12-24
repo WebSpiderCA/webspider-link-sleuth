@@ -134,3 +134,15 @@ Leftover nits (fix check 1):
   isn't reported as a failed start.
 - `tools/review_watch.psm1`, `Stop-Tree`: the process itself is stopped by id alone, a moment after it was checked.
 - `tools/omp_watch_test/run-test.ps1`, O3: starts its two reviews one after the other, not at the same moment.
+
+Fix check 2 (7 minutes, no ROGUE line, every command on the allowlist): confirmed, no defect left.
+
+Leftover nits (fix check 2):
+- `tools/omp_watch.ps1`, `Last-Stop`: reads only the newest session file at the top of the session folder. That is where
+  `omp` writes a run's one session; the other `.jsonl` file, in a subfolder, isn't a session.
+- `tools/review_watch.psm1`, `Escalate`: a failed run with a ROGUE line still gets its rerun. The agent stops the item on
+  that line, so the rerun's result isn't used; it costs one run, in its own worktree.
+- `tools/omp_watch.ps1`, `Finish-Run`: a cut-off run whose session file can't be read, and that last wrote before its
+  limit, still counts as done. The note about missing session records shows it.
+- `tools/omp_watch.ps1`, `Arg-Strings`: a quoted `grep` pattern after a long option (`--color=always`) is still taken for
+  a path.
