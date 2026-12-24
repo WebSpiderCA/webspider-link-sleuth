@@ -4,6 +4,7 @@ import type { Page } from "playwright-core";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { extractPage } from "../../src/lib/pageExtractor";
 import { loadPage } from "../../src/lib/pageLoader";
 import { PagePool } from "../../src/lib/pagePool";
 import { startFixtureSite } from "../fixtures/fixtureSite";
@@ -226,18 +227,18 @@ describe("PagePool in a browser", () => {
 		await expect.poll(() => session.context.pages().length).toBe(0);
 	});
 
-	it("gives a new page after one has crashed", async () => {
+	it("fails a task whose page has crashed, and gives the next one a new page", async () => {
 		const single = new PagePool(session.context, 1);
 		const crashing = single.run(async (page) => {
-			await page.goto(site.getUrl("/next.html"));
+			await loadPage(page, site.getUrl("/next.html"), { timeoutMs: TIMEOUT_MS });
 			const devTools = await session.context.newCDPSession(page);
 			// It never answers: the page is gone.
 			void devTools.send("Page.crash").catch(() => {});
-			await page.waitForEvent("crash");
-			await page.evaluate(() => 1);
+			// Linux can take long to say that a page has crashed. The time limit then ends the wait.
+			return extractPage(page, { timeoutMs: 3000 });
 		});
 
-		await expect(crashing).rejects.toThrow("crashed");
+		await expect(crashing).rejects.toThrow(/crashed|too busy/);
 		await expect(
 			single.run((page) => loadPage(page, site.getUrl("/next.html"), { timeoutMs: TIMEOUT_MS })),
 		).resolves.toMatchObject({ status: 200 });
