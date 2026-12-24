@@ -14,6 +14,7 @@ import type { SiteAnswer } from "./siteClient";
 import type { Page } from "playwright-core";
 
 import { AnchorChecker } from "./anchorChecker";
+import { judgeAnswer } from "./answerStatus";
 import { getAnswerResult, getRedirectResult, getRefusedResult, isHtmlAnswer, makeResult } from "./checkResults";
 import { CrawlPlan, isPageAnswer } from "./crawlPlan";
 import { getErrorMessage } from "./errors";
@@ -21,7 +22,6 @@ import { findCssFileLinks, findPageLinks } from "./foundLinks";
 import { LinkChecker } from "./linkChecker";
 import { LinkRecords } from "./linkRecords";
 import { readPage } from "./pageReading";
-import { parseHttpUrl } from "./url";
 import { WorkQueue } from "./workQueue";
 
 /** The `tag` of an address a script went to while its page was read. */
@@ -181,7 +181,7 @@ export class SiteChecker {
 		}
 		const isMoved = load.finalUrl !== entry.record.url;
 		const target = isMoved ? this.plan.addTarget(entry, load.finalUrl) : entry;
-		const visit = { target, reading: null, hasFragment: Boolean(parseHttpUrl(page.url())?.hash) };
+		const visit = { target, reading: null, hasFragment: page.url().includes("#") };
 		if (!target || !load.isHtml || !isHtmlAnswer({ ...load, error: null }) || !scope.isOwnUrl(finalUrl)) return visit;
 		if (isMoved) {
 			// The filters don't hold for a start address, so not for where it leads either.
@@ -253,8 +253,11 @@ export class SiteChecker {
 		// It was found as a page to open meanwhile, or another address led to it.
 		if (!isReadAgain && (entry.isPageQueued || entry.isSettled)) return;
 		entry.isCssRead ||= answer.content !== null;
-		this.addRedirect(entry, answer);
-		this.plan.settleAnswer(entry, answer, "request", refusal);
+		// One that is read again has its result, which may be Chrome's: only a failure is news.
+		if (!isReadAgain || judgeAnswer(answer).status !== "ok") {
+			this.addRedirect(entry, answer);
+			this.plan.settleAnswer(entry, answer, "request", refusal);
+		}
 		if (answer.content) this.plan.addLinks(findCssFileLinks(answer.content, answer.finalUrl), (record.depth ?? 0) + 1);
 	}
 

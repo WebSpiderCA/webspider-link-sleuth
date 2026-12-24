@@ -300,6 +300,16 @@ One run, no ROGUE line, every command allowed.
 | 8. Anchors of pages left out by `--max-urls` are kept | Fixed. No limit for the broken ones in the report: each is something to repair |
 | Nits: comments, an unused export, `!`, an empty error, the texts for "unchecked", the order of anchors, invalid addresses and schemes, the steps of endless redirects, the body of a redirect that can't be followed, one byte too many of a style sheet | Fixed |
 
+Fix check 1 (no ROGUE line, every command allowed): all fixed. Three defects, all fixed:
+- N1: a style sheet read again got a new result, so a page that Chrome couldn't open no longer counted as unread. It now
+  keeps its result, unless the second request fails.
+- A page within the depth that has answered was still broken when its `robots.txt` gave no answer.
+- A redirect in Chrome to `/page#`, the top of the page, was taken for one without a fragment: a false broken anchor.
+
+Leftover nits (fix check 1):
+- `src/lib/crawlPlan.ts`, `planCheck`: several links to one style sheet that must be read again each queue a check. Only
+  the first makes a request.
+
 ## Defects in the prototype
 
 **Run** = reproduced; **Read** = seen in the code. Each has a test, most of them in S1-07b.

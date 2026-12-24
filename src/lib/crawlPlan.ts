@@ -153,8 +153,7 @@ export class CrawlPlan {
 	 * @param entry The address
 	 * @param answer Its answer
 	 * @param method How it was asked for
-	 * @param refusal The result of a page that robots.txt doesn't let us open: used when it won't be opened anyway. Null
-	 * when it may be
+	 * @param refusal The result when it is a page that robots.txt doesn't let us open, or null
 	 */
 	public settleAnswer(entry: LinkEntry, answer: Answer, method: CheckMethod, refusal: CheckResult | null = null): void {
 		if (answer.finalUrl === entry.record.url) {
@@ -184,12 +183,12 @@ export class CrawlPlan {
 		const isOwn = this.tools.scope.isOwnUrl(new URL(entry.record.url));
 		// One that was opened and isn't read is a file to download, whatever its type says.
 		if (method === "request" && isOwn && entry.linkDepth !== null && isPageAnswer(entry, answer)) {
-			if (!entry.isPageQueued && this.isWithinDepth(entry)) {
-				this.queuePage(entry);
-				return;
-			}
 			if (refusal) {
 				this.settle(entry, refusal);
+				return;
+			}
+			if (!entry.isPageQueued && this.isWithinDepth(entry)) {
+				this.queuePage(entry);
 				return;
 			}
 			Object.assign(result, { kind: "page", crawl: "past-depth" });

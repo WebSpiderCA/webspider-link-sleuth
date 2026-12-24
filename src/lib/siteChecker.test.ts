@@ -98,7 +98,8 @@ function makeSession(): CrawlSession {
 			if (!isRunning) throw new Error("Target closed");
 			if (error) return { load: null, error, isLost: false, durationMs: 1 };
 			load.isHtml = load.contentType === "text/html";
-			const page = { url: () => load.finalUrl } as unknown as Page;
+			const { hasFragment } = load as unknown as { hasFragment: boolean };
+			const page = { url: () => load.finalUrl + (hasFragment ? "#" : "") } as unknown as Page;
 			return { load, durationMs: 1, content: await read(page, load) };
 		},
 	};
@@ -356,12 +357,14 @@ describe("SiteChecker", () => {
 
 	it("looks up a part of a page behind a redirect that was only asked for, unless the redirect names its own", async () => {
 		pages = {
-			"/": { links: ["/new", "/1", "/old.js#gone", "/old.js#part"] },
+			"/": { links: ["/new", "/1", "/old.js#gone", "/old.js#part", "/top#gone"] },
 			"/new": {},
 			"/1": { links: ["/past#gone", "/own#gone"] },
 			"/old.js": { to: "/new" },
 			"/past": { to: "/new" },
 			"/own": { to: "/new#part" },
+			// Opened in Chrome, and led to the top of the page.
+			"/top": { to: "/new#" },
 		};
 		const { findings } = await crawl({ depth: 1 });
 
@@ -417,6 +420,43 @@ describe("SiteChecker", () => {
 		const { get } = await crawl();
 
 		expect(["/now.png", "/theme.png", "/later.png"].map((path) => get(path)?.status)).toEqual(["ok", "ok", "ok"]);
+	});
+
+	it("keeps what Chrome found when it reads a style sheet again, unless that fails", async () => {
+		const css = "a { background: url(/a.png) }";
+		let count = 0;
+		pages = {
+			"/": { links: ["/odd", "/plain", "/flaky.css"], sheets: ["/odd", "/plain"] },
+			"/odd": { error: "Timeout", type: "", css },
+			"/plain": { type: "text/plain", css: css.replace("/a", "/b"), links: ["/1"] },
+			"/a.png": { type: "image/png" },
+			"/b.png": { type: "image/png" },
+			"/flaky.css": { type: "", ms: 0, onRequest: () => void (pages["/flaky.css"].status = count++ ? 500 : 200) },
+			"/2": { sheets: ["/flaky.css"] },
+		};
+		pages["/"].links?.push("/2");
+		const { get } = await crawl();
+
+		expect(get("/odd")).toMatchObject({ status: "ok", kind: "page", crawl: "failed", crawlError: "Timeout" });
+		expect(get("/plain")).toMatchObject({ status: "ok", kind: "asset", method: "browser", crawl: null });
+		expect(["/a.png", "/b.png"].map((path) => get(path)?.status)).toEqual(["ok", "ok"]);
+		expect(get("/flaky.css")).toMatchObject({ status: "broken", httpStatus: 500 });
+	});
+
+	it("doesn't call a page within the depth broken that has answered, when its robots.txt gives no answer", async () => {
+		const robots: RobotsDecision = { isAllowed: false, reason: "unreachable", status: null, error: "refused" };
+		pages = {
+			"/": { links: ["/old", "https://short.test/x"] },
+			"/old": { error: "Timeout", to: "/new" },
+			"/new": { robots },
+			"https://short.test/x": { to: "/new2" },
+			"/new2": { robots },
+		};
+		const { get } = await crawl();
+
+		for (const path of ["/new", "/new2"]) {
+			expect(get(path)).toMatchObject({ status: "skipped", reason: "robots-unreachable", error: "refused" });
+		}
 	});
 
 	it("says that a page is unread when Chrome can't open it, also without a type", async () => {
