@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { createLogger } from "./logger";
+import { createLogger, ignoreLostOutput } from "./logger";
 
 /** What was written, as "<console method> <text>". */
 let lines: string[] = [];
@@ -50,5 +50,25 @@ describe("createLogger", () => {
 		}
 		const cleaned = "a [ok] fake line https://<SECRET>@example.com/ cookie: <SECRET>";
 		expect(lines).toEqual(["log", "log", "warn", "error"].map((method) => `${method} ${cleaned}`));
+	});
+});
+
+describe("ignoreLostOutput", () => {
+	it("goes on when the program that read the output has ended", () => {
+		const streams = [process.stdout, process.stderr];
+		const before = streams.map((stream) => stream.listeners("error"));
+		ignoreLostOutput();
+		const added = streams.map((stream, index) =>
+			stream.listeners("error").filter((listener) => !before[index].includes(listener)),
+		);
+		try {
+			expect(added.map((listeners) => listeners.length)).toEqual([1, 1]);
+			// Without a listener, this throws.
+			for (const stream of streams) expect(stream.emit("error", new Error("EPIPE"))).toBe(true);
+		} finally {
+			streams.forEach((stream, index) => {
+				for (const listener of added[index]) stream.off("error", listener as () => void);
+			});
+		}
 	});
 });

@@ -34,6 +34,15 @@ export function createLogger({ verbose, quiet }: LoggerOptions): Logger {
 	};
 }
 
+/** Go on when nobody reads the program's output any more, as with "| head". What it does is still worth finishing. */
+export function ignoreLostOutput(): void {
+	for (const stream of [process.stdout, process.stderr]) {
+		stream.on("error", () => {
+			// There is nobody left to tell.
+		});
+	}
+}
+
 /** Make a message one line without secrets. */
 export function cleanLine(message: string): string {
 	return redactText(toSingleLine(message));

@@ -10,6 +10,7 @@
 		"url": "git+https://github.com/WebSpiderCA/webspider-link-sleuth.git"
 	},
 	"type": "module",
+	"main": "bin/desktop.js",
 	"bin": {
 		"webspider": "bin/webspider.js"
 	},
@@ -19,6 +20,7 @@
 	"scripts": {
 		"build": "tsx scripts/build.ts",
 		"dev": "npm run build --silent && node bin/webspider.js",
+		"gui": "npm run build --silent && node --import tsx scripts/gui.ts",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"lint": "eslint . --max-warnings 0",

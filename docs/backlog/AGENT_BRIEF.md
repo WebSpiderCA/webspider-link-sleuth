@@ -18,8 +18,7 @@ your stage's section; skip the others.
 
 - **Code** follows `AGENTS.md`. Edits are surgical: change the lines the part needs, never rewrite a whole file to
   change a part of it, never drop comments. No features, options or abstractions beyond the spec.
-- **Generated files** (`bin/`, `electron/main.mjs`, `electron/preload.cjs`) are built from the
-  TypeScript: never edit them by hand.
+- **Generated files** (`bin/`) are built from the TypeScript: never edit them by hand.
 - **Test gate:** `npm run format:check`, then `npm test`. Tests crawl only the local fixture site, never a real one.
 - **Staging:** only your own files, by path. Never commit `REVIEW_FINDINGS_*.md` or `.run/`. Commits you didn't make on
   your branch: don't push them, report them.
