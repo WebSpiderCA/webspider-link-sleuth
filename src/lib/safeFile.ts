@@ -117,7 +117,7 @@ function* collectText(pieces: Iterable<string>): Generator<string> {
  * @param path Its real name
  * @return A promise that resolves when it is renamed
  */
-async function replaceFile(tempPath: string, path: string): Promise<void> {
+export async function replaceFile(tempPath: string, path: string): Promise<void> {
 	for (const delayMs of RENAME_RETRY_DELAYS_MS) {
 		try {
 			return await rename(tempPath, path);
@@ -161,8 +161,17 @@ function getTempPath(path: string): string {
  * @return One sentence or two, for people to read
  */
 function describeFailure(path: string, err: unknown): string {
-	const hint = ERROR_HINTS[getErrorCode(err)];
+	const hint = getErrorHint(err);
 	return `Can't write '${path}': ${getErrorMessage(err)}.${hint ? ` ${hint}` : ""}`;
+}
+
+/**
+ * Say what to do about a file that can't be written, without naming it.
+ * @param err What went wrong
+ * @return A sentence, or "" when there is nothing to add to the error
+ */
+export function getErrorHint(err: unknown): string {
+	return ERROR_HINTS[getErrorCode(err)] ?? "";
 }
 
 /**
@@ -170,6 +179,6 @@ function describeFailure(path: string, err: unknown): string {
  * @param err Whatever was thrown
  * @return Such as "ENOENT", or "" when it has none
  */
-function getErrorCode(err: unknown): string {
+export function getErrorCode(err: unknown): string {
 	return isRecord(err) && typeof err.code === "string" ? err.code : "";
 }

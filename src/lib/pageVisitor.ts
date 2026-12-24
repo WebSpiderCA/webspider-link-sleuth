@@ -114,16 +114,26 @@ export class PageVisitor {
 	 * Open an address in a page of its own, and read it.
 	 * @param url The address
 	 * @param read Reads what the page shows, whatever it is. The page is closed after it
+	 * @param onOpen Gets each page before it opens anything, to listen to it. A second try has a page of its own
 	 * @return A promise that resolves to what `read` gave, or to why there was no page. It rejects when `read` does, when
 	 * the browser is gone, and with the signal's reason when the crawl is cancelled
 	 */
-	public async visit<T>(url: URL, read: (page: Page, load: PageLoad) => Promise<T>): Promise<PageVisit<T>> {
+	public async visit<T>(
+		url: URL,
+		read: (page: Page, load: PageLoad) => Promise<T>,
+		onOpen?: (page: Page) => void,
+	): Promise<PageVisit<T>> {
+		const runTry = (canRetry: boolean): Promise<PageVisit<T> | null> =>
+			this.tools.pool.run((page) => {
+				onOpen?.(page);
+				return this.tryVisit(page, url, read, canRetry);
+			});
 		try {
-			const visit = await this.tools.pool.run((page) => this.tryVisit(page, url, read, true));
+			const visit = await runTry(true);
 			if (visit) return visit;
 			await this.sleep(RETRY_WAIT_MS, this.options.signal);
 			// Never null: only the first try can ask for another one.
-			return (await this.tools.pool.run((page) => this.tryVisit(page, url, read, false)))!;
+			return (await runTry(false))!;
 		} catch (err) {
 			// The page may not even have opened. The caller asks next whether the browser is gone.
 			await this.waitIfClosing(err);

@@ -46,9 +46,10 @@ export type HttpAnswer = {
 	headers: Record<string, string>;
 	/**
 	 * Start reading the body. Without this call it isn't downloaded.
+	 * @param isRaw Whether to leave the body's compression as it is
 	 * @return The body with its compression undone. It fails when the connection breaks or nothing comes in time
 	 */
-	openBody: () => Readable;
+	openBody: (isRaw?: boolean) => Readable;
 };
 
 /** A time limit that ran out, with the code Node uses for one of its own. */
@@ -99,7 +100,7 @@ export class HttpClient {
 			return await read({
 				status: answer.statusCode ?? 0,
 				headers: getHeaders(answer),
-				openBody: () => openBody(answer, clientRequest, timeoutMs),
+				openBody: (isRaw = false) => openBody(answer, clientRequest, timeoutMs, isRaw),
 			});
 		} catch (err) {
 			signal?.throwIfAborted();
@@ -226,12 +227,15 @@ function getHeaders(message: IncomingMessage): Record<string, string> {
  * @param message The answer
  * @param request Its request
  * @param timeoutMs The longest wait for each next piece
- * @return The body with its compression undone
+ * @param isRaw Whether to leave its compression as it is
+ * @return The body, otherwise with its compression undone
  */
-function openBody(message: IncomingMessage, request: ClientRequest, timeoutMs: number): Readable {
+function openBody(message: IncomingMessage, request: ClientRequest, timeoutMs: number, isRaw: boolean): Readable {
 	request.setTimeout(timeoutMs, () => message.destroy(new HttpTimeoutError(getTimeoutText(timeoutMs))));
-	const decoder = findDecoder(message.headers["content-encoding"]);
+	const decoder = isRaw ? null : findDecoder(message.headers["content-encoding"]);
 	if (!decoder) return message;
+	// It can fail before anybody reads it, and an error nobody hears ends the program.
+	decoder.on("error", () => {});
 	return pipeline(message, decoder, () => {
 		/* The error reaches whoever reads the decoder. */
 	});
