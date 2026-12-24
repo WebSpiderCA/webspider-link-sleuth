@@ -229,8 +229,8 @@ picking a folder, and showing a job's folder.
 | `robots.txt` that the browser has to fetch uses a second set of tabs | With one set, a page could wait for a tab that it holds itself |
 | A mirror's files are named at the end | Only then is it known what was saved, so what a link can lead to |
 | A mirrored page is edited in place: its links, where its forms go, its character set, and what the next row names | Everything else stays as it was, mistakes in the HTML included. An HTML library would rewrite the page |
-| A mirrored page loses its Content-Security-Policy, and `integrity` and `crossorigin`, except on scripts and styles that stay online | With them, Chrome refuses files from disk |
-| Saved text that isn't plain ASCII starts with a byte order mark | A page or script without a label is then read in the right character set |
+| A mirrored page loses its Content-Security-Policy, and `integrity` and `crossorigin`, except on `<script>` and `<link>` tags whose file stays online | With them, Chrome refuses files from disk |
+| Saved text that isn't plain ASCII starts with a byte order mark, unless it is a file of more than 20 MB, which is saved as it was sent | A page or script without a label is then read in the right character set |
 | `keepNames` is off in esbuild, and `tsx` never runs the crawl | Both wrap functions in a helper that a web page doesn't have, and then no page can be read |
 | The app doesn't remember settings in the browser | Its port changes, and the next program on that port could read them |
 | The browser's sandbox is always on, and the tool fails without it | It opens pages that nobody has looked at |

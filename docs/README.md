@@ -85,7 +85,7 @@ Check done after 5.96s
 ```
 
 Open `report.html` in your browser. Each run gets a new folder in `webspider-out`, in the folder you are in. Its name
-has the site and the time, to the second.
+has the site and the time, so only two runs of one site that start in the same second share a folder.
 
 More examples:
 
@@ -288,7 +288,7 @@ path. Without them, it can be anywhere in the address. `re:` starts a regular ex
 
 | Option | What it does | Default | In the app |
 |---|---|---|---|
-| `--no-parent` | Only pages and linked files in the start address's folder, and below it. What a saved page shows is saved from anywhere | | Only this folder of the site |
+| `--no-parent` | Only pages, frames and linked files in the start address's folder, and below it. Pictures, styles and other files that a page uses are saved from anywhere | | Only this folder of the site |
 | `--span-hosts` | Follows links to other sites too. This can become very large | | Follow links to other websites |
 | `--accept <ext,ext>` | Only files with these extensions, and those without one | | Only these file types |
 | `--reject <ext,ext>` | No files with these extensions | | Leave out these file types |
@@ -404,7 +404,8 @@ Empty lines are skipped, and so are those that start with `#`. Delete the files 
 
 - **Headers** go with every request to the site you check: the start address's host, over `http` as well as `https`, and
   with `--same-domain` the hosts below it. When the start address leads to the same name with or without `www.`, that
-  host gets them too. Links to other sites, and pictures and scripts from there, are asked for without them.
+  host counts as your site too, from the second page on. Links to other sites, and pictures and scripts from there, are
+  asked for without them.
 - **One exception is a redirect to another site.** When the browser opens a page of your site, or loads a picture,
   script or other file from it, and is redirected to another site, that site gets the headers too, `Authorization`
   included. Files and links that are checked without the browser don't do this. So give a secret header only when you

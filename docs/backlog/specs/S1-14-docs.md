@@ -26,7 +26,7 @@ that keeps them true. GitHub shows `docs/README.md` as the project's front page,
 | The exit codes and their meaning, for the crawls and for the app | `exitCodes.ts` |
 | Node's versions | `engines` in `package.json` |
 | The limits of `--concurrency`, `--timeout` and `--max-urls` | `NUMBER_LIMITS` |
-| The messages quoted under "Troubleshooting" | The source |
+| The messages quoted under "Troubleshooting" | The source, and for a wrong `--timeout` what `getRunCfg` throws |
 | The app's names in "Sign in by hand, once" | `src/app/settingFields.ts` |
 | Every relative link and picture of both documents exists, and every `#heading` it names | The files |
 
@@ -82,4 +82,6 @@ The plan lists none. Found by comparing them with what is built now:
 | 11. Logins in mail links, "not checked" and partial reports, the jobs' process, two runs in one second, a 429 after three pauses, exit code 3 without a browser | Fixed |
 | Installing: `EACCES` from `npm link`, a download instead of Git, PowerShell without scripts | Fixed. The last two were tried |
 | Installing: `bin/webspider.js` may not be executable on Linux | Wrong: `npm link` makes it so. The mode that the reviewer saw is what Windows shows for every file |
+| Fix check 1: the test didn't look at the quoted message about `--timeout` | Fixed: it compares it with the one that is thrown |
+| Fix check 1: frames follow `--no-parent`; the first page after a `www.` redirect loads its files without the headers; two runs in one second still share a folder; files over 20 MB get no byte order mark; `<link>` tags for other things than styles | Fixed, as each made a statement wrong |
 | Beside them: `--depth 3` was called "the first three levels", but the start address is level 0 | Fixed |
