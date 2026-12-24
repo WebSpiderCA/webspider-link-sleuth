@@ -90,6 +90,14 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 79 | 2026-12-24 | S1-08 | Options that would do nothing are refused: `--max-size` for `check`, and headers that Chrome drops without a word, such as `Host` | Better than seeming to work | Easy | |
 | 80 | 2026-12-24 | S1-08 | `--fail-on-broken` also counts invalid addresses | They are broken links too | Easy | |
 | 81 | 2026-12-24 | S1-08 | The command line uses no colours | Works the same in every terminal and log | Easy | |
+| 82 | 2026-12-24 | S1-11 | The app server is split into two pull requests: the jobs first, then the servers with their security | Together they pass the 6,000-line limit | Nothing to undo | |
+| 83 | 2026-12-24 | S1-11 | Each report or mirrored site opens at an address of its own, a random name ending in `.localhost` | A mirrored site's scripts then can't reach the app, or the cookies of other sites on your computer | Moderate | |
+| 84 | 2026-12-24 | S1-11 | The app's page gets its key once, when the app opens it, and keeps it in that tab. The same address in a new tab isn't connected | Other websites and programs can't get hold of the key | Moderate | |
+| 85 | 2026-12-24 | S1-11 | When the app runs in a browser, jobs write only in a folder named `WebSpiderOut`, or in an earlier job's folder. Other folders need the desktop app's own folder picker | A web page must never name a place on your disk | Easy | |
+| 86 | 2026-12-24 | S1-11 | Jobs run inside the app's server, not as separate programs | Cancelling still writes the report. An unexpected mistake in the crawl code could end the app | Hard | |
+| 87 | 2026-12-24 | S1-11 | Two jobs run at once, 10 wait, and the last 100 stay in the list after a restart | Enough for normal use, and easy on the computer | Easy | |
+| 88 | 2026-12-24 | S1-11 | "Keep logins" uses a browser profile of the app's own. There is no button yet to clear it | Your normal browser profile is never touched | Easy | |
+| 89 | 2026-12-24 | S1-11 | The app has no "fail on broken links" setting | It only makes sense for scripts | Easy | |
 
 ## Planned, unless the owner objects first
 
