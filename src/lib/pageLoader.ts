@@ -10,6 +10,8 @@ import { getUrlKey, parseHttpUrl } from "./url";
 const NETWORK_IDLE_TIMEOUT_MS = 3000;
 /** Playwright waits without a limit when it gets 0. */
 const MIN_TIMEOUT_MS = 1;
+/** How much too early a timer can end: Node drops a wait's fraction, and its timers count in whole milliseconds. */
+const TIMER_ERROR_MS = 2;
 /** How long a page that was still loading when the time ran out gets to say what it shows. */
 const READ_TIMEOUT_MS = 5000;
 
@@ -81,7 +83,7 @@ export async function loadPage(page: Page, url: string, options: PageLoadOptions
 			waitUntilLoaded(page, deadline, signal),
 			answers.waitUntilCutOff().then(() => false),
 		]);
-		isTimeUp = performance.now() >= deadline;
+		isTimeUp = performance.now() >= deadline - TIMER_ERROR_MS;
 		if (!isTimeUp && answers.getLastShown() !== firstAnswer) continue;
 
 		if (waitMs > 0) await sleep(waitMs, signal);
