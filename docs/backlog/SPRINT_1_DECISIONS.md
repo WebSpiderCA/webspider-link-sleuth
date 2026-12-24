@@ -74,6 +74,8 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 63 | 2026-12-24 | S1-10 | A mirror stops at 5 GB unless `--max-total-size` says otherwise | It can't fill the disk by surprise | Easy | |
 | 64 | 2026-12-24 | S1-10 | Pages are saved as Chrome shows them, after their scripts have run | Many sites are empty without that. The scripts run again when the copy is opened, so now and then a part shows twice | Moderate | |
 | 65 | 2026-12-24 | S1-10 | `mirror.json` has new fields: no folder path, one entry for each file, and a code for why something wasn't saved | Easier for the app to read, and it gives away less about your computer | Moderate once S1-11 uses it | |
+| 66 | 2026-12-24 | S1-07 | When a site's security certificate is incomplete, its addresses are checked through Chrome for the rest of the crawl; expired, self-signed and wrong-name certificates still count as broken | Chrome repairs the first kind by itself, so those links work for visitors. The tests can't show Chrome's own repair, so try it once on a real site | Easy | |
+| 67 | 2026-12-24 | S1-07 | Those checks get their own set of browser pages, up to `--concurrency` more | With one shared set, the crawl could hang | Easy, but not advised | |
 
 ## Planned, unless the owner objects first
 
