@@ -145,7 +145,7 @@ export class PageVisitor {
 		read: (page: Page, load: PageLoad) => Promise<T>,
 		canRetry: boolean,
 	): Promise<PageVisit<T> | null> {
-		const { access, isBrowserRunning } = this.tools;
+		const { access, siteDelay, isBrowserRunning } = this.tools;
 		const { timeoutMs, waitMs, signal } = this.options;
 		let startedAt = performance.now();
 		const getDurationMs = (): number => Math.round(performance.now() - startedAt);
@@ -153,6 +153,8 @@ export class PageVisitor {
 		try {
 			load = await access.run(url, () => {
 				startedAt = performance.now();
+				// A busy computer's browser can take a tenth of a second to ask. The site counts from there.
+				page.once("request", () => siteDelay.noteStart(url));
 				return loadPage(page, url.href, { timeoutMs, waitMs, signal });
 			});
 		} catch (err) {

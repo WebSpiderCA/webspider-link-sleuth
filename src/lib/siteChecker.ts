@@ -200,11 +200,11 @@ export class SiteChecker {
 			const decision = await session.visitor.checkRobots(finalUrl, isStart);
 			// Looked at after the wait: it may have had its own turn meanwhile.
 			if (target.isClaimed) return visit;
+			target.isClaimed = true;
 			if (!decision.isAllowed) {
 				this.settleRefused(target, decision);
 				return visit;
 			}
-			target.isClaimed = true;
 			target.isPageQueued = true;
 		}
 		const isOwnUrl = (other: URL): boolean => scope.isOwnUrl(other);

@@ -72,6 +72,8 @@ longer ends the program; `safeFile.ts` exports `replaceFile`, `getErrorCode` and
 | Pictures (not SVG) and fonts that the page loaded | Chrome's copy, when it is surely whole: status 200, finished, a `Content-Length` of at most 5 MB, no `Content-Encoding`, and exactly that many bytes |
 | Everything else: scripts, styles, video, sound, documents, larger pictures | A request of our own, without `Range`, written to disk as it comes |
 
+- What a page uses and links to comes from Chrome. When Chrome couldn't read a page at all, that is missing from the copy,
+  and a warning says so (since the sprint's leftover nits sweep).
 - Chrome's copy saves the site a second request, and gets pictures that a site only gives to its own pages.
 - Not for text: Chrome gives scripts and styles decoded, not the bytes the site sent. Not for video: Chrome asks for it
   in pieces. That was the prototype's known defect: it saved the first piece as the whole video.

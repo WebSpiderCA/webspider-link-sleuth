@@ -1,5 +1,5 @@
 import type { BrowserCookie, BrowserLaunchOptions, BrowserSession } from "../types/browser";
-import type { Browser, BrowserContext, BrowserContextOptions, LaunchOptions } from "playwright-core";
+import type { Browser, BrowserContext, BrowserContextOptions, LaunchOptions, Page } from "playwright-core";
 
 import { chromium } from "playwright-core";
 
@@ -8,7 +8,7 @@ import { resolve } from "node:path";
 import { checkProfileDir } from "./browserProfile";
 import { waitWithTimeout } from "./cancel";
 import { getErrorMessage } from "./errors";
-import { applyRequestRules, parseOwnHeaders } from "./requestRules";
+import { addOwnHeaders, applyRequestRules, parseOwnHeaders } from "./requestRules";
 import { buildUserAgent } from "./userAgent";
 
 /** The window pages are shown in: a common laptop's. */
@@ -67,6 +67,7 @@ export class BrowserClient {
 		return {
 			context,
 			userAgent,
+			newPage: () => this.openPage(context, headers, options.isOwnUrl),
 			getOwnHeaders: (url) => (options.isOwnUrl(url) ? { ...headers } : {}),
 			isRunning: () => browser.isConnected(),
 			close: () => (closing ??= this.closeBrowser(browser)),
@@ -196,13 +197,36 @@ export class BrowserClient {
 	): Promise<void> {
 		context.setDefaultTimeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
 		await applyRequestRules(context, {
-			headers,
-			isOwnUrl: options.isOwnUrl,
+			hasHeaders: Object.keys(headers).length > 0,
 			blockMedia: options.blockMedia ?? false,
 		});
 		await this.addCookies(context, options.cookies ?? [], options.startUrls);
 		// Chrome ends with its last window. A profile already starts with a page.
 		if (options.hasWindow && context.pages().length === 0) await context.newPage();
+	}
+
+	/**
+	 * Open a page that sends the user's headers to their site.
+	 * @param context The browser's context
+	 * @param headers The user's headers
+	 * @param isOwnUrl Says which addresses get them
+	 * @return A promise that resolves to the page
+	 */
+	private async openPage(
+		context: BrowserContext,
+		headers: Readonly<Record<string, string>>,
+		isOwnUrl: (url: URL) => boolean,
+	): Promise<Page> {
+		const page = await context.newPage();
+		try {
+			await addOwnHeaders(page, headers, isOwnUrl);
+			return page;
+		} catch (err) {
+			await page.close().catch(() => {
+				/* The first error says more, and the page ends with the browser. */
+			});
+			throw err;
+		}
 	}
 
 	/**

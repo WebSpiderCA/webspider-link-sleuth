@@ -2,7 +2,7 @@ import type { BrowserSession } from "../../src/types/browser";
 import type { MirrorManifest } from "../../src/types/mirror";
 import type { CheckReport } from "../../src/types/report";
 import type { ProgramResult } from "../fixtures/commandLine";
-import type { FixtureSite } from "../fixtures/fixtureSite";
+import type { FixtureAnswer, FixtureSite } from "../fixtures/fixtureSite";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -95,6 +95,27 @@ describe("webspider check", () => {
 		expect((await run(makeRunFolder(), "check", site.getUrl("/"), "--fail-on-broken", "--no-anchors")).exitCode).toBe(
 			0,
 		);
+	});
+
+	it.each<[name: string, answer: FixtureAnswer, withFlag: number]>([
+		["blocks everything", { status: 403 }, 3],
+		["doesn't answer", { drop: "before" }, 1],
+		["answers with 500", { status: 500 }, 1],
+	])("ends with 3 when the site %s, so that no page could be read", async (_name, answer, withFlag) => {
+		const site = await startSite((added) => ["/", "/robots.txt"].forEach((path) => added.add(path, answer)));
+		const cwd = makeRunFolder();
+		const plain = await run(cwd, "check", site.getUrl("/"));
+
+		expect(plain.exitCode).toBe(3);
+		expect(plain.stdout).toContain("Pages:      0 read\n  Note:       No page could be read");
+		expect(plain.stdout).toContain("Report:     ");
+		expect((await run(makeRunFolder(), "check", site.getUrl("/"), "--fail-on-broken")).exitCode).toBe(withFlag);
+	});
+
+	it("ends with 0 for a start address that is a file", async () => {
+		const site = await startSite((added) => added.add("/a", { body: "%PDF-", type: "application/pdf" }));
+
+		expect((await run(makeRunFolder(), "check", site.getUrl("/a"), "--fail-on-broken")).exitCode).toBe(0);
 	});
 
 	it("doesn't count a blocked link as broken", async () => {

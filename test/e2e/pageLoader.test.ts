@@ -176,12 +176,13 @@ describe("loadPage", () => {
 		const fetching = "<script>fetch('/slow').then(() => { document.title = 'Ready'; })</script>";
 		site.add("/slow", { type: "text/plain", body: "", delayMs: 700 });
 		site.add("/slow.html", makePage("Not ready", fetching));
+		// The network is quiet after 500 ms, and the wait ends 1500 ms later: room on both sides on a busy computer.
 		site.add(
 			"/late.html",
-			makePage("Late", "<script>setTimeout(() => { location.href = '/slow.html'; }, 900)</script>"),
+			makePage("Late", "<script>setTimeout(() => { location.href = '/slow.html'; }, 1200)</script>"),
 		);
 
-		expect(await load("/late.html", TIMEOUT_MS, 700)).toMatchObject({
+		expect(await load("/late.html", TIMEOUT_MS, 1500)).toMatchObject({
 			finalUrl: site.getUrl("/slow.html"),
 			title: "Ready",
 			isComplete: true,

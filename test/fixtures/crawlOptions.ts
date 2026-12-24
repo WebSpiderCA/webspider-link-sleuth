@@ -14,7 +14,8 @@ export function makeCrawlOptions(startUrl: string, changes: Partial<CrawlOptions
 		depth: null,
 		concurrency: 4,
 		delayMs: 0,
-		timeoutMs: 20_000,
+		// The program's own: a busy computer once needed more than 20 seconds for its first page.
+		timeoutMs: 30_000,
 		waitMs: 0,
 		maxUrls: 5000,
 		include: [],

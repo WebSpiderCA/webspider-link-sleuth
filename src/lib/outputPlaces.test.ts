@@ -111,10 +111,13 @@ describe("OutputPlaces", () => {
 		"a\nb",
 		"a\u202eb",
 		"x".repeat(101),
-		// 300 bytes, which Linux refuses.
-		"\u6f22".repeat(100),
 	])("refuses the name %j", (name) => {
 		expect(() => choose({ place: "base", name })).toThrow("can't be a folder's name");
+	});
+
+	it("says that a name is too long when it has few letters but many bytes", () => {
+		// 300 bytes, which Linux refuses.
+		expect(() => choose({ place: "base", name: "\u6f22".repeat(100) })).toThrow("too long for a folder");
 	});
 
 	it("refuses a place it doesn't know, a path as one, and the app's own folder itself", () => {
@@ -161,11 +164,12 @@ describe("OutputPlaces", () => {
 		expect(() => choose({ place: "base", name: "earlier" })).toThrow("has other files in it");
 	});
 
-	it.skipIf(process.platform === "linux")("knows a mirror's list by another letter case", () => {
+	it("knows a mirror's list by another letter case", ({ skip }) => {
 		const folder = join(base, "earlier");
 		mkdirSync(folder);
 		writeFileSync(join(folder, "report.json"), REPORT);
 		writeFileSync(join(folder, "Mirror.json"), "{}");
+		skip(!existsSync(join(folder, "mirror.json")), "this disk tells letter case apart");
 		expect(() => choose({ place: "base", name: "earlier" })).toThrow("has other files in it");
 	});
 

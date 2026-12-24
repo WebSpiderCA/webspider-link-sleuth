@@ -28,7 +28,7 @@ beforeAll(async () => {
 		isOwnUrl: (url) => url.hostname === "127.0.0.1",
 		blockMedia: true,
 	});
-	client = new PageClient(new PagePool(browser.context, 4), { isBrowserRunning: browser.isRunning });
+	client = new PageClient(new PagePool(browser, 4), { isBrowserRunning: browser.isRunning });
 });
 
 beforeEach(() => site.clearRequests());

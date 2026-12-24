@@ -114,6 +114,19 @@ describe("PagePool", () => {
 		await expect(result).resolves.toBe("done");
 	});
 
+	it("does what comes before closing first, and closes the page also when that fails", async () => {
+		const context = new FakeContext();
+		const steps: string[] = [];
+		const pool = new PagePool(context, 1, undefined, async (page) => {
+			vi.mocked(page.close).mockImplementation(async () => void steps.push("close"));
+			steps.push("before");
+			throw new Error("the page crashed");
+		});
+
+		await expect(pool.run(async () => "done")).resolves.toBe("done");
+		expect(steps).toEqual(["before", "close"]);
+	});
+
 	it("ends every waiting task when the crawl is cancelled", async () => {
 		const context = new FakeContext();
 		const controller = new AbortController();

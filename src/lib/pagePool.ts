@@ -6,6 +6,8 @@ import { PlaceLimit } from "./placeLimit";
 /** Opening and closing a page take well under a second, unless the browser hangs. */
 const OPEN_TIMEOUT_MS = 30_000;
 const CLOSE_TIMEOUT_MS = 10_000;
+/** The wait for what is done before a page closes. It takes milliseconds, unless a script keeps the page busy. */
+const BEFORE_CLOSE_TIMEOUT_MS = 1000;
 
 /**
  * PagePool gives each task a new page in the browser, and limits how many are open at once.
@@ -14,18 +16,26 @@ export class PagePool {
 	private context: Pick<BrowserContext, "newPage">;
 	private places: PlaceLimit;
 	private signal: AbortSignal | undefined;
+	private beforeClose: ((page: Page) => Promise<void>) | undefined;
 
 	/**
 	 * Create the pool for one crawl. It opens no page yet.
 	 * @param context The browser's context
 	 * @param maxPages Most pages to have open at once. Rounded down; anything below 1 counts as 1
 	 * @param signal Cancels the crawl: tasks still waiting for a page then fail with its reason
+	 * @param beforeClose What to do with each page before it is closed. The page is closed also when this fails
 	 */
-	public constructor(context: Pick<BrowserContext, "newPage">, maxPages: number, signal?: AbortSignal) {
+	public constructor(
+		context: Pick<BrowserContext, "newPage">,
+		maxPages: number,
+		signal?: AbortSignal,
+		beforeClose?: (page: Page) => Promise<void>,
+	) {
 		this.context = context;
 		// A task has its place before its page is there, so that no other task takes the same place meanwhile.
 		this.places = new PlaceLimit(maxPages, signal);
 		this.signal = signal;
+		this.beforeClose = beforeClose;
 	}
 
 	/**
@@ -51,7 +61,7 @@ export class PagePool {
 		} catch (err) {
 			// It may still open: close it then.
 			void opening
-				.then((latePage) => closePage(latePage))
+				.then((latePage) => this.closePage(latePage))
 				.catch(() => {
 					/* It never opened. The caller gets the error. */
 				});
@@ -59,43 +69,50 @@ export class PagePool {
 		}
 
 		const popups: Page[] = [];
-		answerPage(page, popups);
+		this.answerPage(page, popups);
 		try {
 			return await task(page);
 		} finally {
-			await Promise.all([page, ...popups].map((openPage) => closePage(openPage)));
+			await Promise.all([page, ...popups].map((openPage) => this.closePage(openPage)));
 		}
 	}
-}
 
-/**
- * Answer what a page asks of a person, so that it never waits for one.
- * @param page The page
- * @param popups Gets the windows the page opens. They are closed at once
- */
-function answerPage(page: Page, popups: Page[]): void {
-	page.on("dialog", (dialog) => {
-		// "Leave this page?" must get a yes, or the page would stay.
-		const answer = dialog.type() === "beforeunload" ? dialog.accept() : dialog.dismiss();
-		answer.catch(() => {
-			/* It closed with its page. */
+	/**
+	 * Answer what a page asks of a person, so that it never waits for one.
+	 * @param page The page
+	 * @param popups Gets the windows the page opens. They are closed at once
+	 */
+	private answerPage(page: Page, popups: Page[]): void {
+		page.on("dialog", (dialog) => {
+			// "Leave this page?" must get a yes, or the page would stay.
+			const answer = dialog.type() === "beforeunload" ? dialog.accept() : dialog.dismiss();
+			answer.catch(() => {
+				/* It closed with its page. */
+			});
 		});
-	});
-	page.on("popup", (popup) => {
-		popups.push(popup);
-		void closePage(popup);
-	});
-}
+		page.on("popup", (popup) => {
+			popups.push(popup);
+			void this.closePage(popup);
+		});
+	}
 
-/**
- * Close a page, busy or crashed ones too.
- * @param page The page
- * @return A promise that resolves when it is closed, or when that takes too long. It never rejects
- */
-async function closePage(page: Page): Promise<void> {
-	try {
-		await waitWithTimeout(page.close(), CLOSE_TIMEOUT_MS, "The page didn't close.");
-	} catch {
-		// The browser is gone, or closes the page when it ends. What the task found still counts.
+	/**
+	 * Close a page, busy or crashed ones too.
+	 * @param page The page
+	 * @return A promise that resolves when it is closed, or when that takes too long. It never rejects
+	 */
+	private async closePage(page: Page): Promise<void> {
+		try {
+			if (this.beforeClose) {
+				await waitWithTimeout(this.beforeClose(page), BEFORE_CLOSE_TIMEOUT_MS, "The page is too busy.");
+			}
+		} catch {
+			// Closing it is what matters.
+		}
+		try {
+			await waitWithTimeout(page.close(), CLOSE_TIMEOUT_MS, "The page didn't close.");
+		} catch {
+			// The browser is gone, or closes the page when it ends. What the task found still counts.
+		}
 	}
 }

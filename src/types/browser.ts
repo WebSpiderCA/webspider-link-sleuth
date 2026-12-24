@@ -1,4 +1,4 @@
-import type { BrowserContext, Response } from "playwright-core";
+import type { BrowserContext, Page, Response } from "playwright-core";
 
 export type BrowserKind = "chrome" | "edge" | "chromium";
 
@@ -47,6 +47,11 @@ export type BrowserLaunchOptions = {
 /** A running browser. */
 export type BrowserSession = {
 	context: BrowserContext;
+	/**
+	 * Open a page that sends the user's `--header` values. One from `context.newPage` doesn't.
+	 * @return A promise that resolves to the page
+	 */
+	newPage: () => Promise<Page>;
 	/** What the browser, and requests made with `context.request`, call themselves. */
 	userAgent: string;
 	/**

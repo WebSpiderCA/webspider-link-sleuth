@@ -103,6 +103,20 @@ describe("the app's form", () => {
 		expect(await other.isChecked()).toBe(true);
 	});
 
+	it("puts a new report in place of the earlier one when that is chosen", async () => {
+		const page = await screen.open();
+		await startFromForm(page, "site.test");
+		const { plan, end } = screen.getJobs().getRuns()[0];
+		end({ result: makeCheckResult() });
+		await page.getByRole("button", { name: "Change settings" }).click();
+		await page.getByText("More settings").click();
+		expect(await page.getByLabel("A new folder").isChecked()).toBe(true);
+		await page.getByLabel("In place of the earlier report").check();
+		await page.getByRole("button", { name: "Check the links", exact: true }).click();
+		await vi.waitFor(() => expect(screen.getJobs().getRuns()).toHaveLength(2));
+		expect(screen.getJobs().getRuns()[1].plan.options.outputDir).toBe(plan.options.outputDir);
+	});
+
 	it("can't send again while the app doesn't answer", async () => {
 		const page = await screen.open();
 		await page.route("**/api/jobs", async (route) => {

@@ -274,8 +274,11 @@ export class StartView {
 			this.output.setProblem(message);
 			return this.output.getControl();
 		}
-		const addressRows: Record<string, FieldRow> = { startUrls: this.addressRow, moreStartUrls: this.moreAddressesRow };
-		const row = addressRows[field] ?? this.inputs?.findRow(field);
+		const addressRows = new Map([
+			["startUrls", this.addressRow],
+			["moreStartUrls", this.moreAddressesRow],
+		]);
+		const row = addressRows.get(field) ?? this.inputs?.findRow(field);
 		if (!row) {
 			this.showProblem(message);
 			return null;

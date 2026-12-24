@@ -134,7 +134,8 @@ describe("the HTML report in Chrome", () => {
 	});
 
 	it("opens a page as deep as an address in the sitemap can be", async () => {
-		const page = await openReport(makeFindings({ urls: [makeUrl(`${SITE}/${"x/".repeat(1000)}`)] }));
+		// The most folders with names that fit in a sitemap's 2,047 characters.
+		const page = await openReport(makeFindings({ urls: [makeUrl(`${SITE}/${"x/".repeat(1014)}`)] }));
 		const folders = page.locator("#list-pages .tree summary");
 		// A folder is filled just after it opens.
 		await expect.poll(() => folders.allTextContents()).toEqual([`${SITE}/ 1`, "x/ 1"]);

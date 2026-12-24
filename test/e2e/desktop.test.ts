@@ -32,7 +32,7 @@ import {
 	WAIT,
 } from "../fixtures/desktopApp";
 import { startFixtureSite } from "../fixtures/fixtureSite";
-import { waitForNoProcesses } from "../fixtures/processes";
+import { PROGRAM_TEST_MS, waitForNoProcesses } from "../fixtures/processes";
 import { makePage } from "../fixtures/sampleSite";
 
 /** Longer than any test: the page never answers. */
@@ -40,8 +40,6 @@ const NEVER_MS = 600_000;
 const OUTPUT_NAME = "WebSpiderOut";
 /** How long a program in a terminal may take to begin. */
 const TERMINAL_MS = 90_000;
-/** For a test that also waits for every program to end. */
-const LONG_TEST_MS = 150_000;
 /** What `getSeen` has for closing the app while one job runs. */
 const END_QUESTION = { message: "A check or copy is still running.", buttons: ["Quit", "Keep running"] };
 
@@ -347,7 +345,7 @@ describe.skipIf(skipReason !== null)(
 			expect(y).toBeGreaterThanOrEqual(area.y);
 		});
 
-		it("asks before it closes while a job runs, then ends the job properly", { timeout: LONG_TEST_MS }, async () => {
+		it("asks before it closes while a job runs, then ends the job properly", { timeout: PROGRAM_TEST_MS }, async () => {
 			const app = await start();
 			await startLongCheck();
 			await app.closeWindow();
@@ -384,7 +382,7 @@ describe.skipIf(skipReason !== null)(
 
 		it(
 			"says why its page can't be shown, without the start code, and ends with 3",
-			{ timeout: LONG_TEST_MS },
+			{ timeout: PROGRAM_TEST_MS },
 			async () => {
 				// Nothing listens there. Electron's error has the address that couldn't be loaded.
 				const stub = writeStub(`
@@ -424,7 +422,7 @@ describe.skipIf(skipReason !== null)(
 				expect(exitCode).toBe(0);
 				await waitForNoProcesses(home);
 			},
-			LONG_TEST_MS,
+			PROGRAM_TEST_MS,
 		);
 	},
 );

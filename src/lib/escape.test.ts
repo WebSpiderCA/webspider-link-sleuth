@@ -109,7 +109,22 @@ describe("escapeCsvField", () => {
 	});
 
 	it("never gives a cell that starts a formula, whatever the spreadsheet splits at", () => {
-		const texts = ["=1", "\t=1", "\r=1", "\n =1", "a;=1;", "a;  =1", 'a";=1', "a\t@b", "\r\n-1", ";;+1", '"=1'];
+		const texts = [
+			"=1",
+			"\t=1",
+			"\r=1",
+			"\n =1",
+			"a;=1;",
+			"a;  =1",
+			'a";=1',
+			"a\t@b",
+			"\r\n-1",
+			";;+1",
+			'"=1',
+			"\f=1",
+			"\v+1",
+			"\u00a0@b",
+		];
 		const quotedTexts = [';"=1+1', 'a;" =1', 'a; "=1', 'a;"" "=1', '\t"@b', '\n"-1', '";"=1', '";=1"'];
 		for (const text of [...texts, ...quotedTexts]) {
 			for (const fields of [["x", text, "y"], [text, "y"], [text, text], [text]]) {

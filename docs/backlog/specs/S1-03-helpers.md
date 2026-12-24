@@ -102,8 +102,8 @@ everything outside a replaced link is copied as it is.
   whatever the header's name; `Bearer` and `Basic` tokens.
 - **Text errs towards hiding too much.** After `cookie:`, `x-api-key:` or `password = ` (with a space) the rest of the
   line goes. Write `url=…`, not `key=…`, in log lines.
-- **Known limit:** a `Bearer` or `Basic` token on its own, under 16 characters and all in lower case, looks like a word
-  and stays: `basic authentication` must too.
+- **Known limit:** a `Bearer` or `Basic` token on its own, under 16 characters, without a digit and all in one case,
+  looks like a word and stays: `basic authentication` must too.
 - **Reports keep query strings,** tokens included: the address is what the report is about. Only logs and error text
   hide them.
 - **An error message** loses Playwright's call log (which lists request headers) and its `page.goto:` start.

@@ -1,5 +1,5 @@
 import type { MirrorOutcome } from "../types/mirror";
-import type { CheckFindings } from "../types/report";
+import type { CheckedUrl, CheckFindings } from "../types/report";
 
 import { describe, expect, it } from "vitest";
 
@@ -79,10 +79,10 @@ describe("getCheckSummary", () => {
 	it("counts everything there is to repair as broken, and pages that couldn't be read", () => {
 		const link = { from: "https://example.com/", text: "" };
 		const broken: Partial<CheckFindings>[] = [
-			{ urls: [makeUrl("/a", { status: "broken" })] },
+			{ urls: [makeUrl("/"), makeUrl("/a", { status: "broken" })] },
 			{ brokenAnchors: [{ ...link, to: "https://example.com/a", fragment: "x" }] },
 			{ invalidLinks: [{ ...link, raw: "http://[" }], invalidLinkCount: 1 },
-			{ urls: [makeUrl("/a", { crawl: "failed", crawlError: "It crashed" })] },
+			{ urls: [makeUrl("/"), makeUrl("/a", { crawl: "failed", crawlError: "It crashed" })] },
 		];
 		for (const findings of broken) {
 			expect(summarizeCheck(findings).exitCode, JSON.stringify(findings)).toBe(1);
@@ -92,8 +92,39 @@ describe("getCheckSummary", () => {
 
 	it("doesn't count blocked, skipped or unchecked addresses", () => {
 		for (const status of ["blocked", "skipped", "unchecked", "redirect", "ok"] as const) {
-			expect(summarizeCheck({ urls: [makeUrl("/a", { status })] }).exitCode, status).toBe(0);
+			expect(summarizeCheck({ urls: [makeUrl("/"), makeUrl("/a", { status })] }).exitCode, status).toBe(0);
 		}
+	});
+
+	it("is a failure when no page could be read, whatever the reason, and says so", () => {
+		const note = "  Note:       No page could be read, so the site's links weren't checked.";
+		const unread = { crawl: null } as const;
+		const cases: Array<[status: CheckedUrl["status"], changes: Partial<CheckedUrl>, withFlag: number]> = [
+			["blocked", unread, 3],
+			["skipped", unread, 3],
+			["redirect", unread, 3],
+			["broken", unread, 1],
+			["broken", { ...unread, kind: "asset" }, 1],
+			["ok", { crawl: "failed" }, 1],
+		];
+		for (const [status, changes, withFlag] of cases) {
+			const findings = {
+				urls: [makeUrl("/", { status, ...changes }), makeUrl("/b", { status: "blocked", crawl: null })],
+			};
+			expect(summarizeCheck(findings, false), status).toMatchObject({ exitCode: 3 });
+			expect(summarizeCheck(findings), status).toMatchObject({ exitCode: withFlag });
+			expect(summarizeCheck(findings).lines).toContain(note);
+		}
+		expect(summarizeCheck({ urls: [], stopReason: "cancelled" }).exitCode).toBe(130);
+		const one = summarizeCheck({ urls: [makeUrl("/", { status: "blocked", crawl: null }), makeUrl("/b")] });
+		expect([one.exitCode, one.lines.includes(note)]).toEqual([0, false]);
+	});
+
+	it("is no failure when a start address is a file that works", () => {
+		const { exitCode, lines } = summarizeCheck({ urls: [makeUrl("/a.pdf", { kind: "asset", crawl: null })] });
+
+		expect(exitCode).toBe(0);
+		expect(lines.join("\n")).not.toContain("Note:");
 	});
 
 	it("tells an early end from broken links, and says why", () => {

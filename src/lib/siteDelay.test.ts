@@ -118,6 +118,18 @@ describe("SiteDelay", () => {
 		expect(time.getNow()).toBe(8000);
 	});
 
+	it("counts from when the browser sent a request, also for one that waits already", async () => {
+		const time = new FakeTime();
+		const siteDelay = new SiteDelay(700, time);
+		await siteDelay.wait(PAGE);
+		const waiting = siteDelay.wait(PAGE);
+		time.pass(125);
+		siteDelay.noteStart(PAGE);
+		await waiting;
+
+		expect(time.getNow()).toBe(5000 + 125 + 700);
+	});
+
 	it("rejects everyone waiting when the crawl is cancelled", async () => {
 		const controller = new AbortController();
 		const siteDelay = new SiteDelay(3_600_000, { signal: controller.signal });

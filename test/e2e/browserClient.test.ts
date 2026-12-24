@@ -11,6 +11,8 @@ import { join } from "node:path";
 
 import { VERSION } from "../../src/lib/appInfo";
 import { findBrowsers } from "../../src/lib/browserFinder";
+import { sleep } from "../../src/lib/cancel";
+import { stopRequests } from "../../src/lib/requestRules";
 import { startFixtureSite } from "../fixtures/fixtureSite";
 import { makePage } from "../fixtures/sampleSite";
 import { startTestBrowser } from "../fixtures/testBrowser";
@@ -56,7 +58,7 @@ function watchBrowsers(): Browser[] {
 
 /** Open an address in a new page. */
 async function open(session: BrowserSession, url: string): Promise<void> {
-	const page = await session.context.newPage();
+	const page = await session.newPage();
 	await page.goto(url);
 	await page.close();
 }
@@ -110,6 +112,48 @@ describe("BrowserClient", () => {
 		expect(site.getRequests("/theirs.png")[0].headers["x-pass"]).toBeUndefined();
 		expect(session.getOwnHeaders(new URL(site.getUrl("/a")))).toEqual({ "x-pass": "open" });
 		expect(session.getOwnHeaders(new URL(site.getOtherSiteUrl("/a")))).toEqual({});
+	});
+
+	it("looks at each step of a redirect: headers go to the user's site only, wherever it comes from", async () => {
+		const kinds = ["page", "style", "image", "script"];
+		for (const kind of kinds) site.add(`/away-${kind}`, { redirectTo: site.getOtherSiteUrl(`/theirs-${kind}`) });
+		site.add("/theirs-page", makePage("Theirs", ""));
+		site.add("/back", { redirectTo: site.getUrl("/own-by-theirs") });
+		site.add("/on", { redirectTo: "/own-by-own" });
+		const head = `<link rel="stylesheet" href="/away-style"><script src="/away-script"></script>`;
+		const images = ["/away-image", site.getOtherSiteUrl("/back"), "/on"].map((src) => `<img src="${src}">`).join("");
+		site.add("/", makePage("Home", images, head));
+		const session = await start({ headers: { "X-Pass": "open" }, isOwnUrl: (url) => url.hostname === "127.0.0.1" });
+		await open(session, site.getUrl("/"));
+		await open(session, site.getUrl("/away-page"));
+
+		const passes = new Map(site.getRequests().map(({ path, headers }) => [path, headers["x-pass"]]));
+		for (const kind of kinds) {
+			expect(passes.get(`/away-${kind}`)).toBe("open");
+			expect(passes.has(`/theirs-${kind}`)).toBe(true);
+			expect(passes.get(`/theirs-${kind}`)).toBeUndefined();
+		}
+		expect([passes.get("/own-by-theirs"), passes.get("/own-by-own")]).toEqual(["open", "open"]);
+	});
+
+	it("stops a page that keeps asking, before it is closed", async () => {
+		const script = `let count = 0; setInterval(() => { fetch("/news?" + count++); new Image().src = "/own.png?" + count; }, 5);`;
+		site.add("/", makePage("Home", `<script>${script}</script>`));
+		const session = await start({ headers: { "X-Pass": "open" } });
+		const page = await session.newPage();
+		await page.goto(site.getUrl("/"));
+		await vi.waitFor(() => expect(site.getRequests("/news?5")).toHaveLength(1));
+		await stopRequests(page);
+		// Those that were on their way.
+		await sleep(300);
+		const count = site.getRequests().length;
+		await sleep(300);
+
+		expect(site.getRequests()).toHaveLength(count);
+		await page.close();
+		await sleep(300);
+		expect(site.getRequests()).toHaveLength(count);
+		expect(site.getRequests().filter(({ headers }) => headers["x-pass"] !== "open")).toEqual([]);
 	});
 
 	it("sends the cookies to the start addresses only", async () => {

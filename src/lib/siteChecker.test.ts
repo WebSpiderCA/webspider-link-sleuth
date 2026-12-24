@@ -495,6 +495,15 @@ describe("SiteChecker", () => {
 		}
 	});
 
+	it("tells once that a page may not be opened, also when a redirect leads to it first", async () => {
+		const robots: RobotsDecision = { isAllowed: false, reason: "unreachable", status: null, error: "refused" };
+		pages = { "/": { links: ["/old", "/new"] }, "/old": { to: "/new" }, "/new": { robots } };
+		const { get, results } = await crawl({ concurrency: 1 });
+
+		expect(get("/new")).toMatchObject({ status: "skipped", reason: "robots-unreachable" });
+		expect(results.filter((url) => url === toUrl("/new"))).toHaveLength(1);
+	});
+
 	it("records where a style sheet leads when only the second request is redirected", async () => {
 		let count = 0;
 		pages = {

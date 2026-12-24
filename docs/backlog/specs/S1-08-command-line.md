@@ -100,11 +100,14 @@ Kept from the prototype with their meaning and defaults, unless the last column 
 | 0 | Done, whatever was found | 0 |
 | 1 | Done, and `--fail-on-broken` found something | 1 |
 | 2 | The command line is wrong. Nothing was started | 2 |
-| 3 | It failed: there is no browser, it didn't start or stopped halfway, a file couldn't be written, a mirror saved nothing at all, or an error nobody expected | 2, or 0 for the mirror |
+| 3 | It failed: there is no browser, it didn't start or stopped halfway, a file couldn't be written, a mirror saved nothing at all, a check could read no page, or an error nobody expected | 2, or 0 for the mirror |
 | 130 | Cancelled, also when something broken was found by then | 130, without a result |
 
 A browser that is missing is wrong usage (2) only when `--browser` names it. With none installed, or a wrong
 `CHROME_PATH`, the computer is the problem, so that is 3.
+
+A check that could read no page gives 3 since the sprint's leftover nits sweep. With `--fail-on-broken`, something broken
+still gives 1. A start address that is a file, such as a PDF, isn't a failure.
 
 Failure gets its own code so that a build server can tell a mistyped option from a site that couldn't be checked. S1-06
 suggested 1 for a report file that can't be written; that would look like broken links.

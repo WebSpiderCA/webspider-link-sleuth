@@ -11,7 +11,7 @@ import { join } from "node:path";
 
 import { startInTerminal } from "../fixtures/commandLine";
 import { startFixtureSite } from "../fixtures/fixtureSite";
-import { findProcesses } from "../fixtures/processes";
+import { findProcesses, PROGRAM_TEST_MS, waitForNoProcesses } from "../fixtures/processes";
 import { makePage } from "../fixtures/sampleSite";
 
 /** Longer than any test: the page never answers. */
@@ -57,19 +57,14 @@ function readResult<T>(name: string): T {
 	return JSON.parse(readFileSync(join(folder, "out", name), "utf8")) as T;
 }
 
-/** Check that no browser of the program still runs. */
-async function expectNoBrowser(): Promise<void> {
-	await vi.waitFor(async () => expect(await findProcesses(folder)).toEqual([]), WAIT);
-}
-
 /** Check that the program said it was cancelled, and that no browser of it still runs. */
 async function expectCancelled({ exitCode, stderr }: ProgramResult): Promise<void> {
 	expect(exitCode).toBe(130);
 	expect(stderr).toContain("Stopping. Anything found so far will be written.");
-	await expectNoBrowser();
+	await waitForNoProcesses(folder);
 }
 
-describe("Ctrl+C", () => {
+describe("Ctrl+C", { timeout: PROGRAM_TEST_MS }, () => {
 	it("ends a check, closes its browser and still writes the report", async () => {
 		const program = await startRun("check");
 		// Otherwise finding none at the end proves nothing.
@@ -123,7 +118,7 @@ describe("Ctrl+C", () => {
 	});
 });
 
-describe("an error that nothing handles", () => {
+describe("an error that nothing handles", { timeout: PROGRAM_TEST_MS }, () => {
 	it("ends the program with 3, which isn't the code for broken links, and its browser too", async () => {
 		const program = await startRun("check", LATE_ERROR);
 		writeFileSync(join(folder, LATE_ERROR_FILE), "");
@@ -132,6 +127,6 @@ describe("an error that nothing handles", () => {
 		expect(exitCode).toBe(3);
 		expect(stderr).toContain("ERROR: Something went wrong that shouldn't.");
 		expect(stderr).toMatch(/^Error: Late$/m);
-		await expectNoBrowser();
+		await waitForNoProcesses(folder);
 	});
 });

@@ -72,11 +72,32 @@ describe("the app's page", () => {
 		const result = makeMirrorResult({ isOldCopyKept: true, stopReason: "failed", stopError: "Disk full." });
 		const error = { url: "https://site.test/x", result: "blocked" as const, status: 403, error: "HTTP 403" };
 		result.errors = makeList([error], 101);
+		result.summary.blocked = 101;
 		getRun().end({ result, stopReason: "failed", stopError: "Disk full." });
 		expect(await getVerdict(page)).toContain("Your earlier copy is still there, unchanged.");
 		await page.getByText("Something went wrong: Disk full.").waitFor();
 		await page.getByText("The whole lists are in the file mirror.json").waitFor();
 		expect(await getStatus(page).textContent()).toBe("Failed");
+	});
+
+	it("lists what a copy doesn't have: files that failed, and what was left out, by reason", async () => {
+		const page = await screen.open();
+		await page.getByLabel("Save a copy").check();
+		await startFromForm(page, "site.test", "Save a copy");
+		const failed = { url: "https://site.test/gone.css", result: "failed" as const, status: 404, error: "HTTP 404" };
+		const skipped = Array.from({ length: 7 }, (_item, i) => ({
+			url: `https://site.test/${i}`,
+			reason: "robots.txt" as const,
+		}));
+		const lists = { errors: makeList([failed]), skipped: makeList(skipped) };
+		getRun().end({ result: makeMirrorResult(lists, { errors: 1, skipped: 7 }) });
+
+		const failedSection = page.locator("section, details").filter({ hasText: "The site didn't give these." });
+		await failedSection.getByRole("link", { name: "gone.css" }).waitFor();
+		const skippedSection = page.locator("details").filter({ hasText: "kept these out of the copy." });
+		await skippedSection.locator("summary").click();
+		await skippedSection.getByText("and 2 more addresses").waitFor();
+		expect(await skippedSection.getByRole("link").count()).toBe(5);
 	});
 
 	it("shows hostile text as text, and makes no link of an address that isn't safe", async () => {

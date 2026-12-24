@@ -42,7 +42,9 @@ S1-10. Also the local fixture site every end-to-end test uses.
   it opens a window. The files beside `chrome.exe` don't tell either: a waiting update puts a second version there.
 - **Chrome's sandbox stays on.** Playwright turns it off unless told otherwise.
 - **`--header` values go only to the site being checked:** the caller says which addresses those are (`isOwnUrl`).
-  Known limit: when a page of the site redirects elsewhere, Playwright repeats them to that address too.
+  Pages from `session.newPage()` send them, and each step of a redirect is looked at by itself. Known limit: frames of
+  other sites ask the user's site without them. (Changed by the sprint's leftover nits sweep. Before it, a redirect
+  took them along to other sites.)
 - **`--cookie` values** are set for each start address's origin. One the browser refuses is an error.
 - **Service workers are blocked:** one could answer for the site from its cache and hide a broken page. A profile's
   existing ones still run.
@@ -194,7 +196,7 @@ await session.close(); // In a finally.
 | One image that never arrives makes the page count as broken | Run | |
 | Pages used again keep running the last page's scripts, and a crashed page is used again | Read | |
 | Tasks waiting for a page wait for ever when the pool closes | Read | |
-| `--header` values, such as a password, go to every site a page uses or links to | Run | Except after a redirect: the known limit above |
+| `--header` values, such as a password, go to every site a page uses or links to | Run | |
 | The browser runs without its sandbox | Read | |
 | A refused cookie is ignored, so the site is checked as somebody not logged in | Run | |
 | When setting up fails after the start, the browser stays running | Read | |

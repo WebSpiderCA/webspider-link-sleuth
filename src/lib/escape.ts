@@ -18,10 +18,10 @@ const SCRIPT_PATTERN = /[<>&\u2028\u2029]/g;
 
 /**
  * Where a spreadsheet would start a formula: `=`, `+`, `-` or `@`, or their full-width forms, at the start of a cell
- * and after any spaces. A `;`, tab or line break inside a field can start a cell too, when the spreadsheet's separator
+ * and after any white space. A `;`, tab or line break inside a field can start a cell too, when the spreadsheet's separator
  * isn't a comma. Quotes don't hide a formula there: the doubled quotes of the field are then an empty quoted text.
  */
-const FORMULA_START_PATTERN = /(?<![^;\t\r\n])(?=[ "]*[=+\-@\uff0b\uff0d\uff1d\uff20])/g;
+const FORMULA_START_PATTERN = /(?<![^;\t\r\n])(?=[ \f\v\u00a0"]*[=+\-@\uff0b\uff0d\uff1d\uff20])/g;
 /** Makes a spreadsheet read a cell as text. */
 const TEXT_CELL_MARK = "'";
 /** What a CSV field needs quotes for. The `;` and tab are for spreadsheets that split there. */
