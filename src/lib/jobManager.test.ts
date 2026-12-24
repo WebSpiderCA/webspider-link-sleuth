@@ -75,6 +75,18 @@ describe("JobManager", () => {
 		expect(manager.getViews().find(({ status }) => status === "failed")).toMatchObject({ error: "No browser." });
 	});
 
+	it("counts the jobs that ending the app would stop: running, stopping and waiting ones", async () => {
+		expect(manager.countActive()).toBe(0);
+		const ids = ["a", "b", "c", "d"].map((name) => add(name));
+		expect(manager.countActive()).toBe(4);
+		// One that waits has ended at once, and one that runs only when its result is there.
+		manager.cancelJob(ids[3]);
+		manager.cancelJob(ids[0]);
+		expect(manager.countActive()).toBe(3);
+		await waitFor("a cancelled", "b running", "c running", "d cancelled");
+		expect(manager.countActive()).toBe(2);
+	});
+
 	it("goes on after a job that fails in a way nobody thought of", async () => {
 		const store = new JobStore(places.getJobsDir(), LOGGER);
 		const runJob = vi.fn(() => {

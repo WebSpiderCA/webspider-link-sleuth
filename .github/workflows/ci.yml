@@ -37,5 +37,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run format:check
-      # The browser tests use the Google Chrome that GitHub's Windows and Ubuntu images come with.
-      - run: npm test
+      # The desktop window's tests need Electron's program, which "npm ci" doesn't download.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/electron-cache
+          key: electron-${{ runner.os }}-${{ hashFiles('node_modules/electron/checksums.json') }}
+      - run: node node_modules/electron/install.js
+        env:
+          electron_config_cache: ${{ runner.temp }}/electron-cache
+      # Chrome's sandbox needs this helper on Ubuntu, as Electron's own message says. The window never runs without it.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+      # The browser tests use the Google Chrome that GitHub's Windows and Ubuntu images come with. A window needs a screen.
+      - run: ${{ runner.os == 'Linux' && 'xvfb-run --auto-servernum ' || '' }}npm test

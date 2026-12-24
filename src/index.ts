@@ -18,7 +18,7 @@ import { parseCmdArgs } from "./lib/commandLine";
 import { getErrorDetails } from "./lib/errorDetails";
 import { getErrorMessage } from "./lib/errors";
 import { EXIT_CODES } from "./lib/exitCodes";
-import { cleanLine, createLogger } from "./lib/logger";
+import { cleanLine, createLogger, ignoreLostOutput } from "./lib/logger";
 import { MirrorProcessor } from "./lib/mirrorProcessor";
 import { getProgressMode, ProgressView } from "./lib/progressView";
 import { getCheckSummary, getMirrorSummary, renderSummaryJson } from "./lib/runSummary";
@@ -182,11 +182,7 @@ function handleFatalError(err: unknown): void {
 }
 
 process.on("uncaughtException", handleFatalError);
-for (const stream of [process.stdout, process.stderr]) {
-	stream.on("error", () => {
-		// Whoever read the output has gone, as with "| head". The report is still worth finishing.
-	});
-}
+ignoreLostOutput();
 main(process.argv.slice(FIRST_ARG_INDEX))
 	.then((exitCode) => {
 		process.exitCode = exitCode;

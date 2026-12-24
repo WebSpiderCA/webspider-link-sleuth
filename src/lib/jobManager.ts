@@ -75,6 +75,11 @@ export class JobManager {
 		return [...this.jobs.values()].map((job) => job.getView()).reverse();
 	}
 
+	/** Count the jobs that closing the app would cancel: those that run, and those that wait. */
+	public countActive(): number {
+		return [...this.jobs.values()].filter((job) => !job.hasEnded()).length;
+	}
+
 	/** Get everything about a job. It throws when there is no such job. */
 	public getDetail(id: string): JobDetail {
 		return { ...this.getJob(id).getDetail(), seq: this.parts.hub.getSeq() };

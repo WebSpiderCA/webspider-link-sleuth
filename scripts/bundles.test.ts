@@ -12,15 +12,22 @@ import { buildBundles, PROJECT_ROOT } from "./bundles";
 let folder: string;
 let program: Metafile;
 let page: Metafile;
+let desktop: Metafile;
 
 beforeAll(async () => {
 	folder = mkdtempSync(join(tmpdir(), "webspider-build-"));
-	[program, page] = await buildBundles(folder);
+	[program, page, , desktop] = await buildBundles(folder);
 });
 
 afterAll(() => {
 	rmSync(folder, { recursive: true, force: true });
 });
+
+/** Get the packages that a bundle needs beside it. */
+function getPackages({ outputs }: Metafile): string[] {
+	const imports = Object.values(outputs).flatMap((output) => output.imports.map(({ path }) => path));
+	return [...new Set(imports.filter((path) => !builtinModules.includes(path.replace(/^node:/, ""))))].sort();
+}
 
 describe("buildBundles", () => {
 	it("writes the program that package.json names, ready to run", () => {
@@ -35,14 +42,30 @@ describe("buildBundles", () => {
 		const { dependencies } = JSON.parse(readFileSync(join(PROJECT_ROOT, "package.json"), "utf8")) as {
 			dependencies: Record<string, string>;
 		};
-		const imports = Object.values(program.outputs).flatMap((output) => output.imports.map(({ path }) => path));
-		const packages = imports.filter((path) => !builtinModules.includes(path.replace(/^node:/, "")));
 
-		expect([...new Set(packages)].sort()).toEqual(Object.keys(dependencies).sort());
+		expect(getPackages(program)).toEqual(Object.keys(dependencies).sort());
 	});
 
-	it("doesn't wrap functions in a helper, which no web page has", () => {
-		expect(readFileSync(join(folder, "bin/webspider.js"), "utf8")).not.toContain("__name(");
+	it.each(["bin/webspider.js", "bin/desktop.js"])(
+		"doesn't wrap functions in a helper, which no web page has: %s",
+		(path) => {
+			expect(readFileSync(join(folder, path), "utf8")).not.toContain("__name(");
+		},
+	);
+
+	it("writes the desktop window's program that package.json names, which needs Electron besides", () => {
+		const { main, dependencies } = JSON.parse(readFileSync(join(PROJECT_ROOT, "package.json"), "utf8")) as {
+			main: string;
+			dependencies: Record<string, string>;
+		};
+
+		expect(Object.keys(desktop.outputs).some((path) => path.endsWith(main))).toBe(true);
+		expect(getPackages(desktop)).toEqual([...Object.keys(dependencies), "electron"].sort());
+		// Only what the program is made of may import it: anywhere else, that import downloads it.
+		const importers = Object.entries(desktop.inputs).filter(([, { imports }]) =>
+			imports.some(({ path }) => path === "electron"),
+		);
+		expect(importers.map(([path]) => path)).toEqual(["electron/main.ts"]);
 	});
 
 	it("puts the app's page beside the program, with every file it names", () => {

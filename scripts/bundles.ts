@@ -54,10 +54,11 @@ export const BUILT_PAGE_DIR = join(PROJECT_ROOT, PAGE_DIR);
 /** The app's page. Until S1-12 has written it, a small one that only connects takes its place. */
 const PAGE_SOURCE = existsSync(join(PROJECT_ROOT, "src/app/index.html")) ? "src/app" : "test/fixtures/appPage";
 
-/** What is built: the files the program and the app start from. S1-13 adds its own. */
+/** What is built: the files the program, the app's page and the desktop window start from. */
 const BUNDLES: readonly Bundle[] = [
 	{ ...NODE_OPTIONS, entryPoints: [{ in: "src/index.ts", out: "webspider" }], outdir: "bin", format: "esm" },
 	...getPageBundles(PAGE_SOURCE, PAGE_DIR),
+	{ ...NODE_OPTIONS, entryPoints: [{ in: "electron/main.ts", out: "desktop" }], outdir: "bin", format: "esm" },
 ];
 
 /**

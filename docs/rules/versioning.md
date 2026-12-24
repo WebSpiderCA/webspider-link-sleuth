@@ -24,7 +24,8 @@ in the code or the docs.
 1. After the close tasks of `sprint-close.md`, open a `release-X.N` PR for the bump (`Version X.N: sprint <n>`). It
    doesn't get the review. Build, then check that `webspider --version` prints the new version.
 2. **The final test gate** on the sprint branch with everything merged: `npm ci`, `npm run format:check`, `npm test`, and
-   a desktop launch (`npm run gui`). Fixes go in a `sprint-<N>-gate-fixes` PR with the review; the merge waits for them
+   a desktop launch: `npm run gui` builds, downloads Electron the first time, and opens the window. Check a small site in
+   it, then close it. Fixes go in a `sprint-<N>-gate-fixes` PR with the review; the merge waits for them
    or the user's decision. Record the result in the plan's Decisions.
 3. The merge into `main` is the user's call. Then, with their OK:
    `git tag -a vX.N <merge commit> -m "Version X.N: sprint <n>: <one line>"`, `git push origin vX.N`, and

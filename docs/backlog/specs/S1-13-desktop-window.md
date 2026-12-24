@@ -78,5 +78,5 @@ Windows gets the `.ico`; Linux and the macOS dock get the PNG of 512 pixels.
 
 ## Electron's program
 
-`npm ci` doesn't download it (S1-02). `npm run gui` does the first time, about 130 MB, and says so. Without a network it
+`npm ci` doesn't download it (S1-02). `npm run gui` does the first time, about 160 MB, and says so. Without a network it
 says that, and how to go on. Electron's own installer checks the download against the checksums in its package.
