@@ -105,6 +105,9 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 94 | 2026-12-24 | S1-12 | The app doesn't fill in your last settings on a new check. "Change settings" on an earlier job brings them back | The browser would keep them where another program on the computer might read them | Easy | |
 | 95 | 2026-12-24 | S1-12 | "Check again" makes a new report; "Update this copy" reuses the copy's folder | Two reports can be compared; a copy is something you keep up to date | Easy | |
 | 96 | 2026-12-24 | S1-12 | An address typed without `https://` gets it; one on this computer or your own network gets `http://` | People leave it out | Easy | |
+| 97 | 2026-12-24 | S1-11 | `webspider gui` opens your normal browser. Ctrl+C in the terminal ends it, with exit code 0; Enter opens the app again | A window of its own is what the desktop app is for | Easy | |
+| 98 | 2026-12-24 | S1-11 | The app's start address works once, and only for 10 minutes | One left behind in a terminal is soon worthless | Easy | |
+| 99 | 2026-12-24 | S1-11 | Known limit: the scripts of a mirrored site you open from the app can send requests to other programs on your computer or network, though they can't read the answers | A browser lets any website do that; the app can't fully stop it | Hard | |
 
 ## Planned, unless the owner objects first
 
