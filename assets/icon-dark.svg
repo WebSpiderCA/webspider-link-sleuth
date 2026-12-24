@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-labelledby="title">
+<title id="title">WebSpider Link Sleuth icon (dark theme)</title>
+<rect x="4" y="4" width="192" height="192" rx="44" fill="#1E293B" stroke="#334155" stroke-width="3"/>
+<path d="M133.0,133.0L144,144" fill="none" stroke="#38BDF8" stroke-width="12"/>
+<path d="M144,144L171,171" fill="none" stroke="#F8FAFC" stroke-width="23" stroke-linecap="round"/>
+<circle cx="86" cy="86" r="63" fill="#0F172A" stroke="#38BDF8" stroke-width="11"/>
+<g transform="translate(86 86) scale(0.585) translate(-110 -100)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M110,100L194,100M110,100L155.8,145.8M110,100L110,148M110,100L64.2,145.8M110,100L26,100M110,100L64.2,54.2M110,100L110,52M110,100L155.8,54.2M66,52L154,52M66,148L154,148M126,100Q123.3,105.51 121.31,111.31Q115.51,113.3 110,116Q104.49,113.3 98.69,111.31Q96.7,105.51 94,100Q96.7,94.49 98.69,88.69Q104.49,86.7 110,84Q115.51,86.7 121.31,88.69Q123.3,94.49 126,100ZM142,100Q136.61,111.02 132.63,122.63Q121.02,126.61 110,132Q98.98,126.61 87.37,122.63Q83.39,111.02 78,100Q83.39,88.98 87.37,77.37Q98.98,73.39 110,68Q121.02,73.39 132.63,77.37Q136.61,88.98 142,100Z" stroke="#38BDF8" stroke-width="3"/><path d="M66,52L26,100L66,148M154,52L194,100L154,148" stroke="#F8FAFC" stroke-width="16"/></g>
+</svg>

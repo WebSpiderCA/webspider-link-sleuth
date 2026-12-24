@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200" role="img" aria-labelledby="title">
+<title id="title">WebSpider Link Sleuth icon (light theme, small sizes)</title>
+<rect x="4" y="4" width="192" height="192" rx="44" fill="#F0F9FF" stroke="#BAE6FD" stroke-width="3"/>
+<path d="M138.0,138.0L139,139" fill="none" stroke="#0EA5E9" stroke-width="16"/>
+<path d="M139,139L173,173" fill="none" stroke="#0F172A" stroke-width="27" stroke-linecap="round"/>
+<circle cx="86" cy="86" r="68" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="15"/>
+<g transform="translate(86 86) scale(0.63) translate(-110 -100)" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M110,62L110,138M72,100L148,100M83,73L137,127M137,73L83,127M136,100L128.4,118.4L110,126L91.6,118.4L84,100L91.6,81.6L110,74L128.4,81.6Z" stroke="#0EA5E9" stroke-width="7"/><path d="M66,52L26,100L66,148M154,52L194,100L154,148" stroke="#0F172A" stroke-width="21"/></g>
+</svg>
