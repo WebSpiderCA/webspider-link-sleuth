@@ -69,9 +69,28 @@ describe("SiteClient.request", () => {
 		});
 		const read = await client.request(url, {
 			method: "GET",
-			read: async ({ openBody }) => String(await readBytes(openBody(), 100)),
+			read: async ({ openBody }) => String(await readBytes(openBody(), 100, 1000)),
 		});
 		expect(read.content).toBe("Fine");
+	});
+
+	it("takes an answer that breaks off for none, but not a failure of the reader's own", async () => {
+		site.add("/half", { body: "x".repeat(5000), type: "text/plain", drop: "middle" });
+		site.add("/garbled", { body: "not gzip", type: "text/plain", headers: { "content-encoding": "gzip" } });
+		const client = makeClient();
+		const read: Parameters<typeof client.request<Buffer>>[1]["read"] = ({ openBody }) =>
+			readBytes(openBody(), 9999, 1000);
+
+		for (const path of ["/half", "/garbled"]) {
+			const answer = await client.request(new URL(site.getUrl(path)), { method: "GET", read });
+			expect(answer).toMatchObject({ status: null, failure: "dropped", content: null });
+			expect(site.getRequests(path)).toHaveLength(2);
+		}
+		const saving = client.request(new URL(site.getUrl("/ok")), {
+			method: "GET",
+			read: () => Promise.reject(Object.assign(new Error("The disk is full"), { code: "ENOSPC" })),
+		});
+		await expect(saving).rejects.toThrow("The disk is full");
 	});
 
 	it("asks as the browser would, with the user's headers and login for their own site only", async () => {

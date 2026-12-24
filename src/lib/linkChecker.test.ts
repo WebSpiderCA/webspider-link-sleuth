@@ -35,7 +35,7 @@ function makeChecker(head: FakeAnswer, get: FakeAnswer = {}): TestChecker {
 			return { ...answer, content: await read({ status: answer.status, headers, openBody }) };
 		},
 	);
-	const checker = new LinkChecker({ request } as unknown as SiteClient, LOGGER, { timeoutMs: 30_000 });
+	const checker = new LinkChecker({ request } as unknown as SiteClient, LOGGER, 30_000);
 	const getMethods = (): string[] => request.mock.calls.map(([, { method }]) => method);
 	return { checker, request, getMethods };
 }

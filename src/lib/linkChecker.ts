@@ -3,7 +3,6 @@ import type { HttpAnswer } from "./httpClient";
 import type { SiteAnswer, SiteClient } from "./siteClient";
 
 import { findChallenge, judgeAnswer } from "./answerStatus";
-import { waitWithTimeout } from "./cancel";
 import { formatBytes } from "./format";
 import { readBytes } from "./httpClient";
 import { getUrlKey } from "./url";
@@ -19,12 +18,6 @@ const CSS_TYPE = "text/css";
 /** A style sheet's address that answers with a page, such as "not found" with status 200, has no CSS in it. */
 const HTML_TYPE_PATTERN = /^(?:text\/html|application\/xhtml\+xml)/i;
 
-type LinkCheckerOptions = {
-	timeoutMs: number;
-	/** Cancels the crawl. */
-	signal?: AbortSignal;
-};
-
 /** What came of an address, and its text when it is a style sheet. */
 export type LinkAnswer = SiteAnswer<string>;
 
@@ -36,19 +29,17 @@ export class LinkChecker {
 	private client: SiteClient;
 	private logger: Logger;
 	private timeoutMs: number;
-	private signal: AbortSignal | undefined;
 
 	/**
 	 * Create the checker for one crawl.
 	 * @param client Makes the requests
 	 * @param logger Gets a warning when a style sheet is too long to read
-	 * @param options The time limit, and what cancels the crawl
+	 * @param timeoutMs The longest wait for an answer, and for a whole style sheet, in milliseconds
 	 */
-	public constructor(client: SiteClient, logger: Logger, { timeoutMs, signal }: LinkCheckerOptions) {
+	public constructor(client: SiteClient, logger: Logger, timeoutMs: number) {
 		this.client = client;
 		this.logger = logger;
 		this.timeoutMs = timeoutMs;
-		this.signal = signal;
 	}
 
 	/**
@@ -94,9 +85,7 @@ export class LinkChecker {
 	 */
 	private async readCssText(url: URL, { status, headers, openBody }: HttpAnswer): Promise<string> {
 		if (status >= HTTP_ERROR_MIN || HTML_TYPE_PATTERN.test(headers["content-type"] ?? "")) return "";
-		const seconds = this.timeoutMs / 1000;
-		const message = `The style sheet didn't arrive within ${seconds} seconds`;
-		const bytes = await waitWithTimeout(readBytes(openBody(), MAX_CSS_BYTES), this.timeoutMs, message, this.signal);
+		const bytes = await readBytes(openBody(), MAX_CSS_BYTES, this.timeoutMs);
 		if (bytes.length > MAX_CSS_BYTES) {
 			const limit = formatBytes(MAX_CSS_BYTES);
 			this.logger.warn(`Only the first ${limit} of a style sheet were read for links: ${getUrlKey(url)}`);

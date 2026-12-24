@@ -104,8 +104,8 @@ export class SiteClient {
 	 * the site finds one too many.
 	 * @param url The address
 	 * @param request How to ask, and what to read of the answer
-	 * @return A promise that resolves to what came of it, also when there was no answer. It rejects only when the crawl is
-	 * cancelled or the browser is gone
+	 * @return A promise that resolves to what came of it, also when there was no answer or it broke off. It rejects when
+	 * the crawl is cancelled, when the browser is gone, and when `read` fails for a reason of its own
 	 */
 	public async request<T = never>(url: URL, request: SiteRequest<T>): Promise<SiteAnswer<T>> {
 		const redirects: RedirectHop[] = [];
@@ -149,7 +149,10 @@ export class SiteClient {
 				return {
 					status: answer.status,
 					location: findLocation(answer),
-					body: answer.status < HTTP_REDIRECT_MIN ? await readBytes(answer.openBody(), MAX_ROBOTS_BYTES) : NO_BYTES,
+					body:
+						answer.status < HTTP_REDIRECT_MIN
+							? await readBytes(answer.openBody(), MAX_ROBOTS_BYTES, timeoutMs)
+							: NO_BYTES,
 				};
 			}),
 		);
@@ -195,6 +198,7 @@ export class SiteClient {
 		return this.access.run(url, async () => {
 			const startedAt = performance.now();
 			const getDurationMs = (): number => performance.now() - startedAt;
+			let isReading = false;
 			try {
 				const request = { url, method, headers, timeoutMs, signal: this.signal };
 				return await this.httpClient.request(request, async (answer): Promise<Step<T>> => {
@@ -204,12 +208,15 @@ export class SiteClient {
 					if (location !== null && !URL.canParse(location, url)) throw new Error("It redirects to an invalid address");
 					// An address that isn't for the web, such as one that opens an app, can't be followed.
 					const target = location === null ? null : parseHttpUrl(location, url);
+					isReading = target === null;
 					const content = target || !read ? null : await read(answer);
 					return { status, headers: answerHeaders, target, content, durationMs };
 				});
 			} catch (err) {
 				this.signal?.throwIfAborted();
 				const failure = getRequestFailure(err);
+				// The connection is fine, so it is the reader's own failure, such as a full disk.
+				if (isReading && failure === "unreachable") throw err;
 				return { status: null, error: getErrorMessage(err), failure, durationMs: getDurationMs() };
 			}
 		});

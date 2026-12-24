@@ -16,9 +16,15 @@ const MAX_HEADER_BYTES = 256 * 1024;
 const ACCEPT_ENCODING = "gzip, deflate, br";
 
 /** Error codes that mean that the connection broke, or that looking up the host failed for now. */
-const DROPPED_CODES: ReadonlySet<string> = new Set(["ECONNRESET", "ECONNABORTED", "EPIPE", "EAI_AGAIN", "Z_BUF_ERROR"]);
-/** The start of the codes for an answer that isn't HTTP, such as one that ends in the middle. */
-const PARSE_ERROR_PREFIX = "HPE_";
+const DROPPED_CODES: ReadonlySet<string> = new Set([
+	"ECONNRESET",
+	"ECONNABORTED",
+	"EPIPE",
+	"EAI_AGAIN",
+	"ERR_STREAM_PREMATURE_CLOSE",
+]);
+/** The start of the codes for an answer that isn't HTTP, or whose compression is broken (gzip, then Brotli). */
+const GARBLED_CODE_PATTERN = /^(?:HPE_|Z_|ERR__)/;
 const TIMEOUT_CODE = "ETIMEDOUT";
 
 /** One request. */
@@ -156,23 +162,30 @@ export class HttpClient {
 export function getRequestFailure(err: unknown): RequestFailure {
 	const code = isRecord(err) ? String(err.code ?? "") : "";
 	if (code === TIMEOUT_CODE) return "timeout";
-	return DROPPED_CODES.has(code) || code.startsWith(PARSE_ERROR_PREFIX) ? "dropped" : "unreachable";
+	return DROPPED_CODES.has(code) || GARBLED_CODE_PATTERN.test(code) ? "dropped" : "unreachable";
 }
 
 /**
  * Read a body into memory.
  * @param body The body
  * @param maxBytes The most to keep. The rest isn't downloaded
+ * @param timeoutMs The longest time for all of it, however steadily it comes, in milliseconds
  * @return A promise that resolves to the first bytes, at most that many and one more when there is more. It rejects when
- * the body breaks off
+ * the body breaks off or takes too long
  */
-export async function readBytes(body: Readable, maxBytes: number): Promise<Buffer> {
+export async function readBytes(body: Readable, maxBytes: number, timeoutMs: number): Promise<Buffer> {
 	const pieces: Buffer[] = [];
 	let length = 0;
-	for await (const piece of body as AsyncIterable<Buffer>) {
-		pieces.push(piece);
-		length += piece.length;
-		if (length > maxBytes) break;
+	const error = new HttpTimeoutError(`The answer didn't arrive whole within ${timeoutMs / 1000} seconds`);
+	const timer = setTimeout(() => body.destroy(error), timeoutMs);
+	try {
+		for await (const piece of body as AsyncIterable<Buffer>) {
+			pieces.push(piece);
+			length += piece.length;
+			if (length > maxBytes) break;
+		}
+	} finally {
+		clearTimeout(timer);
 	}
 	return Buffer.concat(pieces).subarray(0, maxBytes + 1);
 }

@@ -77,7 +77,7 @@ export class SiteChecker {
 		const { signal } = session;
 		this.tools = tools;
 		this.options = options;
-		this.linkChecker = new LinkChecker(session.client, logger, { timeoutMs: options.timeoutMs, signal });
+		this.linkChecker = new LinkChecker(session.client, logger, options.timeoutMs);
 		this.records = new LinkRecords(options.maxUrls);
 		this.anchors = new AnchorChecker();
 		this.pageQueue = new WorkQueue(options.concurrency, signal);

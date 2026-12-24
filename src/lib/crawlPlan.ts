@@ -144,21 +144,19 @@ export class CrawlPlan {
 	 * @param entry The address
 	 * @param answer Its answer
 	 * @param method How it was asked for
-	 * @return The entry of the address that answered, or null when there is no room for it
 	 */
-	public settleAnswer(entry: LinkEntry, answer: Answer, method: CheckMethod): LinkEntry | null {
-		const isMoved = answer.finalUrl !== entry.record.url;
-		if (!isMoved) {
+	public settleAnswer(entry: LinkEntry, answer: Answer, method: CheckMethod): void {
+		if (answer.finalUrl === entry.record.url) {
 			this.settleFinal(entry, answer, method);
-			return entry;
+			return;
 		}
 		this.settle(entry, getRedirectResult(answer, method));
 		const target = this.addTarget(entry, answer.finalUrl);
-		if (!target || target.isSettled || target.isPageQueued || target.isCheckQueued) return target;
+		// One that is in a queue gets its own answer.
+		if (!target || target.isSettled || target.isPageQueued || target.isCheckQueued) return;
 		const reason = this.getSkipReason(new URL(target.record.url));
 		if (reason) this.settle(target, makeResult({ status: "skipped", reason }));
 		else this.settleFinal(target, answer, method);
-		return target;
 	}
 
 	/**

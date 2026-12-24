@@ -28,7 +28,7 @@ afterEach(async () => {
 
 /** Read a whole body as text. */
 async function readText(answer: HttpAnswer): Promise<string> {
-	return (await readBytes(answer.openBody(), 10_000)).toString();
+	return (await readBytes(answer.openBody(), 10_000, TIMEOUT_MS)).toString();
 }
 
 /** Get a path of the site. */
@@ -94,7 +94,25 @@ describe("HttpClient", () => {
 	it("reads no more of a body than asked", async () => {
 		site.add("/", { body: "x".repeat(5000), type: "text/plain" });
 
-		expect(await get("/", async (answer) => (await readBytes(answer.openBody(), 100)).length)).toBe(101);
+		expect(await get("/", async (answer) => (await readBytes(answer.openBody(), 100, TIMEOUT_MS)).length)).toBe(101);
+	});
+
+	it("doesn't wait for ever for a body that comes in drops", async () => {
+		const server = createServer((socket) => {
+			socket.on("error", () => {});
+			socket.write("HTTP/1.1 200 OK\r\n\r\n");
+			const timer = setInterval(() => socket.write("x"), 20);
+			socket.on("close", () => clearInterval(timer));
+		});
+		const url = await listen(server);
+		const reading = client.request({ url, method: "GET", headers: {}, timeoutMs: TIMEOUT_MS }, ({ openBody }) =>
+			readBytes(openBody(), 10_000, 200),
+		);
+		const err: unknown = await reading.catch((error: unknown) => error);
+		await new Promise((resolve) => server.close(resolve));
+
+		expect(String(err)).toContain("didn't arrive whole within 0.2 seconds");
+		expect(getRequestFailure(err)).toBe("timeout");
 	});
 
 	it.each([

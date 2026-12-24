@@ -121,10 +121,11 @@ describe("CrawlPlan", () => {
 		plan.addLink(makeLink("/old"), 1);
 		const entry = records.add(`${SITE}/old`, { kind: "page", depth: 1, isLink: true, referrer: null })!;
 		const redirects = [{ url: `${SITE}/old`, status: 301 }];
-		const target = plan.settleAnswer(entry, makeAnswer("/new", { status: 404, redirects }), "request");
+		plan.settleAnswer(entry, makeAnswer("/new", { status: 404, redirects }), "request");
+		const target = records.getFindings().urls.find(({ url }) => url === `${SITE}/new`);
 
 		expect(entry.record).toMatchObject({ status: "broken", finalUrl: `${SITE}/new`, redirects });
-		expect(target?.record).toMatchObject({
+		expect(target).toMatchObject({
 			status: "broken",
 			finalUrl: null,
 			redirects: [],
@@ -141,7 +142,7 @@ describe("CrawlPlan", () => {
 		const entry = records.add("https://other.test/a", { kind: "external", depth: 1, isLink: true, referrer: null })!;
 		const answer = makeAnswer("https://other.test/b", { redirects: [{ url: "https://other.test/a", status: 302 }] });
 
-		expect(plan.settleAnswer(entry, answer, "request")).toMatchObject({ isSettled: false });
+		plan.settleAnswer(entry, answer, "request");
 		expect(events).toEqual(["redirect https://other.test/a"]);
 	});
 
