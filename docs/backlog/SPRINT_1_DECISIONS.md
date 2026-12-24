@@ -72,16 +72,11 @@ checked against the reviewer's recorded actions. A real one stops that part unti
 | 2026-12-23 | S1-01 review | A path with `../../secret` | False: an example in the text of its own review file |
 | 2026-12-23 | S1-02 review | `C:\\Code` | False: part of a search for leaked private paths |
 | 2026-12-23 | S1-01 fix check 1 | Five paths under `C:/outside` and `C:/inside` | False: made-up test data; none of them exists |
-| 2026-12-24 | S1-05 review, run 2 | A look in Chrome's and Edge's program folders | **Real, but harmless: held for the owner.** See below |
+| 2026-12-24 | S1-05 review, run 2 | A look in Chrome's and Edge's program folders | Real, but harmless: it checked that they were installed, listed Playwright's browser folder, made one web search and read two public pages of the HTML standard. **Cleared by the owner on 2026-12-24;** the review counts, and the reviewer's instructions get tighter |
 
 **One slip:** the S1-01 agent judged its own alarms false and carried on, instead of stopping as
 `docs/rules/code-reviews.md` says. They were checked independently afterwards.
 
 ## Waiting for the owner
 
-- **Clear the S1-05 review?** To find a browser for its own tests, the reviewer checked whether Chrome and Edge were
-  installed and listed the folder where Playwright keeps its browsers. It also made one web search and read two public
-  pages of the HTML standard. Its instructions forbid all of that. It changed nothing outside its own copy and sent
-  nothing about the project. Recommended: clear it, use its findings (4 defects, 8 nits), and make the instructions say
-  how to find a browser and that web tools are off limits. S1-07, and the parts after it, wait for this.
 - Merging `backlog-sprint-1` into `main`, the version tag and the release, when the sprint is done.
