@@ -29,6 +29,8 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 18 | 2026-12-23 | S1-03 | Logs and error messages hide query values with secret-looking names; reports keep whole addresses, tokens included | In a report, the address is the finding. Take care when sharing reports of sites that put tokens in links | Easy | |
 | 19 | 2026-12-23 | S1-03 | Text in a CSV report that starts with `=`, `+`, `-` or `@` gets a `'` in front, so "- Home" shows as "'- Home" | A crawled page could otherwise put a live formula in your spreadsheet | Easy | |
 | 20 | 2026-12-23 | S1-03 | Empty `--include` and `--exclude` patterns are refused | They would match everything or nothing without a word | Easy | |
+| 21 | 2026-12-24 | S1-03 | Logs hide everything after `password = ` with a space, but only up to the next space after `password=` | An address ends at a space; hiding more would lose the message after every address with a token. A password with a space in it, written without quotes, is hidden only in part | Easy | |
+| 22 | 2026-12-24 | S1-03 | Short `Bearer` and `Basic` tokens are hidden in logs only when they have a digit or mixed capitals | Ordinary text such as "basic authentication" stays readable | Easy | |
 
 ## Planned, unless the owner objects first
 
