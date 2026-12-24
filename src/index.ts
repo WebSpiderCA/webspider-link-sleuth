@@ -4,6 +4,7 @@ import type { CrawlListener } from "./types/crawl";
 import type { Logger } from "./types/logger";
 
 import { join } from "node:path";
+import { isatty } from "node:tty";
 
 import { APP_NAME, VERSION } from "./lib/appInfo";
 import { startAppServer } from "./lib/appServer";
@@ -26,6 +27,8 @@ import { getCheckSummary, getMirrorSummary, renderSummaryJson } from "./lib/runS
 const FIRST_ARG_INDEX = 2;
 /** The longest the program stays once its work is done. Only a browser that doesn't close would keep it longer. */
 const MAX_LINGER_MS = 5000;
+/** What the system calls the program's input. */
+const STDIN_FD = 0;
 /** The app's page, beside the built program (`scripts/bundles.ts`). */
 const PAGE_DIR = join(import.meta.dirname, "app");
 
@@ -80,7 +83,9 @@ async function runApp({ port, isOpened }: AppConfig): Promise<number> {
 		const app = await startAppServer({ logger: serverLogger, pageDir: PAGE_DIR, port });
 		logger.info(`${APP_NAME} ${VERSION} is running.`);
 		const printAddress = (address: string): void => console.log(address);
-		const terminal = new AppTerminal(app, { logger, printAddress, input: process.stdin });
+		// Only a terminal is touched: on Windows, a pipe that another program reads from too would stop this one.
+		const input = isatty(STDIN_FD) ? process.stdin : null;
+		const terminal = new AppTerminal(app, { logger, printAddress, input });
 		try {
 			await terminal.start(isOpened);
 			await waitForAbort(signals.getSignal());

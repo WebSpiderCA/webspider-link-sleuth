@@ -68,6 +68,7 @@ describe("ContentServer", () => {
 			"content-type": "text/html; charset=utf-8",
 			"x-content-type-options": "nosniff",
 			"referrer-policy": "no-referrer",
+			"cross-origin-resource-policy": "same-origin",
 		});
 		expect(report.headers["content-security-policy"]).toContain("default-src 'none'");
 		expect(report.headers["access-control-allow-origin"]).toBeUndefined();
