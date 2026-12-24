@@ -161,7 +161,10 @@ describe.skipIf(skipReason !== null)(
 			expect(await app.waitForEnd()).toBe(0);
 			// Nobody was asked: no job was running.
 			expect(app.getOutput()).not.toMatch(/#start|ERROR/);
-			for (const path of listFiles(home)) expect(readFileSync(path).includes(secret), path).toBe(false);
+			// Chromium writes a page's storage in UTF-16.
+			const forms = [Buffer.from(secret), Buffer.from(secret, "utf16le")];
+			const leaks = listFiles(home).filter((path) => forms.some((form) => readFileSync(path).includes(form)));
+			expect(leaks).toEqual([]);
 		});
 
 		it("opens the folders of its own jobs only, and only while they are folders", async () => {
@@ -315,6 +318,11 @@ describe.skipIf(skipReason !== null)(
 			await startLongCheck();
 			await app.closeWindow();
 			await vi.waitFor(async () => expect((await app.getSeen()).messages).toEqual([END_QUESTION]), WAIT);
+			expect((await app.send("/api/jobs")).value.jobs).toMatchObject([{ status: "running" }]);
+
+			// The menu's way, which doesn't begin with the window.
+			await app.getApp().evaluate(({ app: program }) => program.quit());
+			await vi.waitFor(async () => expect((await app.getSeen()).messages).toEqual([END_QUESTION, END_QUESTION]), WAIT);
 			expect((await app.send("/api/jobs")).value.jobs).toMatchObject([{ status: "running" }]);
 
 			await app.setAnswer(0);

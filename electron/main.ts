@@ -118,6 +118,8 @@ async function startApp(endSignal: AbortSignal): Promise<void> {
 	try {
 		await window.open();
 	} catch (err) {
+		// The user may have ended the app before the page was there.
+		if (ending.isEnding()) return;
 		await server.stop();
 		throw err;
 	}

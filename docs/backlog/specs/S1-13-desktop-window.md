@@ -50,7 +50,8 @@ checks that it is a folder, and names the file manager as the program that opens
 
 ### Ending
 
-`AppEnding` holds `before-quit` and the window's `close` until `stop()` is done.
+`AppEnding` holds `before-quit` and the window's `close` until `stop()` is done. Either would do while there is a window:
+quitting closes it.
 
 - **A job that runs or waits:** asks first. "Keep running" is what Enter and Esc choose.
 - **While jobs stop,** the window stays, with the page showing them stop. Closing it again changes nothing. It takes at
@@ -80,3 +81,48 @@ Windows gets the `.ico`; Linux and the macOS dock get the PNG of 512 pixels.
 
 `npm ci` doesn't download it (S1-02). `npm run gui` does the first time, about 160 MB, and says so. Without a network it
 says that, and how to go on. Electron's own installer checks the download against the checksums in its package.
+
+The icon is easy to tell at 16 and 32 pixels, on light and dark: there, the web between the brackets becomes a dot.
+
+## How the callers use it
+
+- **S1-14:** `npm run gui` is the command. On Linux without user namespaces for programs (Ubuntu since 23.10), Electron
+  stops at once, and says that its `chrome-sandbox` must belong to root with mode 4755. Never suggest `--no-sandbox`.
+- **Tests:** `startDesktopApp(home)` in `test/fixtures/desktopApp.ts` starts the built window with a home folder of its
+  own. Use `getSkipReason()`: code reviews and computers without a screen have no window.
+- **A file in `electron/`** other than `main.ts` must not import a value from Electron. A test checks the bundle.
+
+## Known limits
+
+- **macOS wasn't tried,** and CI doesn't run there.
+- **The computer shutting down or the user signing out on Windows** ends the app without waiting for its jobs, as it ends
+  `webspider gui`. A mirror's finished copy stays as it was.
+- **The size and place** come from an experimental part of Electron. If it goes, the window opens at its first size.
+- **A window that was put mostly off the screen** comes back with only a part of it on the screen, enough to drag it.
+- The zoom isn't remembered, since nothing of the session is kept.
+- `electron .` without the launcher works too, but on Windows Ctrl+C doesn't reach it.
+
+## Tests
+
+Unit tests for each module, without Electron. `test/e2e/desktop.test.ts` runs the built app in its real window with
+Playwright, against the fixture site. Message boxes and what opens the browser are replaced in the running program, so
+nothing opens outside it. CI downloads Electron in a cached step and gives Linux a virtual screen.
+
+Each of 18 defences was switched off once. Two had no test that failed: the session in memory (the test looked for the
+secret in the wrong encoding; it finds it now), and `before-quit`, which the window's `close` covers, as above.
+
+## Defects in the prototype
+
+**Read** = seen in the code. Each has a test here.
+
+| Defect | How |
+|---|---|
+| "Open folder" opens any path the page gives it, programs included | Read |
+| The page's guard compares the start of an address: `http://127.0.0.1:50123.example.com` and `…:50123@example.com` pass for the app | Read |
+| New windows on the app's own address open with the preload script, and mirrored sites were on that address | Read |
+| The page isn't sandboxed (`sandbox: false`), and has permissions such as the camera | Read |
+| Quitting doesn't wait for the server, so jobs are cut off and browsers can stay | Read |
+| Closing the window with a running job ends it without a word | Read |
+| A second start opens a second app | Read |
+| A page that can't be loaded leaves the app running without any window | Read |
+| Error boxes show a whole stack | Read |
