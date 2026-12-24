@@ -125,6 +125,18 @@ describe("AppWindow", () => {
 		expect(browserWindow.focus).toHaveBeenCalledOnce();
 	});
 
+	it("doesn't touch a window that is gone when the app is started again while it ends", async () => {
+		await appWindow.open();
+		browserWindow.isDestroyed.mockReturnValue(true);
+		// What Electron does with every other call.
+		browserWindow.isMinimized.mockImplementation(() => {
+			throw new TypeError("Object has been destroyed");
+		});
+		appWindow.bringToFront();
+		expect(browserWindow.show).toHaveBeenCalledOnce();
+		expect(browserWindow.focus).not.toHaveBeenCalled();
+	});
+
 	it("gives the folder that the user picks, or null", async () => {
 		await appWindow.open();
 		dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: ["/picked"] });

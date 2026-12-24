@@ -108,6 +108,14 @@ async function runElectron(args: readonly string[] = []): Promise<{ exitCode: nu
 	return { exitCode, stderr };
 }
 
+/** Write a script for Electron that prints error boxes in place of showing them, and does what a test adds. */
+function writeStub(more = ""): string {
+	const path = join(home, "stub.cjs");
+	const code = 'require("electron").dialog.showErrorBox = (title, text) => console.error(`BOX ${title}: ${text}`);';
+	writeFileSync(path, code + more);
+	return path;
+}
+
 /** Get the full paths of all files in a folder. */
 function listFiles(folder: string): string[] {
 	const paths = readdirSync(folder, { recursive: true, encoding: "utf8" }).map((name) => join(folder, name));
@@ -207,6 +215,15 @@ describe.skipIf(skipReason !== null)(
 			expect((value.place as { path: string }).path).toMatch(/picked$/);
 			await answerPicker([]);
 			expect((await app.send("/api/places/pick", {})).value).toEqual({ place: null });
+
+			// The form offers it, and changes where the files go only once there is a folder.
+			const page = app.getPage();
+			await page.getByText("More settings").click();
+			await page.getByLabel("Another folder").click();
+			await vi.waitFor(async () => expect(await page.getByLabel("A new folder").isChecked()).toBe(true), WAIT);
+			await answerPicker([picked]);
+			await page.getByLabel("Another folder").click();
+			await vi.waitFor(async () => expect(await page.getByLabel("Another folder").isChecked()).toBe(true), WAIT);
 		});
 
 		it("goes nowhere else: links open in the user's browser, and other addresses not at all", async () => {
@@ -359,14 +376,25 @@ describe.skipIf(skipReason !== null)(
 
 		it("says why it can't start, and ends with 3", async () => {
 			writeFileSync(join(home, OUTPUT_NAME), "a file where the folder should be");
-			const stub = join(home, "stub.cjs");
-			writeFileSync(
-				stub,
-				'require("electron").dialog.showErrorBox = (title, text) => console.error(`BOX ${title}: ${text}`);',
-			);
-			const { exitCode, stderr } = await runElectron(["-r", stub]);
+			const { exitCode, stderr } = await runElectron(["-r", writeStub()]);
 			expect(exitCode).toBe(3);
 			expect(stderr).toMatch(/BOX WebSpider Link Sleuth: The app can't start\.\s+Can't make the folder/);
+		});
+
+		it("says why its page can't be shown, without the start code, and ends with 3", async () => {
+			// Nothing listens there. Electron's error has the address that couldn't be loaded.
+			const stub = writeStub(`
+				const { BrowserWindow } = require("electron");
+				const { loadURL } = BrowserWindow.prototype;
+				BrowserWindow.prototype.loadURL = function (address) {
+					return loadURL.call(this, address.replace(/:\\d+/, ":9"));
+				};
+			`);
+			const { exitCode, stderr } = await runElectron(["-r", stub]);
+			expect(exitCode).toBe(3);
+			expect(stderr).toMatch(/BOX WebSpider Link Sleuth: The app can't start\.\s+The app's page can't be shown: ERR_/);
+			expect(stderr).not.toMatch(/start=[\w-]/);
+			await vi.waitFor(async () => expect(await findProcesses(home)).toEqual([]), WAIT);
 		});
 
 		it(

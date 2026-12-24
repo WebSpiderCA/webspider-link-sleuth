@@ -46,6 +46,8 @@ describe("guardContents", () => {
 		"http://localhost:50123/",
 		"https://127.0.0.1:50123/",
 		"http://name@127.0.0.1:50123/",
+		"http://:password@127.0.0.1:50123/",
+		"http://name:password@127.0.0.1:50123/#start=code",
 		"http://127.0.0.1:50123@example.com/",
 		"file:///C:/Windows/System32/calc.exe",
 		"data:text/html,hello",
@@ -82,7 +84,8 @@ describe("guardContents", () => {
 		// These could hold a start code.
 		`${APP}/#start=code`,
 		`${APP}/`,
-		`http://name@127.0.0.1:50123/#start=code`,
+		"http://name@127.0.0.1:50123/#start=code",
+		"http://:password@127.0.0.1:50123/#start=code",
 	])("opens nothing at all for %s", (url) => {
 		expect(openWindow({ url })).toEqual({ action: "deny" });
 		isAllowed("will-frame-navigate", url);

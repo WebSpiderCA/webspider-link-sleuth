@@ -15,6 +15,7 @@ import { createLogger, ignoreLostOutput } from "../src/lib/logger";
 import { openFolder } from "../src/lib/systemOpener";
 import { AppEnding } from "./appEnding";
 import { AppWindow, SESSION_NAME } from "./appWindow";
+import { logWarnings } from "./programWarnings";
 import { guardContents, guardSession } from "./windowGuard";
 import { getClickMenu, getMenuTemplate } from "./windowMenu";
 
@@ -105,7 +106,8 @@ async function startApp(endSignal: AbortSignal): Promise<void> {
 	const openOutside = (address: string): void => {
 		shell.openExternal(address).catch((err: unknown) => {
 			logger.warn(`WARN: The link can't be opened: ${getErrorMessage(err)}`);
-			void window.tell("This computer can't open the link in a browser or mail program.").catch(handleFatalError);
+			// The window may be gone already. A message that can't be shown is no reason to end the app.
+			void window.tell("This computer can't open the link in a browser or mail program.").catch(() => undefined);
 		});
 	};
 	app.on("web-contents-created", (_event, contents) => {
@@ -123,7 +125,7 @@ async function startApp(endSignal: AbortSignal): Promise<void> {
 	} catch (err) {
 		// The user may have ended the app before the page was there.
 		if (ending.isEnding()) return;
-		await server.stop();
+		await server.stop().catch((stopErr: unknown) => logger.error(`ERROR: ${getErrorMessage(stopErr)}`));
 		throw err;
 	}
 	// Nobody is asked: there may be nobody at the window.
@@ -156,6 +158,7 @@ function listenToSystem(endRequest: AbortController): void {
 
 process.on("uncaughtException", handleFatalError);
 ignoreLostOutput();
+logWarnings(process, logger);
 const endRequest = new AbortController();
 listenToStarter(endRequest);
 app.enableSandbox();

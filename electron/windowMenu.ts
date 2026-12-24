@@ -15,6 +15,7 @@ const EXTRA_KEYS: readonly MenuItemConstructorOptions[] = [
 	{ role: "reload", accelerator: "F5" },
 ];
 
+/** What changes how the page is shown. The keys without an entry of their own are in it too, but not seen. */
 const VIEW_MENU: MenuItemConstructorOptions = {
 	label: "&View",
 	submenu: [

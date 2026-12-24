@@ -67,7 +67,8 @@ export function guardSession(session: GuardedSession): void {
  */
 function isAppPage(address: string, appAddress: string): boolean {
 	const url = parseHttpUrl(address);
-	return url !== null && url.origin === appAddress && url.pathname === "/" && url.search === "" && url.username === "";
+	if (url === null || url.username !== "" || url.password !== "") return false;
+	return url.origin === appAddress && url.pathname === "/" && url.search === "";
 }
 
 /**

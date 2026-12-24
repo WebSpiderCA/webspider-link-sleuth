@@ -24,6 +24,10 @@ type WindowParts = {
 /** A question with two answers. */
 type Question = { type: "question" | "error"; message: string; detail: string; yes: string; no: string };
 
+/** The places of a question's answers among its buttons. */
+const YES_BUTTON = 0;
+const NO_BUTTON = 1;
+
 /** The name that Electron keeps the window's size and place under. */
 const WINDOW_NAME = "main";
 /** Without "persist:", nothing of the session reaches the disk: the page keeps its secret there. */
@@ -96,7 +100,8 @@ export class AppWindow {
 	/** Bring the window to the front, when there is one. */
 	public bringToFront(): void {
 		const { window } = this;
-		if (!window) return;
+		// It can be gone already while the app ends.
+		if (!window || window.isDestroyed()) return;
 		const isMinimized = window.isMinimized();
 		// Before the page is loaded, it is about to appear by itself.
 		if (!isMinimized && !window.isVisible()) return;
@@ -199,12 +204,12 @@ export class AppWindow {
 			message,
 			detail,
 			buttons: [yes, no],
-			defaultId: type === "question" ? 1 : 0,
-			cancelId: 1,
+			defaultId: type === "question" ? NO_BUTTON : YES_BUTTON,
+			cancelId: NO_BUTTON,
 			// Windows would make large links of them.
 			noLink: true,
 		});
-		return response === 0;
+		return response === YES_BUTTON;
 	}
 
 	/** Get the background for the system's light or dark colours. */

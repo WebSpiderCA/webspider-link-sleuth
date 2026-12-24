@@ -21,7 +21,8 @@ messages from the page: it uses the server's API, as in a browser.
 | `electron/windowGuard.ts` | What the page may do: `guardContents` (where it may go), `guardSession` (permissions, downloads) |
 | `electron/windowMenu.ts` | The menu for each system, and the one for the right mouse button |
 | `electron/appEnding.ts` | `AppEnding`: asks when jobs still run, stops the server, then lets the app end |
-| `scripts/gui.ts`, `scripts/electronProgram.ts` | `npm run gui`: gets Electron's program the first time, starts the window, passes Ctrl+C on |
+| `electron/programWarnings.ts` | Logs the warnings of Node and Electron without the start code |
+| `scripts/gui.ts`, with `electronProgram.ts` and `windowProgram.ts` | `npm run gui`: gets Electron's program the first time, starts the window, passes Ctrl+C on |
 
 - **Why only `main.ts` imports Electron:** outside Electron, `import "electron"` downloads its program. Unit tests, and
   code reviews, which install packages without it, must not.
@@ -68,7 +69,7 @@ window: quitting closes it.
 - **It appears when the page is loaded,** in the page's own background colour, light or dark.
 - **When something fails:** the server or the page doesn't start: a message that says why, exit code 3. The page
   crashes later: a message with "Open it again", since the jobs go on. The address with the start code is in Electron's
-  own error text, so only its code is shown.
+  own error text, so only its code is shown. It is in a warning that Electron prints too, so `logWarnings` takes it out.
 - **Zoom:** Ctrl and `+`, `=`, `-`, `0`, the number pad included. Reload: Ctrl+R, F5.
 
 ## The icon
@@ -137,3 +138,21 @@ secret in the wrong encoding; it finds it now), and `before-quit`, which the win
 | A second start opens a second app | Read |
 | A page that can't be loaded leaves the app running without any window | Read |
 | Error boxes show a whole stack | Read |
+
+## S1-13 review (PR #15)
+
+| Finding | Outcome |
+|---|---|
+| 1. A second Ctrl+C ended `npm run gui` with 3 (failed), not 130 (cancelled) | Fixed. The start of the window is now in `scripts/windowProgram.ts`, with tests |
+| 2. A second start while the app ends could reach a window that is gone | Fixed. Beside it: a message about a link that can't be opened, at the same moment, ended the app with an error |
+| 3. The guard let the app's address with only a password in it pass | Fixed. It led nowhere else, and no other program got it |
+| 4. A server that can't be stopped hid why the page wasn't shown | Fixed: both are logged, and the user sees the first |
+| 5, 6, 7. A comment, names for the buttons' places, old file names in the plan | Fixed |
+| 8. No test of `scripts/gui.ts`, and none of a page that can't be loaded in the real app | Fixed, and the second one found the next row |
+| Beside it: when the page can't be loaded, Electron prints a warning with the whole address, the start code included | Fixed: `logWarnings` |
+| 9. A second start is lost while the server starts | By design: the window is about to appear by itself, and `bringToFront` does nothing before that either |
+
+With S1-12's screens, tried in the real window, in light and dark: the folder picker (picked, closed, failed), links
+with each mouse button and key, reload, a crash, and quitting with a job running. Tried from the page and refused: going to,
+opening, framing, downloading from and sending a form to the app's address with a login, `view-source:`, `chrome:`,
+`devtools:`, `file:`, `ms-settings:` and `blob:`. Neither the start code nor the secret was in a command line.
