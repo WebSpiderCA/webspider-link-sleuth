@@ -9,8 +9,8 @@ rewritten to those files. Pure functions: nothing here opens a connection, a bro
 - `/` and `/docs/` are saved as `index.html` in their folder, `/about` as `about.html`, `/page.php` as `page.php.html`.
   A query becomes a short code: `/list?page=2` is `list__q-<code>.html`.
 - A file without an ending gets one from its content type.
-- A link to a saved file becomes a relative path with its `#fragment`; a link to anything else becomes a full address, so
-  it still works online.
+- A link to a saved file becomes a relative path with its `#fragment`. A link to anything else becomes a full address,
+  so it still works online.
 - Scripts aren't changed.
 
 ## Design
@@ -62,8 +62,8 @@ gets the code. `reservedNames` keeps names in the output folder itself free, suc
 ### Links in HTML
 
 `parse5` finds the tags and their positions, and the changes are made in the original text. Nothing is written back by
-`parse5`, so everything that isn't a link stays as it is, byte for byte: the doctype, spaces, comments, scripts, entities
-and mistakes in the markup.
+`parse5`, so everything that isn't a link stays as it is, byte for byte: the doctype, spaces, comments, scripts,
+entities and mistakes in the markup.
 
 | The four points of S1-02 | Here |
 |---|---|
@@ -114,8 +114,9 @@ site is written to disk and opened in Chrome with the network off, and `decodeTe
 Chrome for 17 pages.
 
 **Also tried by hand:** 300,000 random pieces of broken HTML, before and after rewriting, read by Chrome. The page was
-the same but for its links, which led to the right place. The differences left were in markup no real page has: a
-`<plaintext>` or `<title>` inside a `<select>`, and a CDATA section that isn't closed. A page of 5 MB with 180,000 links
+the same but for its links, and those compared led to the right place. The differences left (about 1 in 14,000 without
+`<select>`) were in markup no real page has, such as a `<title>` inside a `<select>`, or a CDATA section that isn't
+closed, and in `<noscript>`, which the comparison read without scripts. A page of 5 MB with 180,000 links
 takes about 3 seconds.
 
 ## What the callers must do
@@ -145,8 +146,8 @@ takes about 3 seconds.
 - **From disk, Chrome blocks** module scripts (`type="module"`), `<use href="file.svg#icon">` from another file, video
   captions and CSS masks. Tried in Chrome 158. The files are saved and linked; they work from any web server.
 - Addresses inside scripts, JSON, import maps, `data-src` and SVG files of their own aren't rewritten.
-- A page in an older character set can have non-ASCII text in a link's query. A browser sends that in the page's own set;
-  this tool reads it as UTF-8, so such a link may stay online.
+- A page in an older character set can have non-ASCII text in a link's query. A browser sends that in the page's own
+  set; this tool reads it as UTF-8, so such a link may stay online.
 - When two addresses want one name, which gets the plain one can change when the crawl finds other files.
 - Chrome guesses the character set of a long page without any label from its text. Here such a page is windows-1252.
 - Forms filled in offline need the site: they are sent there, as online.
