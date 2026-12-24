@@ -187,7 +187,7 @@ await session.close(); // In a finally.
 | Tasks waiting for a page wait for ever when the pool closes | Read | |
 | `--header` values, such as a password, go to every site a page uses or links to | Run | Except after a redirect: the known limit above |
 | The browser runs without its sandbox | Read | |
-| A refused cookie is ignored, so the site is checked as somebody not logged in | Read | |
+| A refused cookie is ignored, so the site is checked as somebody not logged in | Run | |
 | When setting up fails after the start, the browser stays running | Read | |
 | Ctrl+C ends the program before the report is written | Read | S1-08, which handles it |
 | Starting with a profile that is open opens a window in the user's browser | Read | |
