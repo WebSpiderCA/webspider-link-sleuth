@@ -49,8 +49,11 @@ type RunningProgram = {
 	result: Promise<ProgramResult>;
 	/** Wait until it has written a text to stderr. It rejects when the program ends without it. */
 	waitForText: (text: string) => Promise<void>;
-	/** Get what it has written to stdout so far. */
-	getStdout: () => string;
+	/**
+	 * Wait until it has written a whole line to stdout, and get that line. What it wrote to stderr later can arrive first: they
+	 * are two pipes. It rejects when the program ends without one.
+	 */
+	waitForLine: () => Promise<string>;
 };
 
 /** A program that runs in a terminal. */
@@ -127,14 +130,22 @@ function watchProgram(child: ChildProcess): RunningProgram {
 		child.once("error", reject);
 		child.once("close", (exitCode) => resolve({ exitCode, stdout, stderr }));
 	});
-	const waitForText = (text: string): Promise<void> =>
+	/** Look at what was written now, and each time more comes, until something is found. */
+	const waitUntilFound = <T>(find: () => T | undefined, name: string): Promise<T> =>
 		new Promise((resolve, reject) => {
 			const look = (): void => {
-				if (stderr.includes(text)) resolve();
+				const found = find();
+				if (found !== undefined) resolve(found);
 			};
-			child.stderr?.on("data", look);
-			child.once("close", () => reject(new Error(`It ended without writing "${text}": ${stdout}${stderr}`)));
+			for (const stream of [child.stdout, child.stderr]) stream?.on("data", look);
+			child.once("close", () => reject(new Error(`It ended without writing ${name}: ${stdout}${stderr}`)));
 			look();
 		});
-	return { result, waitForText, getStdout: () => stdout };
+	return {
+		result,
+		waitForText: async (text) => {
+			await waitUntilFound(() => stderr.includes(text) || undefined, `"${text}"`);
+		},
+		waitForLine: () => waitUntilFound(() => /^(.*?)\r?\n/.exec(stdout)?.[1], "a line to stdout"),
+	};
 }
