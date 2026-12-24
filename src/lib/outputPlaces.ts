@@ -190,9 +190,11 @@ export function getFolderKey(folder: string, platform: NodeJS.Platform = process
  * @param name The name. It throws when it can't be used
  */
 function checkFolderName(name: string): void {
+	if (name.length <= MAX_NAME_LENGTH && Buffer.byteLength(name) > MAX_NAME_BYTES) {
+		throw new AppError("bad-folder", "This name is too long for a folder. Use a shorter one.", NAME_FIELD);
+	}
 	const isGood =
 		name.length <= MAX_NAME_LENGTH &&
-		Buffer.byteLength(name) <= MAX_NAME_BYTES &&
 		!name.startsWith(".") &&
 		!name.startsWith(" ") &&
 		// It would be read as a part of an address.
@@ -223,7 +225,11 @@ function checkContent(folder: string, mode: JobMode): void {
 	throw new AppError("bad-folder", "This folder has other files in it. Choose an empty or new one.", OUTPUT_FIELD);
 }
 
-/** Check whether a folder has nothing in it but what a system puts there by itself. */
+/**
+ * Check whether a folder has nothing in it but what a system puts there by itself.
+ * @param folder The folder
+ * @return True when it is as good as empty. It throws when the folder can't be read
+ */
 function isEmptyFolder(folder: string): boolean {
 	try {
 		return readdirSync(folder).every((name) => SYSTEM_NAMES.has(name.toLowerCase()));
@@ -234,7 +240,7 @@ function isEmptyFolder(folder: string): boolean {
 
 /**
  * Check whether a folder is an earlier check's: a check has written its report there, so the files that the next one
- * replaces are a report's too. What else the user has put there stays as it is.
+ * replaces are a report's too. What else the user has put there stays, but not under the names of a report's files.
  * @param folder The folder
  * @return True when it is, and not also a mirror's
  */
@@ -250,7 +256,12 @@ function isCheckFolder(folder: string): boolean {
 	}
 }
 
-/** Read the first bytes of a file. The whole report can be larger than a text may be. */
+/**
+ * Read the first bytes of a file. The whole report can be larger than a text may be.
+ * @param path The file
+ * @param maxBytes How many bytes to read at most
+ * @return The bytes as text
+ */
 function readStart(path: string, maxBytes: number): string {
 	const file = openSync(path, "r");
 	try {
@@ -271,7 +282,11 @@ function readStats(path: string): Stats | null {
 	}
 }
 
-/** Say why the folder that a request wants can't be looked at. */
+/**
+ * Say why the folder that a request wants can't be looked at.
+ * @param err What went wrong
+ * @return The error for the request
+ */
 function makeFolderError(err: unknown): AppError {
 	return new AppError("bad-folder", `This folder can't be used: ${getErrorMessage(err)}.`, OUTPUT_FIELD);
 }

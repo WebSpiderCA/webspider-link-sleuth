@@ -113,15 +113,16 @@ function findMainOrigin(origins: readonly string[], startUrls: readonly string[]
 /**
  * Make a file name for another site's sitemap.
  * @param origin The site
- * @return The name without its extension, such as "sitemap-docs.example.com". Another site can have the same
+ * @return The name without its extension, such as "sitemap-docs.example.com". Another site can have the same name
  */
 function getSiteName(origin: string): string {
 	return `${BASE_NAME}-${new URL(origin).host.replace(UNSAFE_NAME_PATTERN, "_").slice(0, MAX_HOST_LENGTH)}`;
 }
 
 /**
- * Give a file a name that no other file has. Names meet when a host is on http and https, when hosts differ only in what
- * a file name can't keep, and when a host ends like the number of another site's part, as "example.com-1" does.
+ * Give a file a name that no other file has. Two files can want the same name when a host is on http and https, when
+ * hosts differ only in what a file name can't keep, and when a host looks like a part of another site's sitemap:
+ * "example.com-1" is also the first part of "example.com".
  * @param wantedName The name to give, without its extension
  * @param usedNames The names already given. The new one is added
  * @return The name, or one with a number behind it

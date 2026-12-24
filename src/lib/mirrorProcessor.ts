@@ -136,6 +136,14 @@ export class MirrorProcessor {
 			stopReason !== null && previous?.isFinished === true;
 		const saved = isKept(findings.stopReason) ? [] : findings.saved;
 		const mirror = await finisher.prepareFiles({ ...findings, saved });
+		// Before anything else is written: on a disk that has failed, that may fail too, and its error would be the only one.
+		let isErrorLogged = false;
+		const logStopError = (): void => {
+			if (mirror.stopError === null || isErrorLogged) return;
+			isErrorLogged = true;
+			logger.error(`ERROR: ${mirror.stopError} The mirror is incomplete.`);
+		};
+		logStopError();
 		// Asked again after the files are placed: the disk can fail then too.
 		const getStopReason = (): MirrorManifest["stopReason"] =>
 			mirror.stopError === null ? findings.stopReason : "failed";
@@ -175,7 +183,7 @@ export class MirrorProcessor {
 			getStopReason() === null ? "finished" : "unfinished",
 			isOldCopyKept ? oldFiles : getOldFiles(previous, relPaths),
 		);
-		if (mirror.stopError !== null) logger.error(`ERROR: ${mirror.stopError} The mirror is incomplete.`);
+		logStopError();
 		if (!isOldCopyKept) await folder.writeManifest(manifest);
 		if (!isOldCopyKept) this.reportEnd(manifest);
 

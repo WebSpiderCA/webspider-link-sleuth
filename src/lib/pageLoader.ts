@@ -144,7 +144,7 @@ async function waitUntilLoaded(page: Page, deadline: number, signal?: AbortSigna
  */
 async function getShownType(page: Page, timeoutMs: number, signal?: AbortSignal): Promise<string> {
 	const deadline = performance.now() + timeoutMs;
-	let timeoutMsg = "The page is too busy to be read.";
+	let timeoutMsg = "The page is too busy to be read, or its HTML didn't all come in time.";
 	let isSentOn = false;
 	while (parseHttpUrl(page.url())) {
 		try {

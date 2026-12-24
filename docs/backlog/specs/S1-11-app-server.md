@@ -311,7 +311,8 @@ Only additions that fit the types as they were:
 - **What is in the folder already:** S1-10 decides whether a mirror may use it: an empty one or an earlier mirror's. A
   check may only use an empty one or an earlier check's. Its files have ordinary names, such as `sitemap.xml`, and could
   take the place of the user's own. An earlier check's folder is one whose `report.json` starts as this program writes it,
-  and that has no `mirror.json`. What else the user has put there stays, and doesn't keep the next check out.
+  and that has no `mirror.json`. What else the user has put there stays, but not under the
+  names of a report's files, and doesn't keep the next check out.
 - **One job for each folder:** a second one is refused as long as the first runs or waits.
 - **The browser profile** for `keepLogins` is the app's own, in `base`. A request can't name another.
 
