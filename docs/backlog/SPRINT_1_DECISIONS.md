@@ -121,6 +121,7 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 110 | 2026-12-24 | S1-14 | One column of the option tables names each option's setting in the app | One table then serves both | Remove the column, and its check in `scripts/docs.test.ts` | |
 | 111 | 2026-12-24 | S1-14 | To serve a copy with a web server, the README suggests Python's own, reachable from this computer only | Many have it, and it needs no installation | Edit `docs/README.md` | |
 | 112 | 2026-12-24 | Close | The leftover nits sweep starts while the last two parts are still in review, in a checkout of its own | It starts with the two tests that sometimes fail, which don't touch those parts. The rule starts it after the last merge; their nits are added at its end | Nothing to undo | |
+| 113 | 2026-12-24 | Close | A check that could not read a single page ends with exit code 3, also without `--fail-on-broken`; its report is still written. With `--fail-on-broken`, broken links still give 1 | A site that blocks the checker altogether passed a build with 0. A mirror that saved nothing already ends with 3, and another crawler, SiteOne, does the same | Easy now, harder once people's scripts use it | |
 
 ## Planned, unless the owner objects first
 
