@@ -124,6 +124,12 @@ failed before.
 | 6 | An error with CR line ends could keep its headers | The first line ends at a CR or an LF |
 | 7 | `/%72obots.txt` wasn't treated as `/robots.txt` | Compared octet by octet, like every rule |
 
+Fix check 1, of 6c58d01, confirmed all seven and found nothing new.
+
+**Leftover nits (fix check 1):**
+- `src/lib/siteDelay.ts`, `setCrawlDelay`: it accepts `Infinity` and `NaN`. Only a direct caller could pass one, since
+  the parser never gives one.
+
 ## Notes
 
 - `sleep` and `waitOrCancel` aren't general helpers for S1-03 to provide: they exist for cancelling a crawl.
