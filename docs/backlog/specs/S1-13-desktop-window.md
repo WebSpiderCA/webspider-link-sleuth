@@ -151,6 +151,7 @@ secret in the wrong encoding; it finds it now), and `before-quit`, which the win
 | 8. No test of `scripts/gui.ts`, and none of a page that can't be loaded in the real app | Fixed, and the second one found the next row |
 | Beside it: when the page can't be loaded, Electron prints a warning with the whole address, the start code included | Fixed: `logWarnings` |
 | 9. A second start is lost while the server starts | By design: the window is about to appear by itself, and `bringToFront` does nothing before that either |
+| Fix check 1: nothing new. CI failed once: Windows took more than 30 seconds to list the programs, so the test couldn't see that all had ended | Fixed: it is asked again after 15 seconds, for up to a minute |
 
 With S1-12's screens, tried in the real window, in light and dark: the folder picker (picked, closed, failed), links
 with each mouse button and key, reload, a crash, and quitting with a job running. Tried from the page and refused: going to,

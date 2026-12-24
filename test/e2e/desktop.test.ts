@@ -32,7 +32,7 @@ import {
 	WAIT,
 } from "../fixtures/desktopApp";
 import { startFixtureSite } from "../fixtures/fixtureSite";
-import { findProcesses } from "../fixtures/processes";
+import { waitForNoProcesses } from "../fixtures/processes";
 import { makePage } from "../fixtures/sampleSite";
 
 /** Longer than any test: the page never answers. */
@@ -40,7 +40,8 @@ const NEVER_MS = 600_000;
 const OUTPUT_NAME = "WebSpiderOut";
 /** How long a program in a terminal may take to begin. */
 const TERMINAL_MS = 90_000;
-const TERMINAL_TEST_MS = 150_000;
+/** For a test that also waits for every program to end. */
+const LONG_TEST_MS = 150_000;
 /** What `getSeen` has for closing the app while one job runs. */
 const END_QUESTION = { message: "A check or copy is still running.", buttons: ["Quit", "Keep running"] };
 
@@ -346,7 +347,7 @@ describe.skipIf(skipReason !== null)(
 			expect(y).toBeGreaterThanOrEqual(area.y);
 		});
 
-		it("asks before it closes while a job runs, then ends the job properly", async () => {
+		it("asks before it closes while a job runs, then ends the job properly", { timeout: LONG_TEST_MS }, async () => {
 			const app = await start();
 			await startLongCheck();
 			await app.closeWindow();
@@ -362,7 +363,7 @@ describe.skipIf(skipReason !== null)(
 			await app.closeWindow();
 			expect(await app.waitForEnd()).toBe(0);
 			expect(readReport().summary).toMatchObject({ stopReason: "cancelled", ok: 1 });
-			await vi.waitFor(async () => expect(await findProcesses(home)).toEqual([]), WAIT);
+			await waitForNoProcesses(home);
 		});
 
 		// Windows has no such signal: there, it would end the program at once.
@@ -381,21 +382,27 @@ describe.skipIf(skipReason !== null)(
 			expect(stderr).toMatch(/BOX WebSpider Link Sleuth: The app can't start\.\s+Can't make the folder/);
 		});
 
-		it("says why its page can't be shown, without the start code, and ends with 3", async () => {
-			// Nothing listens there. Electron's error has the address that couldn't be loaded.
-			const stub = writeStub(`
+		it(
+			"says why its page can't be shown, without the start code, and ends with 3",
+			{ timeout: LONG_TEST_MS },
+			async () => {
+				// Nothing listens there. Electron's error has the address that couldn't be loaded.
+				const stub = writeStub(`
 				const { BrowserWindow } = require("electron");
 				const { loadURL } = BrowserWindow.prototype;
 				BrowserWindow.prototype.loadURL = function (address) {
 					return loadURL.call(this, address.replace(/:\\d+/, ":9"));
 				};
 			`);
-			const { exitCode, stderr } = await runElectron(["-r", stub]);
-			expect(exitCode).toBe(3);
-			expect(stderr).toMatch(/BOX WebSpider Link Sleuth: The app can't start\.\s+The app's page can't be shown: ERR_/);
-			expect(stderr).not.toMatch(/start=[\w-]/);
-			await vi.waitFor(async () => expect(await findProcesses(home)).toEqual([]), WAIT);
-		});
+				const { exitCode, stderr } = await runElectron(["-r", stub]);
+				expect(exitCode).toBe(3);
+				expect(stderr).toMatch(
+					/BOX WebSpider Link Sleuth: The app can't start\.\s+The app's page can't be shown: ERR_/,
+				);
+				expect(stderr).not.toMatch(/start=[\w-]/);
+				await waitForNoProcesses(home);
+			},
+		);
 
 		it(
 			"ends with Ctrl+C in the terminal that npm run gui was started in",
@@ -415,9 +422,9 @@ describe.skipIf(skipReason !== null)(
 				expect(hasBegun, stderr).toBe(true);
 				expect(stderr).toContain("Ending the app.");
 				expect(exitCode).toBe(0);
-				await vi.waitFor(async () => expect(await findProcesses(home)).toEqual([]), WAIT);
+				await waitForNoProcesses(home);
 			},
-			TERMINAL_TEST_MS,
+			LONG_TEST_MS,
 		);
 	},
 );
