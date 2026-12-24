@@ -212,15 +212,18 @@ describe("decodeText", () => {
 	it("reads the @charset of a style sheet as Chrome does", async () => {
 		const page = await session.context.newPage();
 		site.add("/page", { type: "text/html; charset=utf-8", body: "<link rel=stylesheet href=/style><p>" });
-		for (const label of ["koi8-r", " koi8-r", "koi8-r ", "utf-16", "nonsense"]) {
-			const body = Buffer.from(`@charset "${label}"; p { font-family: "\xcf\xf0" }`, "latin1");
-			site.add("/style", { type: "text/css", body });
-			await page.goto(site.getUrl("/page"));
+		try {
+			for (const label of ["koi8-r", " koi8-r", "koi8-r ", "utf-16", "nonsense"]) {
+				const body = Buffer.from(`@charset "${label}"; p { font-family: "\xcf\xf0" }`, "latin1");
+				site.add("/style", { type: "text/css", body });
+				await page.goto(site.getUrl("/page"));
 
-			const font = await page.evaluate(() => getComputedStyle(document.querySelector("p")!).fontFamily);
-			const { text } = decodeText(body, { kind: "css", contentType: "text/css", fallbackCharset: "utf-8" });
-			expect(`${label}: ${text}`).toContain(font.replaceAll('"', ""));
+				const font = await page.evaluate(() => getComputedStyle(document.querySelector("p")!).fontFamily);
+				const { text } = decodeText(body, { kind: "css", contentType: "text/css", fallbackCharset: "utf-8" });
+				expect(`${label}: ${text}`).toContain(font.replaceAll('"', ""));
+			}
+		} finally {
+			await page.close();
 		}
-		await page.close();
 	});
 });

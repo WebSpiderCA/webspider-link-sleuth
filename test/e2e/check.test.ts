@@ -5,7 +5,7 @@ import type { CheckReport, UrlRecord } from "../../src/types/report";
 import type { SiteCertificate } from "../fixtures/certificates";
 import type { FixtureSite } from "../fixtures/fixtureSite";
 
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -478,13 +478,14 @@ describe.concurrent("a link check", () => {
 });
 
 describe("a link check whose browser stops", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
 	it("reports what it found so far, and calls nothing broken for it", async () => {
 		const launch = BrowserClient.prototype.launch;
 		let closeBrowser = async (): Promise<void> => {};
-		const spy = vi.spyOn(BrowserClient.prototype, "launch").mockImplementation(async function (
-			this: BrowserClient,
-			options,
-		) {
+		vi.spyOn(BrowserClient.prototype, "launch").mockImplementation(async function (this: BrowserClient, options) {
 			const session = await launch.call(this, options);
 			closeBrowser = async () => session.context.browser()?.close();
 			return session;
@@ -501,7 +502,6 @@ describe("a link check whose browser stops", () => {
 				},
 			},
 		);
-		spy.mockRestore();
 
 		expect(run.report).toMatchObject({ stopReason: "failed", stopError: "The browser stopped unexpectedly" });
 		expect(run.report.summary).toMatchObject({ ok: 1, unchecked: 2, broken: 0, isPartial: true });
@@ -509,17 +509,21 @@ describe("a link check whose browser stops", () => {
 });
 
 /**
- * Let Chrome take any certificate until the spy is restored. It would fetch a missing one, but not for an authority made
+ * Let Chrome take any certificate until the test ends. It would fetch a missing one, but not for an authority made
  * up here. What is still broken then never got as far as the browser.
  */
-function acceptCertificates(): { mockRestore: () => void } {
+function acceptCertificates(): void {
 	const launch = BrowserClient.prototype.launch;
-	return vi.spyOn(BrowserClient.prototype, "launch").mockImplementation(function (this: BrowserClient, options) {
+	vi.spyOn(BrowserClient.prototype, "launch").mockImplementation(function (this: BrowserClient, options) {
 		return launch.call(this, { ...options, ignoreHttpsErrors: true });
 	});
 }
 
 describe("a crawl of sites that don't send every certificate", () => {
+	afterEach(() => {
+		vi.restoreAllMocks();
+	});
+
 	it("calls broken only what the browser warns about, for the site itself and for others", async () => {
 		const authority = makeTestAuthority();
 		trusted.certs.push(authority.rootCert);
@@ -532,7 +536,7 @@ describe("a crawl of sites that don't send every certificate", () => {
 		sites.push(...Object.values(others));
 		for (const other of Object.values(others)) other.add("/", { body: "Fine", type: "text/plain" });
 		const otherUrls = Object.values(others).map((other) => other.getOtherSiteUrl("/"));
-		const spy = acceptCertificates();
+		acceptCertificates();
 		const run = await check(
 			(site) => {
 				const files = `<link rel="stylesheet" href="/old.css"><a href="/a.zip">Zip</a><a href="/gone.pdf">Gone</a>`;
@@ -547,7 +551,6 @@ describe("a crawl of sites that don't send every certificate", () => {
 			},
 			{ certificate: authority.makeSite({ issuer: "middle" }) },
 		);
-		spy.mockRestore();
 
 		expect(run.get("/next")).toMatchObject({ status: "ok", crawl: "done" });
 		expect(run.get("/private")).toMatchObject({ status: "skipped", reason: "robots.txt" });
@@ -581,9 +584,8 @@ describe("a crawl of sites that don't send every certificate", () => {
 		site.add("/private", makePage("Private", ""));
 		site.add("/video.mp4", { body: video, type: "video/mp4" });
 		const target = mkdtempSync(join(folder, "mirror-"));
-		const spy = acceptCertificates();
+		acceptCertificates();
 		await runMirror(site.getUrl("/"), target);
-		spy.mockRestore();
 		const files = await listFiles(target);
 		const saved = files.find((path) => path.endsWith("/video.mp4"));
 

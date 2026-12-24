@@ -240,6 +240,7 @@ describe("a mirror", () => {
 		expect(String(await readSaved(manifest, "/file?id=1"))).toBe("%PDF");
 		const sent = manifest.entries.find(({ url }) => url === site.getUrl("/sent.html"));
 		expect(sent).toMatchObject({ kind: "page", note: expect.stringContaining("a download") });
+		expect(sent?.redirectedFrom).toEqual([site.getUrl("/to")]);
 	});
 
 	it("holds every rule for where a link leads too, and asks for nothing that robots.txt doesn't allow", async () => {
