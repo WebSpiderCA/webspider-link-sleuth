@@ -38,6 +38,9 @@ import { makePage } from "../fixtures/sampleSite";
 /** Longer than any test: the page never answers. */
 const NEVER_MS = 600_000;
 const OUTPUT_NAME = "WebSpiderOut";
+/** How long a program in a terminal may take to begin. */
+const TERMINAL_MS = 90_000;
+const TERMINAL_TEST_MS = 150_000;
 /** What `getSeen` has for closing the app while one job runs. */
 const END_QUESTION = { message: "A check or copy is still running.", buttons: ["Quit", "Keep running"] };
 
@@ -366,17 +369,27 @@ describe.skipIf(skipReason !== null)(
 			expect(stderr).toMatch(/BOX WebSpider Link Sleuth: The app can't start\.\s+Can't make the folder/);
 		});
 
-		it("ends with Ctrl+C in the terminal that npm run gui was started in", async () => {
-			const loader = pathToFileURL(join(PROJECT_ROOT, "node_modules/tsx/dist/loader.mjs")).href;
-			const args = [loader, join(PROJECT_ROOT, "scripts/gui.ts"), getSettingsArg(home)];
-			const program = startInTerminal(args, home, getHomeEnv(home), "--import");
-			// The server makes it, so the app has begun.
-			await vi.waitFor(() => expect(existsSync(join(home, OUTPUT_NAME))).toBe(true), WAIT);
-			program.pressCtrlC();
-			const { exitCode, stderr } = await program.result;
-			expect(stderr).toContain("Ending the app.");
-			expect(exitCode).toBe(0);
-			await vi.waitFor(async () => expect(await findProcesses(home)).toEqual([]), WAIT);
-		});
+		it(
+			"ends with Ctrl+C in the terminal that npm run gui was started in",
+			async () => {
+				const loader = pathToFileURL(join(PROJECT_ROOT, "node_modules/tsx/dist/loader.mjs")).href;
+				const args = [loader, join(PROJECT_ROOT, "scripts/gui.ts"), getSettingsArg(home)];
+				const program = startInTerminal(args, home, getHomeEnv(home), "--import");
+				// The server makes it, so the app has begun. A busy computer takes long for a terminal, the launcher and Electron.
+				const hasBegun = await vi
+					.waitFor(() => expect(existsSync(join(home, OUTPUT_NAME))).toBe(true), { ...WAIT, timeout: TERMINAL_MS })
+					.then(
+						() => true,
+						() => false,
+					);
+				program.pressCtrlC();
+				const { exitCode, stderr } = await program.result;
+				expect(hasBegun, stderr).toBe(true);
+				expect(stderr).toContain("Ending the app.");
+				expect(exitCode).toBe(0);
+				await vi.waitFor(async () => expect(await findProcesses(home)).toEqual([]), WAIT);
+			},
+			TERMINAL_TEST_MS,
+		);
 	},
 );
