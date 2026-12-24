@@ -1,0 +1,118 @@
+# S1-12: App screens
+
+The page of the app: start a link check or a copy of a site, watch it, look at what it found, and find earlier ones. It
+talks to S1-11's server, whose spec has the API and "Rules for the page". S1-13 shows the same page in a window of its
+own.
+
+## Kept from the prototype
+
+- One page, without a framework or anything from another server.
+- A link check and a mirror from one form, with every setting of the command line that makes sense in an app.
+- Progress, numbers and a log while a job runs; a stop button; the job goes on when the page is reloaded.
+- Results with a button for the report, the copy and the folder.
+
+Changed on purpose:
+
+- **The look:** the logo and its blues, in light and dark, with the colours of the reports. Not the purple and cyan.
+- **Words:** "copy" instead of "mirror", "clicks" instead of "depth", seconds instead of milliseconds. The command
+  line's words stay as they are.
+- **What the form remembers:** nothing after the page is closed. Settings come back from an earlier job ("Change
+  settings"), which the server keeps. The page's address has another port each time, so the browser would forget them
+  anyway, or hand them to whatever program uses that port next.
+- **No "fail when links are broken" and no profile folder:** S1-11 has neither.
+
+## The page
+
+One column, and from 1,060 pixels a second one at the right for the list of jobs. In a narrow window the list is below,
+and a link at the top leads to it.
+
+- **Start** (`/`): what to do (two choices), the address, two or three settings, the button, and "More settings".
+- **A job** (`/#job=<id>`): what it is, how it goes or went, what to do next, the result, the settings and the log. The
+  address is in the history, so back and reload work.
+- **The list:** jobs that run or wait, and earlier ones, newest first.
+
+### States
+
+| State | What the page shows |
+|---|---|
+| Nothing yet | One sentence about what the app does, one field, one button |
+| Queued | That it waits for its turn, and why. A button to take it out |
+| Running | What it is doing, a bar, the numbers, the address it is at, and problems as they are found |
+| Stopping | That what was found is being written |
+| Finished | A sentence with the verdict, then what to repair |
+| Cancelled, with a result | The same, and that it is partial, with the reasons |
+| Cancelled or failed without one | Why, and what to do: try again, or change the settings |
+| A finished copy kept after a failed update | That the earlier copy is still there, unchanged, and that the numbers are of the failed run |
+| Connection lost | A line at the top. The page tries again by itself, and what it shows stays |
+| App closed | A line at the top that says so. Reports and copies are in their folder |
+| No browser | What to install, and a button to look again. The form's button is off |
+| No session | Only "Open the app again" |
+
+### Results
+
+- **What is broken comes first, and one row is one repair:** an address that doesn't work, with all the places where it
+  is found. Links to a missing part of a page are one row for each part, and addresses nobody can open one for each
+  text.
+- **Then what isn't known:** blocked addresses and unread pages, each with a sentence that says why they aren't broken.
+- **Then what works but may be worth a look:** redirects, closed at first.
+- A list shows the first 100. When there are more, it says so and leads to the report.
+
+## Design
+
+State is in one place, `AppStore`. Events change it, and views read it. What changed is drawn at most ten times a second,
+and only where a text or a row is different.
+
+```text
+ApiClient ── EventFeed ──> AppStore ──> views (StartView, JobPage, JobList, Announcer)
+    └──────── AppActions <───────────── buttons
+```
+
+| File in `src/app/` | What |
+|---|---|
+| `app.ts` | Makes the parts and connects them |
+| `apiClient.ts` | `ApiClient`: the secret, and requests with it; `ApiError` |
+| `eventFeed.ts` | `EventFeed`: connects, reads the stream, connects again |
+| `appStore.ts` | `AppStore`: jobs, the job that is shown, the connection. Knows which event is newer than which reply |
+| `appActions.ts` | `AppActions`: what buttons do, and where the page is |
+| `settingFields.ts` | The table of settings: labels, help, kind, group |
+| `formValues.ts` | From settings to the texts of a form, and back, with a message for each wrong field |
+| `jobTexts.ts`, `problemTexts.ts` | The words for jobs, numbers, problems and reasons |
+| `repairs.ts` | Groups what is broken, one entry for each repair |
+| `dom.ts`, `keyedList.ts` | Makes elements from text; changes only the rows that differ |
+| `startView.ts`, `settingInputs.ts`, `outputInput.ts` | The form |
+| `jobPage.ts`, `liveView.ts`, `resultView.ts`, `mirrorView.ts`, `resultList.ts`, `logView.ts` | A job |
+| `jobList.ts`, `connectionView.ts`, `announcer.ts` | The list, the lines about the connection, what a screen reader hears |
+| `index.html`, `app.css` with `palette.css`, `form.css`, `job.css` | The page and its styles |
+
+- **Colours:** `palette.css` has them, and a test checks that they are the same as in the reports
+  (`src/lib/reportStyles.ts`), and that each text has a contrast of at least 4.5:1 on its ground, in light and dark.
+- **Hostile text** only ever becomes a text node (`dom.ts` has no other way), and an address becomes a link only through
+  `getSafeHref`. `toSingleLine` takes out characters that turn the text around them.
+- **Events and replies cross.** A reply has the number of the last event in it. The store drops older events, keeps
+  newer ones, and holds back those of a job while its details are on the way.
+- **Many events:** each costs a little work in the store and none on the page. The page shows the first 100 problems and
+  the last 500 lines of the log.
+- **What is typed in a secret field** goes to the server in the request, and nowhere else: not into storage, an address
+  or a message. After the start the form is made anew.
+
+## Tests
+
+Unit tests for the modules without a page: the client, the feed, the store, the form's values, the words, the groups, the
+palette. There is no browser in the unit tests, so the views are tested in a real Chrome (`test/e2e/app*.test.ts`)
+against the real server: whole jobs on the fixture site, and each state with jobs that the test ends itself. Every one of
+those tests fails when the page logs an error or breaks its Content-Security-Policy.
+
+## Defects in the prototype
+
+| Defect | Test |
+|---|---|
+| Start addresses are kept in the browser with their user names and passwords | `appStates`: storage has nothing but the session's secret |
+| One failed request while a job runs shows the job as failed, for good, though it goes on | `eventFeed`, `appStates` |
+| A number that can't be read, such as "3o", counts as empty, so the default is used without a word | `formValues` |
+| Messages about mistakes disappear after 4.6 seconds, and don't say which field | `appForm` |
+| Every line of the log is read out by a screen reader | `appForm` |
+| The log jumps to its end with each line, also while the user reads further up | `appStates` |
+| Links with an address that can't be opened lead to "#", the page itself | `appStates` |
+| Only one job can be seen; earlier ones can't be found | `appJobs` |
+| Tabs that can't be used with the arrow keys, though they say they are tabs | `appForm` |
+| Colours are set in the script, so there is no light theme | `palette` |
