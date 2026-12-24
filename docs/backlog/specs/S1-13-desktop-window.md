@@ -157,3 +157,8 @@ With S1-12's screens, tried in the real window, in light and dark: the folder pi
 with each mouse button and key, reload, a crash, and quitting with a job running. Tried from the page and refused: going to,
 opening, framing, downloading from and sending a form to the app's address with a login, `view-source:`, `chrome:`,
 `devtools:`, `file:`, `ms-settings:` and `blob:`. Neither the start code nor the secret was in a command line.
+
+**Leftover nits (fix check 2):** `test/fixtures/processes.ts:17`: a list of programs that takes 15 to 30 seconds each time
+now fails a test that would have waited. A longer limit, or one only in `waitForNoProcesses`, is better, and
+`gui.test.ts:137,143` and `programEnd.test.ts:62,76` could use that function. `test/e2e/desktop.test.ts:44`: the waits of
+the Ctrl+C test can add up to its whole time limit of 150 seconds; 180 leaves room.
