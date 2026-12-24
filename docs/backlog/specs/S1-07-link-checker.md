@@ -73,8 +73,8 @@ checked (b); `SiteClient` gets a `PageClient` (b).
 
 ### Pages
 
-1. `robots.txt` says no: `skipped`. It couldn't be read: `skipped` with `robots-unreachable`, or `broken` when the host
-   didn't answer at all.
+1. `robots.txt` says no: `skipped`. It couldn't be read: `skipped` with `robots-unreachable`, or `broken` when the site
+   didn't answer any request at all. One that answers later, or only for other addresses, makes that `skipped` too.
 2. `siteDelay.wait`, then `loadPage`, in a page of its own.
 3. **A dropped connection** is tried once more, a second later. **A 429** too, after the pause below.
 4. **Chrome couldn't open it:** it is asked for directly, with one GET. When that works, the page itself isn't broken:
@@ -309,6 +309,12 @@ Fix check 1 (no ROGUE line, every command allowed): all fixed. Three defects, al
 Leftover nits (fix check 1):
 - `src/lib/crawlPlan.ts`, `planCheck`: several links to one style sheet that must be read again each queue a check. Only
   the first makes a request.
+
+Fix check 2 (no ROGUE line, every command allowed): two defects, both fixed.
+- The page behind a redirect was still broken when its `robots.txt` gave no answer and it had a check of its own. The
+  cause was wider: all pages of a site that answers everything but `robots.txt` were broken, and the report didn't say
+  that it was partial. Now an origin that has answered any request isn't gone.
+- N1: a style sheet read again that is now redirected lost the redirect and the address it leads to.
 
 ## Defects in the prototype
 

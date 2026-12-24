@@ -405,6 +405,17 @@ describe.concurrent("a link check", () => {
 		expect(run.report.summary.isPartial).toBe(true);
 	});
 
+	it("doesn't call the pages of a site broken that only gives no answer for its robots.txt", async () => {
+		const run = await check((site) => {
+			site.add("/robots.txt", { drop: "before" });
+			site.add("/", makeLinks("/a"));
+			site.add("/a", makePage("A", ""));
+		});
+
+		expect(run.get("/a")).toMatchObject({ status: "skipped", reason: "robots-unreachable" });
+		expect(run.report.summary).toMatchObject({ broken: 0, isPartial: true });
+	});
+
 	it("tells what is missing of pages that can't be read whole, and doesn't call them broken", async () => {
 		const run = await check(
 			(site) => {

@@ -2,6 +2,7 @@ import type { PageLoad } from "../types/browser";
 import type { Answer, CheckOptions } from "../types/crawl";
 import type { Logger } from "../types/logger";
 import type { BrokenAnchor, StopReason } from "../types/report";
+import type { RobotsDecision } from "../types/robots";
 import type { CheckResult } from "./checkResults";
 import type { CrawlReporter } from "./crawlProgress";
 import type { CrawlScope } from "./crawlScope";
@@ -43,6 +44,9 @@ export type CrawlFindings = ReturnType<LinkRecords["getFindings"]> & {
 	stopError: string | null;
 };
 
+/** Why robots.txt doesn't let us open an address. */
+type Refusal = Extract<RobotsDecision, { isAllowed: false }>;
+
 /** What a visit to a page gave: the entry of the address that answered, and what was read there. */
 type ReadVisit = {
 	/** Null when there was no room for it. */
@@ -67,6 +71,10 @@ export class SiteChecker {
 	private pageQueue: WorkQueue;
 	private checkQueue: WorkQueue;
 	private plan: CrawlPlan;
+	/** The origins that have answered a request. One whose robots.txt then gives no answer is there all the same. */
+	private answeredOrigins: Set<string>;
+	/** The addresses that count as broken because nothing of their origin has answered yet. */
+	private unanswered: Array<{ entry: LinkEntry; decision: Refusal }>;
 	private stopError: string | null;
 
 	/**
@@ -87,6 +95,8 @@ export class SiteChecker {
 		const { records, anchors } = this;
 		const startCheck = (entry: LinkEntry): void => this.queueCheck(entry);
 		this.plan = new CrawlPlan({ scope, records, anchors, reporter, logger, startCheck }, options);
+		this.answeredOrigins = new Set<string>();
+		this.unanswered = [];
 		this.stopError = null;
 	}
 
@@ -143,7 +153,7 @@ export class SiteChecker {
 		const url = new URL(entry.record.url);
 		const decision = await visitor.checkRobots(url, this.tools.scope.isStart(url));
 		if (!decision.isAllowed) {
-			this.plan.settle(entry, getRefusedResult(decision));
+			this.settleRefused(entry, decision);
 			return;
 		}
 		const visit = await visitor.visit(url, (page, load) => this.readVisit(entry, page, load));
@@ -173,6 +183,7 @@ export class SiteChecker {
 	 */
 	private async readVisit(entry: LinkEntry, page: Page, load: PageLoad): Promise<ReadVisit> {
 		const { scope, session, logger } = this.tools;
+		this.addAnswered(load);
 		const url = new URL(entry.record.url);
 		const finalUrl = new URL(load.finalUrl);
 		const isStart = scope.isStart(url);
@@ -190,7 +201,7 @@ export class SiteChecker {
 			// Looked at after the wait: it may have had its own turn meanwhile.
 			if (target.isClaimed) return visit;
 			if (!decision.isAllowed) {
-				this.plan.settle(target, getRefusedResult(decision, true));
+				this.settleRefused(target, decision);
 				return visit;
 			}
 			target.isClaimed = true;
@@ -218,6 +229,7 @@ export class SiteChecker {
 		const answer = await this.linkChecker.confirm(new URL(entry.record.url));
 		// Chrome's own words, as for other pages.
 		if (answer.status === null) answer.error = error;
+		else this.addAnswered(answer);
 		if (answer.finalUrl === entry.record.url && isPageAnswer(entry, answer)) {
 			const result = getAnswerResult(answer, "request");
 			this.plan.settle(entry, { ...result, kind: "page", crawl: "failed", crawlError: error });
@@ -244,21 +256,51 @@ export class SiteChecker {
 		if (record.kind === "page") {
 			const decision = await this.tools.session.visitor.checkRobots(url);
 			if (!decision.isAllowed) {
-				this.plan.settle(entry, getRefusedResult(decision));
+				this.settleRefused(entry, decision);
 				return;
 			}
 		}
 		const answer = await this.linkChecker.check(url, isCss);
+		if (answer.status !== null) this.addAnswered(answer);
 		const refusal = await this.findRefusal(entry, answer);
 		// It was found as a page to open meanwhile, or another address led to it.
 		if (!isReadAgain && (entry.isPageQueued || entry.isSettled)) return;
 		entry.isCssRead ||= answer.content !== null;
-		// One that is read again has its result, which may be Chrome's: only a failure is news.
-		if (!isReadAgain || judgeAnswer(answer).status !== "ok") {
+		// One that is read again has its result, which may be Chrome's: only a failure or another way there is news.
+		const isSameEnd = answer.finalUrl === (record.finalUrl ?? record.url);
+		if (!isReadAgain || !isSameEnd || judgeAnswer(answer).status !== "ok") {
 			this.addRedirect(entry, answer);
 			this.plan.settleAnswer(entry, answer, "request", refusal);
 		}
 		if (answer.content) this.plan.addLinks(findCssFileLinks(answer.content, answer.finalUrl), (record.depth ?? 0) + 1);
+	}
+
+	/**
+	 * Record an address whose site's robots.txt doesn't let us open it.
+	 * @param entry The address
+	 * @param decision What robots.txt says
+	 */
+	private settleRefused(entry: LinkEntry, decision: Refusal): void {
+		const hasAnswered = this.answeredOrigins.has(new URL(entry.record.url).origin);
+		const result = getRefusedResult(decision, hasAnswered);
+		if (result.status === "broken") this.unanswered.push({ entry, decision });
+		this.plan.settle(entry, result);
+	}
+
+	/**
+	 * Note that an address and those that led to it have answered. What counted as broken because its origin seemed to be
+	 * gone gets its result anew.
+	 * @param answer Its answer
+	 */
+	private addAnswered({ finalUrl, redirects }: Pick<Answer, "finalUrl" | "redirects">): void {
+		for (const address of [finalUrl, ...redirects.map(({ url }) => url)]) {
+			const { origin } = new URL(address);
+			if (this.answeredOrigins.has(origin)) continue;
+			this.answeredOrigins.add(origin);
+			const waiting = this.unanswered;
+			this.unanswered = [];
+			for (const { entry, decision } of waiting) this.settleRefused(entry, decision);
+		}
 	}
 
 	/**

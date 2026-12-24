@@ -328,15 +328,33 @@ describe("SiteChecker", () => {
 
 	it("shows a robots.txt that can't be read, and calls a site broken that isn't there", async () => {
 		const reason = "unreachable" as const;
+		const robots: RobotsDecision = { isAllowed: false, reason, status: null, error: "robots.txt: refused" };
+		// These seem gone until a page, a file or a page that Chrome can't open answers there.
+		const others = ["https://1.site.test/1", "https://2.site.test/1", "https://3.site.test/1"];
 		pages = {
-			"/": { links: ["/a", "/b"] },
+			"/": {
+				links: ["/a", "/b", "https://gone.site.test/", "/old", "/busy"].concat(others),
+				files: [`${others[1]}.png`],
+			},
 			"/a": { robots: { isAllowed: false, reason, status: 503, error: "robots.txt: HTTP 503" } },
-			"/b": { robots: { isAllowed: false, reason, status: null, error: "robots.txt: refused" } },
+			"/b": { robots },
+			"https://gone.site.test/": { robots },
+			"/old": { to: `${others[0]}/2`, ms: 30 },
+			[`${others[1]}.png`]: { type: "image/png", ms: 30 },
+			"/busy": { error: "Timeout", to: `${others[2]}/2`, ms: 30 },
 		};
-		const { get } = await crawl();
+		for (const other of others) pages[other] = pages[`${other}/2`] = { robots };
+		const { get } = await crawl({ sameDomain: true });
 
 		expect(get("/a")).toMatchObject({ status: "skipped", reason: "robots-unreachable", error: "robots.txt: HTTP 503" });
-		expect(get("/b")).toMatchObject({ status: "broken", error: "robots.txt: refused" });
+		for (const path of ["/b", ...others]) {
+			expect(get(path)).toMatchObject({
+				status: "skipped",
+				reason: "robots-unreachable",
+				error: "robots.txt: refused",
+			});
+		}
+		expect(get("https://gone.site.test/")).toMatchObject({ status: "broken", error: "robots.txt: refused" });
 	});
 
 	it("looks up parts of pages only when asked, and only on pages it read", async () => {
@@ -457,6 +475,23 @@ describe("SiteChecker", () => {
 		for (const path of ["/new", "/new2"]) {
 			expect(get(path)).toMatchObject({ status: "skipped", reason: "robots-unreachable", error: "refused" });
 		}
+	});
+
+	it("records where a style sheet leads when only the second request is redirected", async () => {
+		let count = 0;
+		pages = {
+			"/": { links: ["/theme.css", "/1"] },
+			"/theme.css": { type: "text/plain", onRequest: () => void (pages["/theme.css"].to = count++ ? "/real.css" : "") },
+			"/1": { links: ["/2"], ms: 20 },
+			"/2": { sheets: ["/theme.css"] },
+			"/real.css": { type: "text/css", css: "a { background: url(/a.png) }" },
+			"/a.png": { type: "image/png" },
+		};
+		const { get } = await crawl();
+
+		expect(get("/theme.css")).toMatchObject({ status: "redirect", finalUrl: toUrl("/real.css") });
+		expect(get("/real.css")).toMatchObject({ status: "ok", kind: "asset" });
+		expect(get("/a.png")).toMatchObject({ status: "ok", referrers: [{ from: toUrl("/real.css") }] });
 	});
 
 	it("says that a page is unread when Chrome can't open it, also without a type", async () => {

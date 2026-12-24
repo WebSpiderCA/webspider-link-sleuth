@@ -47,7 +47,7 @@ export function makeResult(result: Partial<CheckResult>): CheckResult {
 /**
  * Get the result of an address whose site's robots.txt doesn't let us open it.
  * @param decision What robots.txt says
- * @param hasAnswered Whether the address itself has answered already, because another one led to it
+ * @param hasAnswered Whether the site has answered another request
  * @return Skipped, or broken when the site didn't answer at all
  */
 export function getRefusedResult(
