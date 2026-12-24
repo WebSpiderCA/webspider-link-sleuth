@@ -31,6 +31,13 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 20 | 2026-12-23 | S1-03 | Empty `--include` and `--exclude` patterns are refused | They would match everything or nothing without a word | Easy | |
 | 21 | 2026-12-24 | S1-03 | Logs hide everything after `password = ` with a space, but only up to the next space after `password=` | An address ends at a space; hiding more would lose the message after every address with a token. A password with a space in it, written without quotes, is hidden only in part | Easy | |
 | 22 | 2026-12-24 | S1-03 | Short `Bearer` and `Basic` tokens are hidden in logs only when they have a digit or mixed capitals | Ordinary text such as "basic authentication" stays readable | Easy | |
+| 23 | 2026-12-24 | S1-05 | Headers given with `--header` go only to the site being checked, not to every site its pages link to | They often hold a secret. Limit: when that site redirects to another one, they still go along | Easy | |
+| 24 | 2026-12-24 | S1-05 | Chrome's own protection (its sandbox) always stays on. Running as root on Linux gives an error | Crawled pages are untrusted | Easy, but not advised | |
+| 25 | 2026-12-24 | S1-05 | A page that sends the browser on at once, by script or instant refresh, counts as a redirect | That is what a visitor sees | Easy | |
+| 26 | 2026-12-24 | S1-05 | A page with an image or script that never arrives is still read, and marked incomplete | One slow file shouldn't make a good page look broken | Easy | |
+| 27 | 2026-12-24 | S1-05 | Service workers (a site's own offline copy) are blocked | They can hide a page that is broken on the server | Easy | |
+| 28 | 2026-12-24 | S1-05 | A refused cookie, a wrong `CHROME_PATH`, a browser profile that is open, and Chrome's own default profile each stop the run with an error | Carrying on would give wrong results, or risk the profile | Easy | |
+| 29 | 2026-12-24 | S1-05 | Form addresses aren't reported, as before; links inside open web components now are | Sending a form to test it could change the site | Easy | |
 
 ## Planned, unless the owner objects first
 
