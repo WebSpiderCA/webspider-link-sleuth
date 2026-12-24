@@ -19,6 +19,11 @@ The owner's own decisions are in `SPRINT_1_PLAN.md`; smaller technical choices a
 | 8 | 2026-12-23 | S1-01 | After an alarm, a failed review run is still rerun, although the part stops | It wastes at most one run and keeps the script simpler | Easy | |
 | 9 | 2026-12-23 | S1-01 | The review script's own tests (about 15 minutes) run by hand, not on GitHub | They need Windows PowerShell and long waits, and the script seldom changes | Easy | |
 | 10 | 2026-12-23 | Sprint | S1-04 started before S1-01 was merged | It needs only S1-02; the plan allows an early start then | Nothing to undo | |
+| 11 | 2026-12-23 | S1-04 | If a site's `robots.txt` fails with a server error or doesn't answer, its discovered pages aren't crawled. It is tried again once, a second later | The `robots.txt` standard (RFC 9309) asks for this; the second try keeps one bad moment from skipping a site. The report must say so. `--ignore-robots` still overrides it | Easy | |
+| 12 | 2026-12-23 | S1-04 | "Too many requests" (429) for `robots.txt` also blocks the crawl, unlike other 4xx answers | The site is asking for fewer requests | Easy | |
+| 13 | 2026-12-23 | S1-04 | A site's crawl delay is kept in full, however long, and now covers files and link checks as well as pages | The site asked for it. Such crawls can be very slow, so the log will say why | Easy | |
+| 14 | 2026-12-23 | S1-04 | Only rules for exactly `webspider` count as ours; `webspider-pro` doesn't | Rules for other crawlers were applied to us before | Easy | |
+| 15 | 2026-12-23 | S1-04 | `robots.txt` is read once per crawl, even if the crawl runs past a day | One set of rules for the whole report | Easy | |
 
 ## Planned, unless the owner objects first
 
