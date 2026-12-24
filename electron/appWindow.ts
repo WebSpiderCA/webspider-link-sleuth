@@ -131,8 +131,8 @@ export class AppWindow {
 					? "A check or copy is still running."
 					: `${jobCount} checks or copies are still running or waiting.`,
 			detail:
-				"If you quit now, they stop. What they have found so far is saved first, which can take up to a minute. " +
-				"You will see them in your list the next time.",
+				"If you quit now, what was found so far is saved first, which can take up to a minute. " +
+				"It will be in your list the next time.",
 			yes: "Quit",
 			no: "Keep running",
 		});
