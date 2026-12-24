@@ -1,8 +1,7 @@
 # Sprint 1: leftover nits sweep
 
 The first close task (`docs/rules/sprint-close.md`): tests that sometimes fail, a secret that travels, a check that read
-nothing, and the nits that the reviews left. S1-13 and S1-14 were still in review when this began; their nits come at
-the end.
+nothing, and the nits that the reviews left. S1-14 was still in review when this was written; its nits come at the end.
 
 ## Tests that sometimes fail
 
@@ -54,6 +53,33 @@ They failed on GitHub's Windows computers only: four cores, three test files at 
 - **The cause:** a timer can end up to 1 ms early, because Node drops the fraction of a wait. The page's time was then
   "not up yet" by 0.1 to 1 ms, and it got another round. It happened in 4 of 80 loads here.
 - **Fixed in the tool:** the last 2 ms count as up (`TIMER_ERROR_MS`). 400 of 400 loads gave the same result after that.
+
+### 5. "works from disk in Chrome with the network off": a defect in what is said, and the load
+
+- **Seen** in this pull request's own run: a finished mirror with 1 page and nothing else, instead of 4 pages and 8
+  files.
+- **The cause:** Chrome needed more than 20 seconds for its first page. The page was then saved as the site sent it, as
+  planned (S1-10), but what it uses and links to wasn't looked for. A page made slow on purpose gives the same
+  `mirror.json`.
+- **What was wrong in the tool:** only a note in `mirror.json` said so. The summary said that the mirror was done. Now a
+  warning says that files and pages may be missing, with the reason, in the terminal and in the app's log.
+- **Left for the owner:** whether such a mirror should also count as unfinished, or take the links from the site's own
+  HTML. Both change what S1-10 decided.
+- **In the test:** 30 seconds, the program's own time limit, instead of 20.
+
+### How many test files at once
+
+Measured with the 19 files of end-to-end tests, held to four cores, as on GitHub:
+
+| Files at once | Time | Each file, compared with running alone |
+|---|---|---|
+| 3 (Vitest's own choice there) | 161 and 141 s | A fifth to a third slower |
+| 2 | 185 and 185 s | Nearly the same |
+| 1 | 356 s | |
+
+All five runs passed here, so this shows how much the files hold each other up, not how often one fails. On GitHub, a
+page took more than 20 seconds with three at once. So it is half the processors now (`maxWorkers` in
+`vitest.config.ts`): two on GitHub, and as many as there is work for on a larger computer.
 
 ## A secret that travels
 
@@ -150,3 +176,6 @@ Each was checked against the code first. "Stays" says why.
 | S1-12 | #13 | 1 | `jobList.ts`: a row's time is formatted at each drawing | Stays: it takes a thousandth of a millisecond |
 | S1-12 | #13 | 1 | `appStates.test.ts`: the summary has no blocked files | Fixed |
 | S1-12 | #13 | 1 | No test of "In place of the earlier report", and of rows for files not saved or left out | Tests added |
+| S1-13 | #15 | 2 | `processes.ts`: a list of programs that takes 15 to 30 seconds each time fails a test | Fixed: 40 seconds for each list, and 90 in all |
+| S1-13 | #15 | 2 | `gui.test.ts` and `programEnd.test.ts` could use `waitForNoProcesses` | Fixed |
+| S1-13 | #15 | 2 | `desktop.test.ts`: the waits can add up to the test's time limit | Fixed: 180 seconds |
