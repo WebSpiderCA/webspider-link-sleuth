@@ -37,6 +37,8 @@ describe("readSettingsFile", () => {
 		for (const setting of [
 			"X-Thing: s3cret",
 			"X-Thing:s3cret/a",
+			"X-Thing:/s3cret",
+			"C:/x/a:/s3cret",
 			"laravel=a/s3cret",
 			"./laravel=s3cret",
 			"a/b=s3cret",

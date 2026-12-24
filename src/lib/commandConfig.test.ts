@@ -127,6 +127,7 @@ describe("getRunCfg", () => {
 		const addresses = [
 			...["ann:s3cret@example.com", "a:s3/cr et@example.com", "//ann:s3cret@h", "https://ann:s3cret@h/"],
 			...["./ann:s3cret@h", "out/ann:s3cret@h", "C:\\out\\ann:s3cret@h", "C:/out/https://ann:s3cret@h"],
+			...[":s3cret@h", "out/:s3cret@h", "ann:/s3cret@h", "ann:/s3/cr/et@h", "//ann:/s3cret@h"],
 		];
 		for (const name of ["output", "profile", "browser", "header-file", "cookie-file", "url-file"]) {
 			for (const address of addresses) {
@@ -134,7 +135,16 @@ describe("getRunCfg", () => {
 				expect(() => getConfig("check", URL, `--${name}`, address), address).toThrow(message);
 			}
 		}
-		for (const path of ["C:\\me@home\\out", "C:/me@home/out", "../me@home", "a@b", "./a:b", "me@home/a:b"]) {
+		for (const path of [
+			"C:\\me@home\\out",
+			"C:/me@home/out",
+			"../me@home",
+			"a@b",
+			"./a:b",
+			"me@home/a:b",
+			"out/a:b/c@d",
+			"./12:30/me@home",
+		]) {
 			expect(() => getConfig("check", URL, "--output", path), path).not.toThrow();
 		}
 	});

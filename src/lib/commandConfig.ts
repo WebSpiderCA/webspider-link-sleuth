@@ -7,7 +7,7 @@ import { findBrowsers, getBrowserPath } from "./browserFinder";
 import { checkProfileDir } from "./browserProfile";
 import { getCommandFlags } from "./commandFlags";
 import { OptionError } from "./optionError";
-import { getRunFolderName } from "./paths";
+import { getRunFolderName, removeDrive } from "./paths";
 import { parseCheckOptions, parseMirrorOptions } from "./runOptions";
 import { readSettingsFile } from "./settingsFile";
 import { parseHttpUrl } from "./url";
@@ -27,8 +27,11 @@ const PATH_FLAGS: ReadonlySet<string> = new Set([
 	"cookie-file",
 	"url-file",
 ]);
-/** An address with its scheme, or a login without one ("name:password@") in any folder. "C:\\" isn't the start of one. */
-const ADDRESS_PATTERN = /^[a-z][a-z\d+.-]+:\/\/|(?:^|[\\/])[^\\/:]+:(?![\\/]).*@/i;
+/**
+ * An address with its scheme, a login without one ("name:password@"), or a path with a login as one of its names. A
+ * password can hold a "/", but in a path that can only be the end of a name.
+ */
+const ADDRESS_PATTERN = /^[a-z][a-z\d+.-]+:\/\/|^(?:[\\/]{2})?[^\\/:]*:.*@|[\\/][^\\/:]*:[^\\/]*@/i;
 
 /** What the settings depend on besides the command line. Tests replace it. */
 type RunSurroundings = {
@@ -81,7 +84,8 @@ export function getRunCfg(
  */
 function checkPathFlags(command: CommandName, flags: FlagValues): void {
 	for (const { name, value } of getCommandFlags(command)) {
-		if (!PATH_FLAGS.has(name) || !flags.get(name)?.some((path) => ADDRESS_PATTERN.test(path.trim()))) continue;
+		if (!PATH_FLAGS.has(name) || !flags.get(name)?.some((path) => ADDRESS_PATTERN.test(removeDrive(path.trim()))))
+			continue;
 		throw new Error(`--${name} needs a value: ${value}. What it got looks like an address.`);
 	}
 }

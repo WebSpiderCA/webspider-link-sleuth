@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 
 import { decodeText } from "./charset";
+import { removeDrive } from "./paths";
 import { getErrorCode } from "./safeFile";
 
 /** What a line that is only a note starts with. */
@@ -13,8 +14,8 @@ const ERROR_TEXTS: Readonly<Record<string, string>> = {
 	EPERM: "You may not read it",
 };
 
-/** What a header or cookie has, and few files have in their names. The ":" of a drive, as in "C:\\", doesn't count. */
-const SETTING_PATTERN = /=|:(?![\\/])/;
+/** What a header or cookie has, and few files have in their names. */
+const SETTING_PATTERN = /[=:]/;
 
 /**
  * Read a file with one setting a line, such as headers. Windows PowerShell writes UTF-16, which is read too.
@@ -39,5 +40,5 @@ export function readSettingsFile(path: string): string[] {
 
 /** Name a file in a message, unless its name may be a secret that was given to the wrong option. */
 function describeFile(path: string): string {
-	return SETTING_PATTERN.test(path) ? "the file with that name" : `the file "${path}"`;
+	return SETTING_PATTERN.test(removeDrive(path)) ? "the file with that name" : `the file "${path}"`;
 }
