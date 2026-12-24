@@ -124,5 +124,5 @@ checked against the reviewer's recorded actions. A real one stops that part unti
 
 ## Waiting for the owner
 
-- The `v1.0` tag and the GitHub release. The merge into `main` as version 1.0.0 is approved, for when every part is in and
-  the final test gate passes.
+Nothing now. The merge into `main` as version 1.0.0, the `v1.0` tag and the public GitHub release are approved, for when
+every part is in and the final test gate passes.

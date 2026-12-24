@@ -162,7 +162,7 @@ None of these holds up the sprint: the recommendation is used unless the owner s
 | 2026-12-23 | The owner: two builders in parallel. This replaces "one item at a time" and stacking in `docs/rules/backlog-run.md` for this sprint. |
 | 2026-12-23 | The owner: for this sprint, Claude may push `backlog-sprint-1` and merge parts into it without asking each time, once `omp` has confirmed them and their checks pass. `main` stays the owner's call. |
 | 2026-12-23 | The owner: run unattended. When in doubt, take the recommended option and record it in `SPRINT_1_DECISIONS.md` for review later. |
-| 2026-12-24 | The owner: when the sprint is finished, merge it into `main` as version 1.0.0, not 0.3.0. That holds once every part is merged and the final test gate passes. The tag and the GitHub release need a separate OK. |
+| 2026-12-24 | The owner: when the sprint is finished, merge it into `main` as version 1.0.0, not 0.3.0. That holds once every part is merged and the final test gate passes. The `v1.0` tag and a public GitHub release follow the merge. |
 
 ## Not in this sprint
 
