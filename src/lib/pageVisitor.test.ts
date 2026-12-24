@@ -17,7 +17,7 @@ vi.mock("./pageLoader", async (importOriginal) => ({
 	loadPage: vi.fn(),
 }));
 
-// The same with real pages is tested in test/e2e/check.test.ts.
+// The same with real pages is tested in test/e2e/crawlSession.test.ts.
 
 const URL_A = new URL("https://site.test/a");
 const LOGGER = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };

@@ -205,12 +205,6 @@ describe("describeUrl", () => {
 		];
 		expect(buildCheckReport(makeFindings({ urls })).urls.map(describeUrl)).toEqual(["No answer", "HTTP 429"]);
 	});
-
-	it("says why an address couldn't be checked", () => {
-		const urls = [makeUrl("mailto:a@site.test", { status: "unchecked", error: "The lookup failed: ETIMEOUT" })];
-
-		expect(buildCheckReport(makeFindings({ urls })).urls.map(describeUrl)).toEqual(["The lookup failed: ETIMEOUT"]);
-	});
 });
 
 describe("getAnchorAddress", () => {

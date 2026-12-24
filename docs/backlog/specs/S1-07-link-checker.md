@@ -23,7 +23,7 @@ halves were written and tested together, against each other.
 | | What | State |
 |---|---|---|
 | S1-07a | What any crawl needs: the rows with "a" below, `loadPage`'s cut-off pages, noindex and canonical in `extractPage`, the login | In the first pull request |
-| S1-07b | The link check: the rows with "b" | Built. In this branch's history: see "The second half" |
+| S1-07b | The link check: the rows with "b" | Built and tested, for the second pull request: see "The second half" |
 
 ## Design
 
@@ -74,18 +74,18 @@ checked (b).
    didn't answer at all.
 2. `siteDelay.wait`, then `loadPage`, in a page of its own.
 3. **A dropped connection** is tried once more, a second later. **A 429** too, after the pause below.
-4. **Chrome couldn't open it:** it is asked for directly, with one GET. When that works, the page itself isn't broken: it is
-   `ok`, and `failed` as a page to read, with the reason (too busy, or never done loading). When it doesn't, it is broken.
-   A page that sends the browser on to an address that doesn't open is broken.
+4. **Chrome couldn't open it:** it is asked for directly, with one GET. When that works, the page itself isn't broken:
+   it is `ok`, and `failed` as a page to read, with the reason (too busy, or never done loading). When it doesn't, it is
+   broken. A page that sends the browser on to an address that doesn't open is broken.
 5. **Links are read** when the answer is good and HTML, and the address it ended at belongs to the site, passes the
    filters and is allowed by its `robots.txt`. They are filed under the address that answered.
-6. **A page that moved on while it was read** (`isShown()` is false): what was read is kept only when it is certain to be
-   that page's. It counts as `partial` or `failed`, and where it went is checked as one of its links.
+6. **A page that moved on while it was read** (`isShown()` is false): what was read is kept only when it is certain to
+   be that page's. It counts as `partial` or `failed`, and where it went is checked as one of its links.
 7. **A page cut off by its own download** (below): `partial`.
 
 - Files, and addresses elsewhere, aren't looked up in `robots.txt`, as before. Pages past `--depth` are.
-- **Frames of other sites** are left out: their links aren't this site's. A frame of the site that couldn't be read makes
-  the page `partial`; one that never loaded doesn't, since its own address is checked as a link.
+- **Frames of other sites** are left out: their links aren't this site's. A frame of the site that couldn't be read
+  makes the page `partial`; one that never loaded doesn't, since its own address is checked as a link.
 - **A start address that leads to the same host with or without `www.`** makes that host the site too: otherwise a check
   of `example.com` ends after one page. When it leads anywhere else, the log says so.
 
@@ -101,12 +101,12 @@ values and the login for the site's own addresses only. Certificates are checked
 | 2. `GET` | When `HEAD` gave another error, or no answer. It stops after the headers. Not after a refused connection, an unknown host or a bad certificate: GET would get the same |
 | Style sheets | `GET` at once, body included: at most 10 MB |
 
-- **Redirects:** one at a time, at most 20, as Chrome does. Each step waits for its site's delay and gets the headers for
-  its own address. Cookies set on the way are sent on, but not kept.
+- **Redirects:** one at a time, at most 20, as Chrome does. Each step waits for its site's delay and gets the headers
+  for its own address. Cookies set on the way are sent on, but not kept.
 - **At most 2 requests at once** to one other host. The site's own are limited by `--concurrency`.
 - **429:** the host gets no request for as long as `Retry-After` says, at most 60 seconds, or 5 seconds without one;
-  after that at most one a second. The address is then tried once more. A longer `Retry-After`, or a fourth pause for the
-  same host, means `blocked` at once.
+  after that at most one a second. The address is then tried once more. A longer `Retry-After`, or a fourth pause for
+  the same host, means `blocked` at once.
 - **A dropped connection** (GET): once more, a second later. A host that isn't there, or refuses: no.
 
 ### Broken or blocked
@@ -135,7 +135,8 @@ values and the login for the site's own addresses only. Certificates are checked
   without any address (`mailto:?subject=…`) is fine: it is how "share by mail" works.
 - `--check-mailto`: the domain must have a mail server (MX), or else an address (A or AAAA), as the mail standard says
   (RFC 5321, section 5.1). A domain that says it takes no mail (RFC 7505) is broken. Each domain is looked up once.
-- 5 seconds for a lookup. When the lookup itself fails, that says nothing about the address: `unchecked`, with the error.
+- 5 seconds for a lookup. When the lookup itself fails, that says nothing about the address: `unchecked`, with the
+  error.
 - Nothing is ever sent, and no mail server is contacted.
 
 ### Events
@@ -153,9 +154,9 @@ An error in a listener is logged and doesn't stop the crawl.
 ### Cancel and failure
 
 - A cancel ends every wait. What was running or waiting stays `unchecked`; what was finished is in the report.
-- When the browser is gone, nothing that fails says anything about the site: the crawl stops with `stopReason: "failed"`.
-  Pages fail a moment before Playwright knows that their browser is closing, so such a failure is looked at again after a
-  second.
+- When the browser is gone, nothing that fails says anything about the site: the crawl stops with `stopReason:
+  "failed"`. Pages fail a moment before Playwright knows that their browser is closing, so such a failure is looked at
+  again after a second.
 - Either way `CheckProcessor` writes the report. It throws only when there is nothing to report: a wrong setting, a
   report folder that can't be written, a browser that doesn't start; or when the report couldn't be written.
 
@@ -176,7 +177,8 @@ try {
 	if (decision.isAllowed) {
 		const visit = await session.visitor.visit(url, async (page, load) => { /* Read the page here. */ });
 	}
-	const answer = await session.client.request(fileUrl, { method: "GET", read: async ({ openBody }) => save(openBody()) });
+	const read = async ({ openBody }) => save(openBody());
+	const answer = await session.client.request(fileUrl, { method: "GET", read });
 } finally {
 	await session.close();
 }
@@ -185,11 +187,11 @@ try {
 - **S1-10: `read` gets every page that answered,** errors and files included: look at `load.status` and `load.isHtml`
   first. It isn't called when nothing answered: `visit.load` is then `null`, with `error`.
 - **S1-10: a file is streamed.** `openBody()` gives the body with its compression undone, as it comes, and `readBytes`
-  puts at most so many bytes in memory. A connection that breaks in the middle is tried once more, so start the file anew
-  each time `read` is called. The time limit is for each wait, not for the whole body. An error of `read`'s own, such as
-  a full disk, rejects `request`.
-- **S1-10: `request` doesn't reject for a missing answer:** look at `status` and `error`. `judgeAnswer` tells broken from
-  blocked. `scope.followStart` must be asked about each start address, or a site that adds "www." isn't mirrored.
+  puts at most so many bytes in memory. A connection that breaks in the middle is tried once more, so start the file
+  anew each time `read` is called. The time limit is for each wait, not for the whole body. An error of `read`'s own,
+  such as a full disk, rejects `request`.
+- **S1-10: `request` doesn't reject for a missing answer:** look at `status` and `error`. `judgeAnswer` tells broken
+  from blocked. `scope.followStart` must be asked about each start address, or a site that adds "www." isn't mirrored.
 - **S1-10: after a rejection, look at `session.isBrowserRunning()`.** When it is `false`, call `session.stop(…)` and
   report the rest as not attempted.
 - **S1-08, S1-11: `CheckOptions`** wants every setting, in the prototype's defaults: depth `null`, concurrency 4, delay
@@ -209,22 +211,31 @@ addresses. No file was downloaded.
 
 ## The second half
 
-The files of S1-07b, their tests and what they change are complete in commit `SECOND_HALF`, on this branch.
-To make its pull request once the first is merged: branch off `backlog-sprint-1`, then
-`git checkout SECOND_HALF -- <the files marked "b", their tests, and` `test/e2e/check.test.ts test/fixtures/checkOptions.ts
-src/types/crawl.ts src/types/report.ts src/lib/checkReport.ts src/lib/checkReport.test.ts>`, and take over by hand what
-the review changed in S1-07a. It adds about 2,900 lines.
+S1-07b is finished: commit `99dc927`, on this branch, has both halves, and passed the whole gate. Its pull request is
+made once this one is merged, from a new branch off `backlog-sprint-1`:
+
+```bash
+for name in linkChecker anchorChecker mailChecker linkRecords checkResults pageReading crawlPlan siteChecker \
+	checkProcessor; do git checkout 99dc927 -- "src/lib/$name.ts" "src/lib/$name.test.ts"; done
+git checkout 99dc927 -- test/e2e/check.test.ts test/fixtures/checkOptions.ts
+git diff origin/backlog-sprint-1 99dc927 -- src/types/crawl.ts src/types/report.ts src/lib/checkReport.ts \
+	src/lib/checkReport.test.ts
+```
+
+The last line shows what else to put back: the type `CheckOptions`, and a few lines so that an `unchecked` address shows
+its `error`. What the review changes in S1-07a stays. It is about 3,000 added lines.
 
 ## Known limits
 
 - A site whose certificate chain is incomplete opens in Chrome, which fetches the rest, but its files count as broken.
+- `https` requests outside pages were tried by hand only, with a self-signed certificate: a test would need a private key.
 - Digest logins work for pages, not for files: those are then `blocked`.
 - `--cookie` values are set for the start addresses' own hosts: not for the one with `www.` that they may lead to.
 - Style sheets are read as UTF-8. S1-09 has a `charset` module that could help here.
 
 ## Defects in the prototype
 
-**Run** = reproduced; **Read** = seen in the code. Each has a test here.
+**Run** = reproduced; **Read** = seen in the code. Each has a test, most of them in S1-07b.
 
 | Defect | How |
 |---|---|

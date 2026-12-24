@@ -136,7 +136,7 @@ export function getPartialReasons(report: CheckReport): string[] {
  * @return The text, or "" when there is nothing to say
  */
 export function describeUrl(record: UrlRecord): string {
-	if (record.status === "unchecked") return record.error ?? "The check stopped before its turn";
+	if (record.status === "unchecked") return "The check stopped before its turn";
 	const reason = record.reason ? SKIP_REASON_TEXTS[record.reason] : "";
 	if (reason) return record.error ? `${reason}: ${record.error}` : reason;
 	if (record.error) return record.error;

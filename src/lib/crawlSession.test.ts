@@ -6,7 +6,7 @@ import { BrowserClient } from "./browserClient";
 import { parseCrawlScope } from "./crawlScope";
 import { startCrawl } from "./crawlSession";
 
-// A started session is tested in test/e2e/check.test.ts.
+// A started session is tested in test/e2e/crawlSession.test.ts.
 
 const LOGGER = { info: vi.fn(), debug: vi.fn(), warn: vi.fn(), error: vi.fn() };
 const OPTIONS: CrawlOptions = {
