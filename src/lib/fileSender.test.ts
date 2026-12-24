@@ -1,6 +1,8 @@
 import type { LocalServer } from "./localServer";
 
+import { once } from "node:events";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -40,6 +42,14 @@ async function get(path: string, range?: string): Promise<[status: number, text:
 	return [reply.status, await reply.text(), reply.headers.get("content-range")];
 }
 
+/** Send raw text, and get what the answer says about the connection. */
+async function getConnection(text: string): Promise<string | undefined> {
+	const socket = connect(server.port, "127.0.0.1", () => socket.write(text));
+	const [piece] = (await once(socket, "data")) as [Buffer];
+	socket.destroy();
+	return /^Connection: (.+?)\r$/m.exec(piece.toString())?.[1];
+}
+
 describe("sendFile", () => {
 	it("sends a file whole", async () => {
 		expect(await get("a/film.mp4")).toEqual([200, "0123456789", null]);
@@ -69,6 +79,16 @@ describe("sendFile", () => {
 			expect([path, status, text.includes('"not-found"')]).toEqual([path, 404, true]);
 		}
 	});
+
+	it.each(["", "Range: bytes=0-3\r\n", "Range: bytes=10-\r\n"])(
+		"ends the connection when a body came along that nobody asked for (%j)",
+		async (range) => {
+			const head = `GET /?a/film.mp4 HTTP/1.1\r\nHost: x\r\n${range}`;
+			expect(await getConnection(`${head}Content-Length: 1000\r\n\r\nx`)).toBe("close");
+			expect(await getConnection(`${head}Transfer-Encoding: chunked\r\n\r\n`)).toBe("close");
+			expect(await getConnection(`${head}\r\n`)).toBe("keep-alive");
+		},
+	);
 
 	it("says that a file isn't there, a folder included", async () => {
 		for (const path of ["b", "a", "a/film.mp4/x", "", "x".repeat(5000), "a\0b"]) {

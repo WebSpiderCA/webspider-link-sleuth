@@ -144,7 +144,11 @@ export class ContentServer {
 		}
 	}
 
-	/** Find the site a request is for. It throws when it has another name, or comes from another website. */
+	/**
+	 * Find the site a request is for.
+	 * @param request The request
+	 * @return The site. It throws when there is none with that name, or the request comes from another website
+	 */
 	private findSite(request: IncomingMessage): Site {
 		const host = getHeader(request, "host") ?? "";
 		const name = host.slice(0, host.lastIndexOf(":"));
@@ -189,7 +193,11 @@ async function sendReportFile(
 	await sendFile(request, response, folder, name, headers);
 }
 
-/** Decode a path, without its first "/". It throws when it can't be decoded: no file has such an address. */
+/**
+ * Decode a path.
+ * @param path The path as it was asked for
+ * @return The path without its first "/". It throws when it can't be decoded: no file has such an address
+ */
 function decodePath(path: string): string {
 	try {
 		return decodeURIComponent(path.slice(1));

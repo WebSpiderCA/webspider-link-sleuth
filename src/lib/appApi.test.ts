@@ -40,9 +40,9 @@ describe("the app's API", () => {
 	it("gives the secret for a start code, once", async () => {
 		const address = app.getApp().createStartAddress();
 		const code = /#start=(.+)$/.exec(address)?.[1];
-		expect(address).not.toContain(app.getApp().secret);
+		expect(address).not.toContain(app.getSecret());
 
-		expect((await app.send("/api/session", { code })).value).toEqual({ secret: app.getApp().secret });
+		expect((await app.send("/api/session", { code })).value).toEqual({ secret: app.getSecret() });
 		for (const body of [{ code }, { code: "x" }, { code: 1 }, {}]) {
 			expect(await refuse("/api/session", body)).toBe("403 bad-code");
 		}

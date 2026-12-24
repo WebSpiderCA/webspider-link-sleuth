@@ -55,7 +55,7 @@ The prototype had only lower ones.
 | `webspider mirror <address> [more] [options]` | Saves a copy of a site | Kept |
 | `webspider`, `--help`, `-h`, `help [command]`, `<command> --help` | Help. For the program it is now short; each command has only its own options | Changed |
 | `webspider --version`, `-v`, `version` | The version | Kept |
-| `webspider gui` | S1-11 adds it | Later |
+| `webspider gui [--port <n>] [--no-open]` | Opens the app: see S1-11's spec | Kept, but in the user's own browser |
 
 ## Options
 

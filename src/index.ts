@@ -18,7 +18,7 @@ import { parseCmdArgs } from "./lib/commandLine";
 import { getErrorDetails } from "./lib/errorDetails";
 import { getErrorMessage } from "./lib/errors";
 import { EXIT_CODES } from "./lib/exitCodes";
-import { createLogger } from "./lib/logger";
+import { cleanLine, createLogger } from "./lib/logger";
 import { MirrorProcessor } from "./lib/mirrorProcessor";
 import { getProgressMode, ProgressView } from "./lib/progressView";
 import { getCheckSummary, getMirrorSummary, renderSummaryJson } from "./lib/runSummary";
@@ -71,7 +71,10 @@ function getInfo(commandLine: Exclude<CommandLine, { kind: "run" }>): string {
  */
 async function runApp({ port, isOpened }: AppConfig): Promise<number> {
 	// To stderr, as every command's messages: only an address that was asked for goes to stdout.
-	const logger: Logger = { ...createLogger({ verbose: false, quiet: false }), info: (text) => console.error(text) };
+	const logger: Logger = {
+		...createLogger({ verbose: false, quiet: false }),
+		info: (text) => console.error(cleanLine(text)),
+	};
 	// The page shows how the jobs go.
 	const serverLogger: Logger = { ...logger, info: logger.debug };
 	const signals = new CancelSignals({
@@ -102,7 +105,11 @@ async function runApp({ port, isOpened }: AppConfig): Promise<number> {
 	}
 }
 
-/** Wait until something is cancelled. */
+/**
+ * Wait until something is cancelled.
+ * @param signal Says when
+ * @return A promise that resolves then
+ */
 async function waitForAbort(signal: AbortSignal): Promise<void> {
 	if (signal.aborted) return;
 	await new Promise<void>((resolve) => signal.addEventListener("abort", () => resolve(), { once: true }));

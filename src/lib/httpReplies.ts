@@ -89,8 +89,7 @@ export function sendBody(
 	body: string | Buffer,
 	headers: OutgoingHttpHeaders,
 ): void {
-	// What is left of a refused body isn't read: the connection ends instead.
-	if (hasUnreadBody(response.req)) response.setHeader("Connection", "close");
+	endUnreadConnection(response);
 	response.writeHead(status, { ...COMMON_HEADERS, "Content-Length": Buffer.byteLength(body), ...headers });
 	response.end(body);
 }
@@ -99,6 +98,15 @@ export function sendBody(
 function hasUnreadBody(request: IncomingMessage): boolean {
 	const { "content-length": length, "transfer-encoding": encoding } = request.headers;
 	return !request.readableEnded && (encoding !== undefined || Number(length ?? 0) > 0);
+}
+
+/**
+ * End the connection once an answer is sent, when the request has a body that nobody has read: what is left of it isn't
+ * read either. Every answer needs this before its headers are written.
+ * @param response The answer
+ */
+export function endUnreadConnection(response: ServerResponse): void {
+	if (hasUnreadBody(response.req)) endConnection(response);
 }
 
 /**

@@ -1,7 +1,7 @@
 import type { AppEvent, AppEventData } from "../types/app";
 import type { ServerResponse } from "node:http";
 
-import { AppError, COMMON_HEADERS } from "./httpReplies";
+import { AppError, COMMON_HEADERS, endUnreadConnection } from "./httpReplies";
 
 /** The most streams at once: a page needs one, and a few pages can be open. */
 const MAX_STREAMS = 8;
@@ -67,6 +67,7 @@ export class EventHub {
 		if (this.streams.size >= MAX_STREAMS) {
 			throw new AppError("too-many-streams", "The app is open in too many tabs. Close one of them.");
 		}
+		endUnreadConnection(response);
 		response.writeHead(200, { ...COMMON_HEADERS, "Content-Type": "application/x-ndjson; charset=utf-8" });
 		response.on("close", () => this.streams.delete(response));
 		this.streams.add(response);

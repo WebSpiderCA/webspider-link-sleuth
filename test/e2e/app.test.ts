@@ -202,7 +202,8 @@ describe("the app", () => {
 	it("connects its page without the secret in an address, and finds the jobs again after a reload", async () => {
 		const page = await openApp();
 		const id = await startEndlessJob("check");
-		const { secret, address } = app.getApp();
+		const { address } = app.getApp();
+		const secret = app.getSecret();
 		const readJobs = (): Promise<{ status: number; ids: string[]; seq: number }> =>
 			page.evaluate(async () => {
 				const headers = { Authorization: `Bearer ${sessionStorage.getItem("webspider-secret") ?? ""}` };
@@ -230,7 +231,8 @@ describe("the app", () => {
 	});
 
 	it("can't be used by another website, whatever it tries and even when it knows the secret", async () => {
-		const { address, secret } = app.getApp();
+		const { address } = app.getApp();
+		const secret = app.getSecret();
 		const { port } = new URL(address);
 		const { port: sitePort } = new URL(site.getUrl("/"));
 		site.add("/attack", makePage("Attack", ""));
@@ -250,7 +252,8 @@ describe("the app", () => {
 	it("can't be reached from a mirrored site, and neither can other jobs' results", async () => {
 		const report = await app.startJob(makeJob("check", "/about.html", { depth: 0 }));
 		const reportAddress = (await app.waitForEnd(report.id)).job.links?.main ?? "";
-		const { address, secret } = app.getApp();
+		const { address } = app.getApp();
+		const secret = app.getSecret();
 		const body = JSON.stringify(makeJob("check"));
 		site.add("/hostile.html", makePage("Hostile", "<script>window.isAlive = true</script>"));
 		const { id } = await app.startJob(makeJob("mirror", "/hostile.html"));

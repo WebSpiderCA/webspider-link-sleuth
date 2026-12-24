@@ -61,12 +61,21 @@ afterEach(async () => {
 	rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
 });
 
-/** Start the app, with the test's folder as the user's home folder, and wait until it is ready. */
-async function startGui(args: readonly string[] = ["--no-open"], env: Record<string, string> = {}): Promise<void> {
+/**
+ * Start the app, with the test's folder as the user's home folder, and wait until it is ready.
+ * @param args Its options
+ * @param env Variables it gets besides this program's own
+ * @return A promise that resolves to the program
+ */
+async function startGui(
+	args: readonly string[] = ["--no-open"],
+	env: Record<string, string> = {},
+): Promise<TerminalProgram> {
 	const home = { HOME: folder, USERPROFILE: folder };
 	const programPath = join(programFolder, "bin/webspider.js");
 	program = startInTerminal(["gui", ...args], folder, { ...home, ...env }, programPath);
 	await program.waitForText(READY_TEXT);
+	return program;
 }
 
 /** Press Ctrl+C, and wait until the program has ended. */
@@ -91,19 +100,19 @@ async function openConnected(address: string): Promise<Page> {
 
 describe("webspider gui", () => {
 	it("runs from its own folder alone, and prints one address that connects a page once", async () => {
-		await startGui();
-		const address = program?.getStdout() ?? "";
-		expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#start=[\w-]{43}\r?\n$/);
-		const page = await openConnected(address.trim());
+		const address = await (await startGui()).waitForLine();
+		expect(address).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/#start=[\w-]{43}$/);
+		const page = await openConnected(address);
 		expect(await page.title()).not.toBe("");
 
 		const second = await (await browser.newContext()).newPage();
 		const reply = second.waitForResponse(/\/api\/session$/);
-		await second.goto(address.trim());
+		await second.goto(address);
 		expect((await reply).status()).toBe(403);
 
-		const { exitCode, stderr } = await endGui();
+		const { exitCode, stdout, stderr } = await endGui();
 		expect(exitCode).toBe(0);
+		expect(stdout.trim()).toBe(address);
 		expect(stderr).toContain("It works once, within 10 minutes.");
 		expect(stderr).not.toContain("#start");
 	});
@@ -111,8 +120,7 @@ describe("webspider gui", () => {
 	it("ends its jobs on Ctrl+C: their reports are written, and no browser is left", async () => {
 		site.add("/", makePage("Home", '<a href="/slow">Slow</a>'));
 		site.add("/slow", { delayMs: NEVER_MS });
-		await startGui();
-		const page = await openConnected(program?.getStdout().trim() ?? "");
+		const page = await openConnected(await (await startGui()).waitForLine());
 		const body = { mode: "check", startUrls: [site.getUrl("/")], settings: { delayMs: 0, timeoutMs: NEVER_MS } };
 		const status = await page.evaluate(
 			async ([text, name]) => {
@@ -162,17 +170,16 @@ describe("webspider gui", () => {
 			await startGui([], mockOpener(`echo "$@" > "${join(folder, "opened")}"`));
 			const opened = readFileSync(join(folder, "opened"), "utf8").trim();
 			expect(opened).toMatch(/^file:\/\/\/.+\/start-\d+\.html$/);
-			expect(program?.getStdout()).toBe("");
 
 			const page = await openConnected(opened);
 			expect(page.url()).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/);
-			expect((await endGui()).exitCode).toBe(0);
+			expect(await endGui()).toMatchObject({ exitCode: 0, stdout: "" });
 			expect(() => readFileSync(fileURLToPath(opened))).toThrow("ENOENT");
 		});
 
 		it("prints the address when no browser can be opened", async () => {
-			await startGui([], mockOpener("exit 3"));
-			expect(program?.getStdout()).toContain("/#start=");
+			const { waitForLine } = await startGui([], mockOpener("exit 3"));
+			expect(await waitForLine()).toContain("/#start=");
 			const { stderr } = await endGui();
 			expect(stderr).toContain("WARN: Your browser can't be opened");
 			expect(stderr).not.toContain("#start");
