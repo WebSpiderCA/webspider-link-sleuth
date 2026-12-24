@@ -124,4 +124,5 @@ checked against the reviewer's recorded actions. A real one stops that part unti
 
 ## Waiting for the owner
 
-- Merging `backlog-sprint-1` into `main`, the version tag and the release, when the sprint is done.
+- The `v1.0` tag and the GitHub release. The merge into `main` as version 1.0.0 is approved, for when every part is in and
+  the final test gate passes.

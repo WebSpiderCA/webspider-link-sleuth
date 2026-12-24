@@ -1,7 +1,7 @@
 # Sprint 1 plan: rewrite the prototype, one reviewed part at a time
 
 **Goal:** WebSpider Link Sleuth's link checker, site mirror and desktop app are written fresh by Opus in this
-repository, tested, and released as version 0.3.0.
+repository, tested, and released as version 1.0.0.
 
 **Starting point:** a working prototype (version 0.2.0) written by another AI model. It has about 9,700 lines of our own
 source, passes lint, typecheck and its 15 end-to-end tests, and has no unit tests. Those tests miss real defects, listed
@@ -162,6 +162,7 @@ None of these holds up the sprint: the recommendation is used unless the owner s
 | 2026-12-23 | The owner: two builders in parallel. This replaces "one item at a time" and stacking in `docs/rules/backlog-run.md` for this sprint. |
 | 2026-12-23 | The owner: for this sprint, Claude may push `backlog-sprint-1` and merge parts into it without asking each time, once `omp` has confirmed them and their checks pass. `main` stays the owner's call. |
 | 2026-12-23 | The owner: run unattended. When in doubt, take the recommended option and record it in `SPRINT_1_DECISIONS.md` for review later. |
+| 2026-12-24 | The owner: when the sprint is finished, merge it into `main` as version 1.0.0, not 0.3.0. That holds once every part is merged and the final test gate passes. The tag and the GitHub release need a separate OK. |
 
 ## Not in this sprint
 
