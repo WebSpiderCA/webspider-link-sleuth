@@ -1,0 +1,12 @@
+node_modules/
+webspider-out/
+.tmp-*
+*.log
+
+# Local working files: never published
+.run/
+REVIEW_FINDINGS_*.md
+.claude/settings.local.json
+.claude/worktrees/
+.env
+.env.*
