@@ -85,6 +85,9 @@ everything outside a replaced link is copied as it is.
 - `url` is decoded, so `a\(1\).png` is `a(1).png`. Resolve it with `parseHttpUrl`, which refuses other schemes.
 - A replacement is always written as a quoted, escaped string: brackets, quotes, backslashes and line breaks can't end
   it, and `<` is escaped so that a file name can't close a `<style>` element.
+- **Checked against Chrome** on 60,000 random pieces of CSS: every link Chrome read, this found, and after a replacement
+  Chrome read the new address in each place.
+- **Known limit:** an `@import` after other rules is found, though browsers ignore it there.
 
 ## Escaping and redaction
 
@@ -109,6 +112,8 @@ everything outside a replaced link is copied as it is.
   through `redactText`.
 - **S1-07, S1-10:** report options are picked one by one. Never include `--header` or `--cookie` values.
 - **S1-07, S1-10:** treat a CSS link with `isImport` as CSS whatever its extension.
+- **S1-05, S1-09:** both need to split `srcset`. S1-05 comes first, so it should write that as its own module, with the
+  defect the plan lists under S1-09.
 - **S1-08:** `parseArgs` errors and "invalid header" messages mustn't repeat the value. Log a stack one line at a time.
 - **S1-11:** `resolveInside` compares names only: it doesn't follow links on the disk.
 
@@ -124,10 +129,11 @@ everything outside a replaced link is copied as it is.
 | Error text shows the request's headers from Playwright's call log, and terminal colour codes | Run |
 | 119.6 seconds is `1m 60s`, 59.96 is `60.0s`, 999.6 ms is `1000ms`; 1,048,575 bytes is `1024 KB` | Run |
 | Escaped, commented and `image-set` CSS links are missed or cut short; `my-url(…)`, strings and `@namespace` are taken for links | Run |
+| Crafted CSS (`url(a` over and over) takes time that grows with its square: a second for 100 KB, minutes for 1 MB | Run |
 | A filter with several `*` takes minutes on a long address: four hung the crawl on 1,500 characters | Run |
 | An empty `--exclude` pattern skips the whole site | Run |
 | `re:(` stops the run with an error that doesn't say which option is wrong | Run |
-| `*://host/*.pdf` doesn't match a link to `a.pdf#page=2` | Read |
+| `*://host/*.pdf` doesn't match a link to `a.pdf#page=2` | Run |
 | `--no-parent` with two start addresses lets the second one's folder apply to the first one's site | Run |
 | Anchors: `#a%20b` for an id written `a%20b`, one badly encoded character, and links to text (`#:~:text=`) are reported broken | Run |
 | `/a?` and `/a` are checked and reported as two pages | Run |

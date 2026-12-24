@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+
+import { getErrorMessage } from "./errors";
+
+describe("getErrorMessage", () => {
+	it("keeps what went wrong, without Playwright's method and call log", () => {
+		const err = new Error(
+			"page.goto: net::ERR_NAME_NOT_RESOLVED at https://user:pass@example.com/\n" +
+				"\x1b[2mCall log:\x1b[22m\n\x1b[2m  - navigating, x-site: door\x1b[22m\n",
+		);
+		expect(getErrorMessage(err)).toBe("net::ERR_NAME_NOT_RESOLVED at https://<SECRET>@example.com/");
+	});
+
+	it("doesn't take a Playwright method for the label of a secret", () => {
+		const err = new Error("browserContext.addCookies: Cookie should have a url or a domain");
+		expect(getErrorMessage(err)).toBe("Cookie should have a url or a domain");
+	});
+
+	it("puts the message on one line, hides secrets and cuts it at 300 characters", () => {
+		expect(getErrorMessage(new Error("first\n  second"))).toBe("first second");
+		expect(getErrorMessage(new Error("sent\nauthorization: Basic dTpw"))).toBe("sent authorization: <SECRET>");
+		expect(getErrorMessage("x".repeat(1000))).toHaveLength(300);
+	});
+
+	it("is never empty", () => {
+		expect(getErrorMessage(Object.assign(new AggregateError([]), { code: "ECONNREFUSED" }))).toBe("ECONNREFUSED");
+		expect(getErrorMessage(new TypeError(" "))).toBe("TypeError");
+		expect(getErrorMessage({ message: "from another realm" })).toBe("from another realm");
+		for (const err of [undefined, null, "", {}, "Call log:\n - x"]) expect(getErrorMessage(err)).toBe("Unknown error");
+	});
+});
