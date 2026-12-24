@@ -1,7 +1,7 @@
 import type { SettingName } from "../src/app/settingFields";
 import type { CommandName } from "../src/types/commandLine";
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, globSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -10,6 +10,7 @@ import { SETTING_FIELDS } from "../src/app/settingFields";
 import { FLAGS } from "../src/lib/commandFlags";
 import { renderHelp } from "../src/lib/commandHelp";
 import { APP_EXIT_CODE_TEXTS, EXIT_CODE_TEXTS } from "../src/lib/exitCodes";
+import { NUMBER_LIMITS } from "../src/lib/optionLimits";
 import { PROJECT_ROOT } from "./bundles";
 
 const README = "docs/README.md";
@@ -27,6 +28,9 @@ const CELL_END_PATTERN = /(?<!\\)\|/;
 const LINK_PATTERN = /\]\(([^()\s]+)\)|\b(?:src|srcset|href)="([^"]+)"/g;
 /** What isn't a file here: an address with a scheme. */
 const SCHEME_PATTERN = /^[a-z][a-z\d+.-]*:/i;
+
+/** What the program fills in when it prints a message, as the README quotes them: these parts aren't in the source. */
+const MESSAGE_VALUE_PATTERN = /…|CHROME_PATH|: |--timeout must be .*/;
 
 /** The settings of the app that have another name than their option's setting. */
 const APP_SETTINGS: ReadonlyMap<string, SettingName> = new Map<string, SettingName>([
@@ -178,6 +182,35 @@ describe("README.md", () => {
 			cells.map((cell) => cell.replaceAll("`", "")),
 		);
 		expect(rows).toEqual(codes.map((code) => [String(code), crawlTexts.get(code) ?? "", appTexts.get(code) ?? ""]));
+	});
+
+	it("has the limits of the numbers", () => {
+		const { concurrency, timeoutMs, maxUrls } = NUMBER_LIMITS;
+		const readme = readDocument(README);
+		expect(readme).toContain(`How many pages to open at once, at most ${concurrency.max} |`);
+		expect(readme).toContain(`At least ${timeoutMs.min} |`);
+		expect(readme).toContain(
+			`--timeout must be a whole number of ${timeoutMs.unit} from ${timeoutMs.min} to ${timeoutMs.max}`,
+		);
+		expect(readme).toContain(`${maxUrls.max.toLocaleString("en")} is the most.`);
+	});
+
+	it("quotes messages that the program has", () => {
+		const sources = globSync("src/**/*.ts", { cwd: PROJECT_ROOT }).filter((path) => !path.endsWith(".test.ts"));
+		const code = sources.map(readDocument).join("\n");
+		const messages = getTable(readDocument(README), "Troubleshooting").flatMap(
+			([cell]) => /^`(.+)`$/.exec(cell)?.[1] ?? [],
+		);
+		expect(messages.length).toBeGreaterThan(0);
+		const parts = messages.flatMap((message) => message.split(MESSAGE_VALUE_PATTERN));
+		expect(parts.filter((part) => !code.includes(part))).toEqual([]);
+	});
+
+	it("names the app's settings for signing in as the app does", () => {
+		const text = /^- \*\*In the app:\*\*[^]*?\n\n/m.exec(readDocument(README))?.[0].replace(/\s+/g, " ") ?? "";
+		const labels = [...text.matchAll(/"([^"]+)"/g)].map(([, label]) => label);
+		expect(labels.length).toBeGreaterThan(0);
+		expect(SETTING_FIELDS.map(({ label }) => label)).toEqual(expect.arrayContaining(labels));
 	});
 
 	it("names the versions of Node that package.json allows", () => {

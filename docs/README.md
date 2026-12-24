@@ -41,7 +41,7 @@ It never sends a form. For everything else it does what a visitor's browser does
 
 - **Node.js** 22 (22.22.1 or newer), 24 or 26.
 - **Chrome, Edge or Chromium,** installed the usual way. The tool finds it by itself.
-- **Git,** or a download of this repository.
+- **Git,** or a download of this repository from GitHub ("Code", "Download ZIP").
 
 It is tested on Windows and Linux. macOS should work, but hasn't been tried.
 
@@ -57,8 +57,11 @@ npm run build
 npm link
 ```
 
-`npm link` makes the command `webspider` work in every folder. Without it, stay in the project's folder and type
-`node bin/webspider.js` where this page says `webspider`.
+With a download instead of Git: unpack it, go to the folder with `package.json` in it, and begin at `npm ci`.
+
+`npm link` makes the command `webspider` work in every folder. Without it, or when it ends with `EACCES` because npm's
+folder belongs to the system, stay in the project's folder and type `node bin/webspider.js` where this page says
+`webspider`.
 
 To update it later: `git pull`, `npm ci`, `npm run build`. To take the command away again:
 `npm uninstall --global webspider-link-sleuth`.
@@ -81,12 +84,13 @@ Check done after 5.96s
   JSON:       C:\sites\webspider-out\check-example.com-20261224-132725\report.json
 ```
 
-Open `report.html` in your browser. Each run gets a new folder in `webspider-out`, in the folder you are in.
+Open `report.html` in your browser. Each run gets a new folder in `webspider-out`, in the folder you are in. Its name
+has the site and the time, to the second.
 
 More examples:
 
 ```bash
-# Only the first three levels of the site, and no links to other sites. The report goes to the folder "report".
+# Only pages up to three clicks away, and no links to other sites. The report goes to the folder "report".
 webspider check https://example.com/ --depth 3 --no-external -o report
 
 # Leave out a calendar, which has no last page.
@@ -118,7 +122,8 @@ Open the file after `Open:` in your browser.
 - **To bring a copy up to date,** give the same folder again with `-o`. Files that you edited aren't replaced, and files
   that are gone from the site stay. When the update is stopped or fails, the finished copy stays as it was.
 - **The folder must be empty or have an earlier mirror in it,** so your own files can't be overwritten.
-  `--skip-existing` takes any folder, and leaves alone what is there.
+  `--skip-existing` takes a folder with other files too, and leaves alone what is there. Only one with a `mirror.json`
+  that isn't this tool's is always refused.
 
 ### What doesn't work in a copy
 
@@ -206,8 +211,9 @@ This is the same app in a window of its own, and it can save to any folder you p
 | broken anchor | The page works, but doesn't have the part that the link names after `#` |
 | invalid address | No browser can open what is written there |
 
-**A partial report** misses something, and says what: the check was stopped, it reached `--max-urls`, or a page couldn't
-be opened or read. A site with more than 5,000 addresses reaches the limit unless you raise it.
+**A partial report** misses something, and says what: the check was stopped, it reached `--max-urls`, a page couldn't be
+opened or read, or an address is "not checked". A site with more than 5,000 addresses reaches the limit unless you raise
+it.
 
 ### The files of a check
 
@@ -226,7 +232,7 @@ The copy has a folder for each host. Beside them is `mirror.json`: what was save
 ### Before you share a result
 
 - **Reports and `mirror.json` keep addresses as they were found,** with any tokens in them, such as `?token=…`. User
-  names and passwords in addresses are taken out, and so are the values you gave with `--header` and `--cookie`.
+  names and passwords in web addresses are taken out, and so are the values you gave with `--header` and `--cookie`.
 - **A copy of a site you were signed in to has your private pages in it.** Keep it to yourself.
 
 ## All options
@@ -247,7 +253,7 @@ name in the app. Where an option starts with `--no-`, switch that setting off.
 | `--ignore-robots` | Doesn't follow the site's `robots.txt`: neither its rules nor the delay it asks for | | Ignore the site's robots.txt |
 | `-o`, `--output <folder>` | Where the result goes | a new folder in webspider-out | |
 | `-c`, `--concurrency <n>` | How many pages to open at once, at most 32 | 4 | Pages at once |
-| `--delay <ms>` | The shortest time between two requests to one site, in milliseconds | 100 | Seconds between requests |
+| `--delay <ms>` | The shortest time between two requests to one site, in milliseconds. What an open page loads by itself doesn't wait | 100 | Seconds between requests |
 | `--timeout <ms>` | The longest wait for an answer, in milliseconds: 30 seconds is `30000`. At least 1000 | 30000 | Seconds to wait for an answer |
 | `--wait <ms>` | An extra wait for each page, for content that comes late, in milliseconds | 0 | Extra seconds for each page |
 | `--block-media` | Opens pages without their pictures, video, sound and fonts, which is faster. These are still checked or saved | | Open pages without pictures and video |
@@ -282,7 +288,7 @@ path. Without them, it can be anywhere in the address. `re:` starts a regular ex
 
 | Option | What it does | Default | In the app |
 |---|---|---|---|
-| `--no-parent` | Only pages in the start address's folder, and below it | | Only this folder of the site |
+| `--no-parent` | Only pages and linked files in the start address's folder, and below it. What a saved page shows is saved from anywhere | | Only this folder of the site |
 | `--span-hosts` | Follows links to other sites too. This can become very large | | Follow links to other websites |
 | `--accept <ext,ext>` | Only files with these extensions, and those without one | | Only these file types |
 | `--reject <ext,ext>` | No files with these extensions | | Leave out these file types |
@@ -312,7 +318,7 @@ path. Without them, it can be anywhere in the address. `re:` starts a regular ex
 | 3 | Something went wrong, such as a browser that didn't start | Something went wrong, such as a port that is in use |
 | 130 | Cancelled, such as with Ctrl+C | Ended at once, with a second Ctrl+C |
 
-A mirror that saved nothing at all ends with 3.
+A mirror that saved nothing at all ends with 3, unless it was cancelled.
 
 ## Using it in CI
 
@@ -368,17 +374,21 @@ webspider check https://example.com/ --profile shop-profile --exclude "*logout*"
 ### With a header, a cookie or a password
 
 Other users of the computer can see what is on a command line, and your shell remembers it. So put secrets in a file
-that only you can read. In bash:
+that only you can read, and don't type them in a command.
+
+In bash, the first line waits for what goes in the file. Type or paste `Authorization: Bearer <your token>`, press
+Enter, and then Ctrl+D:
 
 ```bash
-(umask 077; echo 'Authorization: Bearer <your token>' > headers.txt)
+(umask 077; cat > headers.txt)
 webspider check https://example.com/ --header-file headers.txt
 ```
 
-In PowerShell:
+In PowerShell, do this in your home folder or one below it, which other users can't read (administrators can). The first
+line asks for what goes in the file:
 
 ```powershell
-Set-Content headers.txt 'Authorization: Bearer <your token>'
+Read-Host 'Header' | Set-Content headers.txt
 webspider check https://example.com/ --header-file headers.txt
 ```
 
@@ -388,9 +398,20 @@ webspider check https://example.com/ --header-file headers.txt
 | `--cookie-file` | `session=abc123` |
 | `--url-file` | `https://name:password@example.com/`, for sites where the browser itself asks for a password |
 
-Empty lines are skipped, and so are those that start with `#`. Headers are sent to the site you check, not to the others
-it links to. One exception: when a page of your site redirects to another site, they go along. Delete the files when you
-are done.
+Empty lines are skipped, and so are those that start with `#`. Delete the files when you are done.
+
+**Who gets them,** whether they come from a file or from `--header` and `--cookie`:
+
+- **Headers** go with every request to the site you check: the start address's host, over `http` as well as `https`, and
+  with `--same-domain` the hosts below it. When the start address leads to the same name with or without `www.`, that
+  host gets them too. Links to other sites, and pictures and scripts from there, are asked for without them.
+- **One exception is a redirect to another site.** When the browser opens a page of your site, or loads a picture,
+  script or other file from it, and is redirected to another site, that site gets the headers too, `Authorization`
+  included. Files and links that are checked without the browser don't do this. So give a secret header only when you
+  trust the sites that yours redirects to.
+- **Cookies** go to the start address's host only: not to the hosts below it, and not along with a redirect to another
+  host. If `example.com` leads to `www.example.com`, start at that one.
+- **A user name and password** go only to the scheme, host and port of the address they are in.
 
 ## Sites that block checkers
 
@@ -450,6 +471,7 @@ delay the site asks for. It opens no door: a page that is blocked stays blocked.
 | A page's content is missing | It may come late: try `--wait 3000` |
 | It is slow | The site may ask for a delay in `robots.txt`: the tool then says so when it starts on the site |
 | In Git Bash on Windows, `--exclude /calendar/` does nothing | Git Bash turns what starts with `/` into a Windows path. Write `--exclude "*/calendar/*"` |
+| PowerShell says that `running scripts is disabled on this system` | Use the Command Prompt instead, or type `npm.cmd` and `webspider.cmd` for `npm` and `webspider` |
 | The app says "Open the app again" | Press Enter in the terminal where it runs |
 
 For more detail, add `--verbose`. If it looks like a mistake of the tool, please

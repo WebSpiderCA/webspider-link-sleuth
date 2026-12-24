@@ -60,7 +60,7 @@ Rules that hold everywhere:
 `webspider check https://example.com/`:
 
 1. **`src/index.ts`** reads the command line (`parseCmdArgs`), then `getRunCfg` checks every setting and finds the
-   browser. A mistake ends the program here, with exit code 2.
+   browser. A mistake ends the program here, with exit code 2, and a missing browser with 3.
 2. **`CheckProcessor`** makes the report's folder and checks that it can write there. That comes first, so that a full
    disk isn't noticed after an hour of crawling.
 3. **`startCrawl`** starts the browser and makes what the requests need: cookies, headers, a login, `robots.txt`,
@@ -134,11 +134,13 @@ Ctrl+C aborts the signal. Steps 6 and 7 still run, and what wasn't reached is "n
 - **It says who it is:** the tool's name is in the user agent, and nothing hides that the browser is automated.
 - **`robots.txt`** holds for pages, and in a mirror for files that a page only links to. It doesn't hold for the start
   addresses, which the user chose, or for what a page needs to be shown.
+- **The rules below hold for what the tool asks for itself:** opening a page, and checking or saving a file. What Chrome
+  loads for an open page doesn't wait, as with any visitor.
 - **The delay** counts from the start of one request to the start of the next, for each host name, pages and files
   together. A longer `Crawl-delay` wins, however long it is.
 - **At most two requests at once** go to any other site.
-- **After a 429** the host is left alone for as long as it asks, up to a minute. After three such pauses its addresses
-  are "blocked".
+- **After a 429** the host is left alone for as long as it asks, up to a minute. The address is "blocked" when the host
+  asks for longer, or answers 429 again after three such pauses.
 - **Nothing gets around a bot check.** Please don't add anything that does: see "Bot checks" in the
   [sprint plan](backlog/SPRINT_1_PLAN.md).
 
@@ -159,14 +161,14 @@ same object, so they can't disagree.
 all files, and each file escapes it in its own way. The HTML report's Content-Security-Policy allows its own script and
 styles only, and no requests.
 
-**Secrets:** no result has the user name or password of an address, or the values of headers and cookies. Addresses keep
-their queries, tokens included, because the address is what the report is about. Logs hide those too (`redact.ts`).
+**Secrets:** no result has the user name or password of a web address, or the values of headers and cookies. Addresses
+keep their queries, tokens included, because the address is what the report is about. Logs hide those too (`redact.ts`).
 
 ## The app's server
 
-`startAppServer` is behind both `webspider gui` and the desktop window. Jobs run in its own process, two at a time, with
-the same processors as the command line. The page gets their progress as a stream of numbered events, and after a break
-it asks for those since the last one it has.
+`startAppServer` is behind both `webspider gui` and the desktop window. Jobs run inside the server's process, two at a
+time, with the same processors as the command line. The page gets their progress as a stream of numbered events, and
+after a break it asks for those since the last one it has.
 
 ### Two addresses
 
@@ -226,9 +228,9 @@ picking a folder, and showing a job's folder.
 | Pages and link checks have a queue each | A dead site elsewhere would hold up the pages |
 | `robots.txt` that the browser has to fetch uses a second set of tabs | With one set, a page could wait for a tab that it holds itself |
 | A mirror's files are named at the end | Only then is it known what was saved, so what a link can lead to |
-| A mirrored page is changed only where its links are | Everything else stays as it was, mistakes in the HTML included. An HTML library would rewrite the page |
-| A mirrored page loses its Content-Security-Policy, and `integrity` and `crossorigin` | With them, Chrome refuses files from disk |
-| Saved text starts with a byte order mark | A page or script without a label is then read in the right character set |
+| A mirrored page is edited in place: its links, where its forms go, its character set, and what the next row names | Everything else stays as it was, mistakes in the HTML included. An HTML library would rewrite the page |
+| A mirrored page loses its Content-Security-Policy, and `integrity` and `crossorigin`, except on scripts and styles that stay online | With them, Chrome refuses files from disk |
+| Saved text that isn't plain ASCII starts with a byte order mark | A page or script without a label is then read in the right character set |
 | `keepNames` is off in esbuild, and `tsx` never runs the crawl | Both wrap functions in a helper that a web page doesn't have, and then no page can be read |
 | The app doesn't remember settings in the browser | Its port changes, and the next program on that port could read them |
 | The browser's sandbox is always on, and the tool fails without it | It opens pages that nobody has looked at |
@@ -237,7 +239,9 @@ The choices that the owner reviews are in [SPRINT_1_DECISIONS.md](backlog/SPRINT
 
 ## Tests
 
-- **Unit tests** are beside each module, without a network or a browser.
+- **Unit tests** are beside each module, without the internet or a browser. Some start a server on this computer.
 - **End-to-end tests** in `test/e2e/` run the built program, or real Chrome, against a site that the test starts itself
   (`test/fixtures/fixtureSite.ts`). No test touches a real site.
-- **`scripts/docs.test.ts`** compares this document and the README with the code: options, defaults, exit codes, links.
+- **`scripts/docs.test.ts`** compares the README with the code: options and their defaults, the app's names for them,
+  limits, exit codes, quoted messages, Node's versions. In this document it checks only the links. What an option does,
+  and all other text, has to be kept true by hand.
