@@ -155,8 +155,8 @@ An error in a listener is logged and doesn't stop the crawl.
 
 - A cancel ends every wait. What was running or waiting stays `unchecked`; what was finished is in the report.
 - When the browser is gone, nothing that fails says anything about the site: the crawl stops with `stopReason:
-  "failed"`. Pages fail a moment before Playwright knows that their browser is closing, so such a failure is looked at
-  again after a second.
+  "failed"`. Pages fail a moment before Playwright knows that their browser is closing, so such a failure waits up to
+  three seconds for that.
 - Either way `CheckProcessor` writes the report. It throws only when there is nothing to report: a wrong setting, a
   report folder that can't be written, a browser that doesn't start; or when the report couldn't be written.
 

@@ -119,11 +119,14 @@ describe("startCrawl", () => {
 		expect(session.isBrowserRunning()).toBe(false);
 	});
 
-	it("rejects a visit whose browser is gone, instead of blaming the page", async () => {
+	it.each([
+		["while its page opens", 0],
+		["while its page loads", 700],
+	])("rejects a visit whose browser goes %s, instead of blaming the page", async (_name, ms) => {
 		site.add("/hang", { delayMs: 120_000 });
 		const session = await start();
 		const visiting = session.visitor.visit(new URL(site.getUrl("/hang")), async () => "");
-		setTimeout(() => void session.close(), 500);
+		setTimeout(() => void session.close(), ms);
 
 		await expect(visiting).rejects.toThrow();
 		expect(session.isBrowserRunning()).toBe(false);
