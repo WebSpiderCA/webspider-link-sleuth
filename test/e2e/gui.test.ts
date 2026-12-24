@@ -17,7 +17,7 @@ import { PROJECT_ROOT } from "../../scripts/bundles";
 import { getBrowserPath } from "../../src/lib/browserFinder";
 import { PROGRAM_PATH, startInTerminal } from "../fixtures/commandLine";
 import { startFixtureSite } from "../fixtures/fixtureSite";
-import { findProcesses } from "../fixtures/processes";
+import { findProcesses, PROGRAM_TEST_MS, waitForNoProcesses } from "../fixtures/processes";
 import { makePage } from "../fixtures/sampleSite";
 
 /** Longer than any test: the page never answers. */
@@ -117,31 +117,35 @@ describe("webspider gui", () => {
 		expect(stderr).not.toContain("#start");
 	});
 
-	it("ends its jobs on Ctrl+C: their reports are written, and no browser is left", async () => {
-		site.add("/", makePage("Home", '<a href="/slow">Slow</a>'));
-		site.add("/slow", { delayMs: NEVER_MS });
-		const page = await openConnected(await (await startGui()).waitForLine());
-		const body = { mode: "check", startUrls: [site.getUrl("/")], settings: { delayMs: 0, timeoutMs: NEVER_MS } };
-		const status = await page.evaluate(
-			async ([text, name]) => {
-				const headers = {
-					Authorization: `Bearer ${sessionStorage.getItem(name) ?? ""}`,
-					"Content-Type": "application/json",
-				};
-				return (await fetch("/api/jobs", { method: "POST", headers, body: text })).status;
-			},
-			[JSON.stringify(body), SECRET_NAME],
-		);
-		expect(status).toBe(201);
-		await vi.waitFor(() => expect(site.getRequests("/slow")).not.toEqual([]), WAIT);
-		expect(await findProcesses(folder)).not.toEqual([]);
+	it(
+		"ends its jobs on Ctrl+C: their reports are written, and no browser is left",
+		{ timeout: PROGRAM_TEST_MS },
+		async () => {
+			site.add("/", makePage("Home", '<a href="/slow">Slow</a>'));
+			site.add("/slow", { delayMs: NEVER_MS });
+			const page = await openConnected(await (await startGui()).waitForLine());
+			const body = { mode: "check", startUrls: [site.getUrl("/")], settings: { delayMs: 0, timeoutMs: NEVER_MS } };
+			const status = await page.evaluate(
+				async ([text, name]) => {
+					const headers = {
+						Authorization: `Bearer ${sessionStorage.getItem(name) ?? ""}`,
+						"Content-Type": "application/json",
+					};
+					return (await fetch("/api/jobs", { method: "POST", headers, body: text })).status;
+				},
+				[JSON.stringify(body), SECRET_NAME],
+			);
+			expect(status).toBe(201);
+			await vi.waitFor(() => expect(site.getRequests("/slow")).not.toEqual([]), WAIT);
+			expect(await findProcesses(folder)).not.toEqual([]);
 
-		expect((await endGui()).exitCode).toBe(0);
-		const [name] = readdirSync(join(folder, "WebSpiderOut")).filter((entry) => entry.startsWith("check-"));
-		const report = readFileSync(join(folder, "WebSpiderOut", name, "report.json"), "utf8");
-		expect((JSON.parse(report) as CheckReport).summary).toMatchObject({ stopReason: "cancelled", ok: 1 });
-		await vi.waitFor(async () => expect(await findProcesses(folder)).toEqual([]), WAIT);
-	});
+			expect((await endGui()).exitCode).toBe(0);
+			const [name] = readdirSync(join(folder, "WebSpiderOut")).filter((entry) => entry.startsWith("check-"));
+			const report = readFileSync(join(folder, "WebSpiderOut", name, "report.json"), "utf8");
+			expect((JSON.parse(report) as CheckReport).summary).toMatchObject({ stopReason: "cancelled", ok: 1 });
+			await waitForNoProcesses(folder);
+		},
+	);
 
 	it("ends with 3 when its port is in use, and leaves nothing running", async () => {
 		const other = createServer();

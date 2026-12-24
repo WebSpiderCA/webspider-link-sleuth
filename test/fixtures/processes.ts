@@ -13,10 +13,12 @@ export const POWERSHELL_ARGS = ["-NoProfile", "-NonInteractive", "-ExecutionPoli
 const LIST_SCRIPT = "Get-CimInstance Win32_Process | ForEach-Object { $_.CommandLine }";
 /** Room for the command lines of a busy computer. */
 const MAX_OUTPUT_BYTES = 50_000_000;
-/** Listing them takes about 2 seconds. On a busy computer, Windows once hadn't answered after 30: then it is asked again. */
-const LIST_TIMEOUT_MS = 15_000;
-/** Long enough for a few tries. */
-const END_WAIT = { timeout: 60_000, interval: 50 };
+/** Listing them takes about 2 seconds, and up to 30 on a busy computer. Once no answer came at all: then it is asked again. */
+const LIST_TIMEOUT_MS = 40_000;
+/** Long enough for a second try. */
+const END_WAIT = { timeout: 90_000, interval: 50 };
+/** The time limit for a test that waits for programs to end, with room for what it does before. */
+export const PROGRAM_TEST_MS = 180_000;
 
 /**
  * Find the programs that run with a text in their command line.
@@ -31,7 +33,8 @@ export async function findProcesses(text: string): Promise<string[]> {
 /**
  * Wait until no program runs any more with a text in its command line.
  * @param text The text
- * @return A promise that resolves then. It rejects with their command lines, or why they can't be listed, after a minute
+ * @return A promise that resolves then. It rejects with their command lines, or why they can't be listed, after 90
+ * seconds
  */
 export async function waitForNoProcesses(text: string): Promise<void> {
 	await vi.waitFor(async () => expect(await findProcesses(text)).toEqual([]), END_WAIT);
